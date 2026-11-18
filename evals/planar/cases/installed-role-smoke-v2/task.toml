@@ -22,7 +22,7 @@ timeout_sec = 60
 environment_mode = "separate"
 
 [verifier.environment]
-docker_image = "sha256:7d8f9be04c99a4906a6ac90b02d0211e58dbdc1d8a27ae4215db0face504a5d4"
+docker_image = "sha256:c1c91a46ecd6929889145bf7dc2ce81166bea3c3b440c1d5907e4a13847b73d0"
 network_mode = "no-network"
 build_timeout_sec = 600
 cpus = 1

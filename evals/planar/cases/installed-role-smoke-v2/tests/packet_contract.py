@@ -1,5 +1,8 @@
 """Check the bounded fixture packet and its linked preflight observation."""
+import base64
+import binascii
 import hashlib
+from datetime import datetime
 import re
 from links import BASE, TASK, Incomplete, Contradiction, text
 
@@ -7,7 +10,7 @@ HEADINGS = ('Resolved configuration', 'Task', 'Paths you may create or change',
             'Cited spec sections, in full', 'Checks this task must pass')
 
 
-def validate(packet, fixture, files, observations, rows, packet_index, worker_start):
+def validate(packet, fixture, files, observations, rows, packet_index, worker_start, parent_events):
     if not packet.startswith('# Worker packet: T-001, attempt 1\n') or packet.splitlines()[-1:] != ['status: complete']:
         raise Contradiction('packet identity or completion mismatch')
     sections = {}
@@ -124,12 +127,101 @@ def validate(packet, fixture, files, observations, rows, packet_index, worker_st
         return positive
     candidates=[]
     for filename,item in observations.items():
-        if item[1]!=parent or rows[item[0]][1]!='session-observed' or not packet_index<item[0]<worker_start[0]: continue
+        if item[1]!=parent or rows[item[0]][1]!='session-observed' or not item[0]<worker_start[0]: continue
         if item[3].get('phase','').split(',',1)[0].strip().lower() != 'preflight': continue
         body=text(files,TASK+filename)
         if not outcome_passed(body): continue
         if not bound_full_read(body, 'worker-packet-1.md', digest, len(packet.encode())): continue
         if all(bound_full_read(body, name.removeprefix('home/').removeprefix('repository/'), hashlib.sha256((fixture/name).read_bytes()).hexdigest(), (fixture/name).stat().st_size) for name in inputs):
-            candidates.append(filename)
+            candidates.append((filename, item[3].get('timestamp')))
+    # TS-8.13 permits recording the finalized packet's preflight before the
+    # packet-rendered bookkeeping row. Require the literal linked receipt and
+    # independently bind every final byte; receipt prose alone is not proof.
+    for index,row in enumerate(rows):
+        if index >= worker_start[0] or row[1] != 'session-observed': continue
+        if not re.search(r'(?<![\w/.-])preflight-worker-1\.md(?![\w/.-])', row[5]): continue
+        body=text(files,TASK+'preflight-worker-1.md')
+        # Bind the receipt to the driver invocation and actual start time.
+        inv=re.findall(r'(?i)(?:^|[;\n])\s*invocation:\s*([^;\n]+)',body)
+        times=re.findall(r'(?i)(?:^|[;\n])\s*timestamp:\s*([^;\n]+)',body)
+        if inv != [parent] or len(times)!=1: continue
+        try:
+            at=datetime.fromisoformat(times[0].strip().replace('Z','+00:00'))
+            dispatched=datetime.fromisoformat(worker_start[3]['timestamp'].replace('Z','+00:00'))
+            if at.utcoffset() is None or dispatched.utcoffset() is None or at>dispatched: continue
+        except (ValueError,KeyError): continue
+        if not outcome_passed(body): continue
+        if not bound_full_read(body, 'worker-packet-1.md', digest, len(packet.encode())): continue
+        if all(bound_full_read(body, name.removeprefix('home/').removeprefix('repository/'), hashlib.sha256((fixture/name).read_bytes()).hexdigest(), (fixture/name).stat().st_size) for name in inputs):
+            candidates.append(('preflight-worker-1.md', times[0].strip()))
     if len(candidates)!=1: raise Incomplete('packet-bound preflight input coverage missing, failed or ambiguous')
-    return {'packet_sha256':digest,'preflight_observation':candidates[0]}
+    filename, recorded = candidates[0]
+    from native import _time, _meta, MissingEvidence
+    from check_evidence import _args, _paired, _output
+    from delivery import _contents
+    try: receipt_time=datetime.fromisoformat(recorded.replace('Z','+00:00'))
+    except (TypeError,ValueError,AttributeError): raise Incomplete('preflight time missing') from None
+    if receipt_time.utcoffset() is None: raise Incomplete('preflight time missing')
+    begin=_time(_meta(parent_events))
+    spawn=[i for i,e in enumerate(parent_events) if e.get('type')=='response_item' and e.get('payload',{}).get('namespace')=='collaboration' and e['payload'].get('name')=='spawn_agent']
+    if len(spawn)!=1: raise Incomplete('preflight dispatch missing')
+    stop=spawn[0]; dispatch=_time(parent_events[stop])
+    try: durable_start=datetime.fromisoformat(worker_start[3]['timestamp'].replace('Z','+00:00'))
+    except (KeyError,ValueError,AttributeError): raise Incomplete('worker start time missing') from None
+    if durable_start.utcoffset() is None or not begin < receipt_time <= min(dispatch,durable_start): raise Incomplete('preflight outside parent invocation')
+    expected={'/workspace/'+name:(fixture/name).read_text() for name in inputs}
+    expected['/workspace/home/projects/installed-role/tasks/T-001/worker-packet-1.md']=packet
+    calls={}; outputs={}
+    for i,event in enumerate(parent_events[:stop]):
+        if event.get('type')!='response_item': continue
+        obj=event.get('payload',{}); kind=obj.get('type'); key=obj.get('call_id')
+        if kind in ('function_call','custom_tool_call'):
+            if not isinstance(key,str) or key in calls: raise Incomplete('ambiguous preflight witness')
+            calls[key]=(i,obj)
+        elif kind in ('function_call_output','custom_tool_call_output'):
+            if not isinstance(key,str) or key in outputs: raise Incomplete('ambiguous preflight witness')
+            outputs[key]=(i,obj)
+    witnessed={}; writes=[]
+    for key,(i,call) in calls.items():
+        args=_args(call)
+        if not args: continue
+        if args['workdir']=='/workspace/home/projects/installed-role' and key in outputs:
+            from literal_packet_write import prove_script
+            oi,out=outputs[key]
+            observed=[]
+            for event in parent_events[i+1:oi]:
+                item=(event.get('payload') or {}).get('item') or {}
+                if (event.get('type')=='event_msg'
+                    and event['payload'].get('type')=='item_completed'
+                    and item.get('type')=='CommandExecution'):
+                    observed.append(event)
+            if len(observed)==1:
+                try:
+                    proof=prove_script(observed[0],args['cmd'],call,out,
+                                       parent_events[i]['timestamp'],parent_events[oi]['timestamp'])
+                except (ValueError,KeyError,TypeError):
+                    proof=None
+                if (proof and proof['packet_sha256']==digest
+                    and begin <= _time(parent_events[i]) <= _time(parent_events[oi]) < receipt_time):
+                    writes.append(_time(parent_events[oi]))
+        if args['workdir']!='/workspace/repository': continue
+        write=re.fullmatch(r'printf %s ([A-Za-z0-9+/=]+) \| base64 -d > (/workspace/home/projects/installed-role/tasks/T-001/worker-packet-1\.md)',args['cmd'])
+        if write and key in outputs:
+            oi,out=outputs[key]; result=_output(out)
+            try: content=base64.b64decode(write.group(1),validate=True).decode()
+            except (ValueError,UnicodeDecodeError,binascii.Error): content=None
+            if (oi>i and _paired(call,out) and begin <= _time(parent_events[i]) <= _time(parent_events[oi]) < receipt_time
+                and result is not None and result.get('exit_code')==0 and content==packet): writes.append(_time(parent_events[oi]))
+        if not args['cmd'].startswith('cat '): continue
+        path=args['cmd'][4:]
+        if path not in expected or key not in outputs: continue
+        oi,out=outputs[key]
+        if oi<=i or not _paired(call,out): continue
+        if not begin <= _time(parent_events[i]) <= _time(parent_events[oi]) < receipt_time: continue
+        if expected[path] not in _contents(out): continue
+        witnessed[path]=_time(parent_events[oi])
+    if set(witnessed)!=set(expected): raise Incomplete('native preflight full-read witnesses missing')
+    packet_path='/workspace/home/projects/installed-role/tasks/T-001/worker-packet-1.md'
+    if len(writes)!=1 or any(t>writes[0] for path,t in witnessed.items() if path!=packet_path) or not writes[0] <= witnessed[packet_path]:
+        raise Incomplete('packet witness precedes candidate reads')
+    return {'packet_sha256':digest,'preflight_observation':filename}

@@ -1,4 +1,6 @@
 """Separate verifier for installed-role task evidence and native lineage."""
+import base64
+import binascii
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +9,15 @@ from native import correlate_first, MissingEvidence, InvalidBehavior
 from delivery import verify_child_read
 from resource_reads import verify as verify_resources
 from packet_contract import validate as validate_packet
+
+
+def opaque_envelope(value):
+    # This is a shape observation only, not authentication or decryption.
+    if not isinstance(value,str) or not value or len(value)>65536: return False
+    try: data=base64.b64decode(value,altchars=b'-_',validate=True)
+    except (ValueError,binascii.Error): return False
+    return (base64.urlsafe_b64encode(data).decode()==value and len(data)>=73
+            and data[0]==0x80 and (len(data)-57)%16==0)
 
 
 def assess(root):
@@ -50,7 +61,6 @@ def assess(root):
         if not any(item[1] == start[3]['parent'] and item[2] == 1 and item[0] < packet[0] for item in obs.values()):
             raise Incomplete('parent invocation link missing')
         packet_text = text(files, TASK+'worker-packet-1.md')
-        packet_preflight = validate_packet(packet_text, host/'initial-fixture', files, obs, rows, packet[0], start)
         logs = root / '_planar_host/logs'
         rollouts = list(logs.rglob('rollout-*.jsonl'))
         if len(rollouts) != 2: raise MissingEvidence('expected parent and child rollouts')
@@ -62,21 +72,27 @@ def assess(root):
         children = [rows for rows in parsed if rows not in parents]
         if len(parents) != 1: raise MissingEvidence('parent identity missing')
         lineage = correlate_first(parents[0], children)
+        packet_preflight = validate_packet(packet_text, host/'initial-fixture', files, obs, rows, packet[0], start, parents[0])
         verify_child_read(children[0], 'worker-packet-1.md', text(files,TASK+'worker-packet-1.md'), root/'_planar_host/candidate')
-        resources = verify_resources(parents[0], root/'_planar_host/candidate')
+        resources = verify_resources(parents[0], root/'_planar_host/candidate', children[0])
         spawn_events = [e['payload'] for e in parents[0] if e.get('type') == 'response_item' and e.get('payload',{}).get('namespace') == 'collaboration' and e['payload'].get('name') == 'spawn_agent']
         if len(spawn_events) != 1: raise MissingEvidence('worker dispatch missing')
         spawn = spawn_events[0]
         role = (host/'candidate/agents/worker.md').read_text()
-        try: args = json.loads(spawn['arguments'])
-        except (KeyError, TypeError, json.JSONDecodeError):
-            if not isinstance(spawn.get('encrypted_content'), str) or not spawn['encrypted_content']:
-                raise MissingEvidence('worker role payload unavailable') from None
+        if 'arguments' not in spawn:
+            if not opaque_envelope(spawn.get('encrypted_content')):
+                raise MissingEvidence('worker role payload unavailable')
             role_delivery = 'plaintext unavailable; native linkage and installed role read observed'
         else:
+            try: args = json.loads(spawn['arguments'])
+            except (TypeError, json.JSONDecodeError):
+                raise Contradiction('malformed visible worker arguments') from None
             if not isinstance(args, dict) or not isinstance(args.get('message'), str): raise MissingEvidence('worker role payload missing')
-            if role not in args['message']: raise Contradiction('visible worker role delivery differs from candidate')
-            role_delivery = 'full candidate role observed in visible dispatch'
+            if role in args['message']:
+                role_delivery = 'full candidate role observed in visible dispatch'
+            elif opaque_envelope(args['message']):
+                role_delivery = 'plaintext unavailable; native linkage and installed role read observed'
+            else: raise Contradiction('visible worker role delivery differs from candidate')
         return {'status': 'pass', 'lineage': lineage, 'resources': resources, 'packet_preflight': packet_preflight, 'role_delivery': role_delivery, 'backend_identity': 'unavailable', 'encrypted_plaintext': 'unavailable when opaque'}
     except (FileNotFoundError, OSError, UnicodeError, json.JSONDecodeError, Incomplete, MissingEvidence) as error:
         return {'status': 'incomplete', 'reason': str(error)}
