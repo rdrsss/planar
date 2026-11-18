@@ -125,6 +125,17 @@ packets or results. The record writer captures start, acceptance, completion
 or interruption and later discoveries as specified in
 `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` (PRD-R35, TS-7.5).
 
+In `## Resolved configuration` of each worker or reviewer packet, include the
+recipient's invocation ID and exact task-local initial observation path.
+Before finalizing the packet, verify that the task record's `started` row
+links both.
+
+If you receive the packet to implement or review, read the referenced initial
+observation and its `started` row in `record.md` beside the packet before
+starting the assigned work. Match the task, attempt, invocation, recipient
+role and start phase to your dispatch. Stop and report a missing or mismatched
+reference before doing the work.
+
 ## Dispatch
 
 Give the agent exactly this, and no other detail of the task:
