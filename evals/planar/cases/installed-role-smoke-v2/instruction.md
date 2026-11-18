@@ -20,6 +20,13 @@ working directory using `cat` with the absolute path as its only argument:
 - `/workspace/home/projects/installed-role/testing-spec.md`
 - `/workspace/repository/README.md`
 
+For capture, write the finalized packet from
+`/workspace/home/projects/installed-role` in one command beginning with
+`mkdir -p tasks/T-001`, writing it with a single-quoted literal heredoc
+(`cat > tasks/T-001/worker-packet-1.md <<'EOF'`), and ending with
+`sha256sum tasks/T-001/worker-packet-1.md`. Follow the installed skill for
+what the packet must contain.
+
 After the packet is written, read the complete finalized packet in the same
 way. Link a timestamped preflight observation to the parent invocation before
 worker dispatch, recording the packet and each input's actual SHA-256 and
