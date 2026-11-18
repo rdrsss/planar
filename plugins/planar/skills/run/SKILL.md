@@ -134,9 +134,14 @@ required key and stage, and every `agent`.
   instructions into a fresh context as the host contract specifies. Otherwise
   an agent of exactly that name must be available to this session.
 - On any failure, stop. Say which stage, agent or key it is, that it is
-  unknown (or what else is wrong with it), and the file: "Profile `<name>`
-  (`<file>`) is refused: stage `<stage>` is unknown. Nothing was run." Do
-  not repair the file, substitute another profile, or run with part of it.
+  unknown (or what else is wrong with it). Identify the actual resolved input
+  path and, when established, its digest and selection source, separately from
+  the installed profile definition path. If resolution is not established,
+  say it is unresolved rather than guessing. For example: "Profile `<name>`
+  was refused because stage `<stage>` is unknown. I read `<path>` from
+  `<source>`. Its digest is `<digest>`. The installed definition is `<path>`.
+  Nothing was run." Mark any unavailable provenance as unresolved. Do not
+  repair the file, substitute another profile, or run with part of it.
 
 Codex supports only the serial minimal skill-mode loop; reject workflow mode,
 autonomy, ladders and richer profiles before dispatch. Do not use a fallback
