@@ -31,7 +31,7 @@ this inventory.
 `make evals-test` runs portable synthetic controls with a disposable project;
 it reports the retained checks selected separately. Run
 `make evals-evidence-test EVALS_PROJECT_DIR="/path/to/selected/project"` for
-the 24 read-only retained-evidence checks. Missing retained inputs fail that
+the 28 read-only retained-evidence checks. Missing retained inputs fail that
 target. The portable suite cannot establish original trace or gate integrity.
 
 ## Historical smoke evidence

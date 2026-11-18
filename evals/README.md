@@ -46,8 +46,8 @@ For changes to historical consumers or account-release logic, also run:
 make evals-evidence-test EVALS_PROJECT_DIR="/path/to/selected/project"
 ```
 
-This read-only, no-model suite checks the explicitly selected project's 24
-retained-evidence tests (21 adapter, one case and two experiment tests). It
+This read-only, no-model suite checks the explicitly selected project's 28
+retained-evidence tests (25 adapter, one case and two experiment tests). It
 fails when selection, retained inputs or any required check is unavailable;
 it does not treat a skip as a pass. These tests include the original reviewed
 trace, gate and marker checks. A passing portable suite alone does not establish
