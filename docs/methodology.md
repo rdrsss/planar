@@ -5,9 +5,9 @@ people and is kept in step with the system: when the method changes, this
 document changes with it.
 
 > **Status.** The plugin contains instructions for this method. Claude
-> end-to-end scenarios remain pending, and the Codex minimal loop and its shared
-> profile are implemented but unverified. The steps below describe the intended
-> operation rather than asserting that each scenario has passed.
+> end-to-end scenarios remain pending. Codex installation and explicit skill
+> invocation and one tracked minimal task loop have bounded verification.
+> Fresh-session recovery and vendor handoffs remain separately pending.
 
 For the parts the method uses, see [architecture.md](architecture.md).
 
@@ -22,13 +22,13 @@ when the required Codex capability cannot be honoured. Codex skills read the
 host contract relative to their discovered installed location; the contract
 resolves bundled links from the package root. Each bundled role's complete
 instructions and bounded inputs go to a fresh context, with its write and
-review restrictions preserved. These Planar-specific paths and dispatches
-still require scenario verification. A scratch app-server probe observed an
-installed skill reading a bundled reference, fresh worker and reviewer
-contexts with an independent check, and a later session reading durable files.
-A separate native collaboration probe exercised explicit model and effort
-pins; its responses did not expose backend observations. Neither probe proves
-installed Planar discovery, the complete loop or cross-host recovery. See the
+review restrictions preserved. The installed Planar skill and bundled
+reference reads were observed in an isolated Codex 0.169.0 run. A separate
+tracked task verified that the configured worker, independent check and
+fresh configured reviewer produced complete artifacts before approval.
+The retained parent run ended with an error after it wrote the approval
+and tick. Native dispatch requests establish configured pins, while the
+backend model and effort remained unavailable. See the
 [installation status](../README.md#installation-and-status) and host contract
 for the tested procedure and limits.
 

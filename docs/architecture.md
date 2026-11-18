@@ -6,9 +6,9 @@ changes with it.
 
 > **Status.** The plugin contains the skills, agents, profiles, references and
 > workflow described here. Claude end-to-end scenarios remain to be verified;
-> the Codex minimal loop and shared profile are implemented but integration is
-> not yet verified. Descriptions of execution below are the instructions the
-> plugin provides, not claims that every scenario has passed.
+> bounded Codex installation, explicit installed skill use and one tracked
+> minimal task loop are verified. Fresh-session and cross-vendor recovery and
+> listed deferred scenarios remain separately scoped.
 
 For how the pieces are used, see [methodology.md](methodology.md).
 
@@ -20,9 +20,8 @@ added for this support.
 
 ## The short version
 
-Planar packages the same Markdown core for Claude Code and the intended minimal
-Codex loop. Codex integration remains to be verified. It has five
-kinds of parts:
+Planar packages the same Markdown core for Claude Code and the serial minimal
+Codex loop. The plugin has five kinds of parts:
 
 - **Skills** carry the method: how to draft specs, how to check them, how
   to run a task.
@@ -77,10 +76,10 @@ Code distribution; a portable root `plugin.json` identifies the same
 package for Codex. A discovered installed skill bootstraps the host contract
 relative to its own directory; subsequent bundled links resolve from the
 package root. Codex dispatch loads the complete bundled role instructions into
-a fresh context with bounded inputs and required restrictions. The actual Planar
-installation, discovery and role loading remain to be verified. The scratch
-local marketplace procedure and its limited evidence are described in the
-[README](../README.md#installation-and-status) and host contract. Its manifest,
+a fresh context with bounded inputs and required restrictions. An isolated
+Codex 0.169.0 run verified explicit invocation of the installed skill and
+its bundled host and profile reference reads. The [installation results](../README.md#installation-and-status)
+record the exact supported scope. The plugin manifest,
 skills, agents, profiles and references are scoped to that directory; future
 workflows and example settings belong there too. The manifest keeps the `planar` namespace.
 
@@ -193,8 +192,9 @@ runs can be compared afterwards.
 The repository ships an example settings file. A user profile of the same
 name replaces the shipped profile. The shared `minimal` profile contains
 explicit Claude and Codex model and effort bindings; missing required bindings
-block dispatch. The Codex profile and handoff contract remain unverified in
-the complete Planar loop.
+block dispatch. A tracked Codex scratch task verified the minimal worker,
+independent check and fresh reviewer sequence. Fresh-session and cross-vendor
+recovery remain separately pending.
 
 ### Recovery and handoff
 
@@ -391,8 +391,9 @@ scenarios needed to verify these paths remain pending.
   run may code several tasks in parallel.
 - **No issue tracker sync.** A tracker key can name a project, and that is
   all.
-- **Other harnesses.** Codex has a packaged minimal host contract whose live
-  integration remains unverified. Other harnesses are not supported yet.
+- **Other harnesses.** The bounded Codex support is described under
+  [installation and status](../README.md#installation-and-status). Other
+  harnesses are not supported yet.
 
 ### Packet preflight and complete evidence
 

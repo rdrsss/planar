@@ -77,18 +77,27 @@ HOST=codex` and `make uninstall HOST=codex` targets passed in a disposable
 Codex home: the enabled package's complete inventory matched the candidate,
 and removal left no installed plugin or package cache. This CLI accepted the
 repository marketplace without a separate Codex marketplace descriptor.
-Bounded live diagnostics have also observed installed skill enumeration and
-fresh native child dispatch. These checks apply to frozen inputs; they do not
-establish automatic skill activation, complete role-prompt delivery or the full
-workflow/profile/cross-vendor acceptance matrices. See the
-[evaluation notes](evals/planar/README.md#case-and-experiment-status) and
-[host contract](plugins/planar/references/hosts.md) for scope and limits.
+On Codex CLI 0.169.0, Planar verified marketplace installation and explicit
+invocation of the installed `planar:run` skill. The skill read its bundled host
+and profile references in an isolated `PLANAR_HOME`. The tested container had
+no mounts, and the inspected host project paths remained unchanged.
 
-The intended Codex scope is the serial minimal skill-mode loop: one pinned
-worker, independent checks and a separate pinned reviewer. The full Planar
-loop, recovery in both host directions and Claude end-to-end scenarios remain
-unverified; required unavailable checks stay pending. Richer Codex profiles,
-autonomy and workflow mode are deferred.
+A separate tracked-file scratch task verified the serial minimal sequence
+through the retained approval and task tick. A pinned worker made the change,
+the driver recorded and ran the independent check, and a separate pinned
+reviewer used fresh context. The launcher reported an error after the
+bookkeeping command, so clean parent-turn completion remains unverified.
+
+The separate installed-role smoke verified a bundled worker and its artifact
+in a local Codex container. Its original online grade was incomplete. An
+independent versioned offline check of the exact retained bytes accepted the
+Codex capability row.
+
+Automatic skill activation, complete plaintext role-prompt delivery, Codex
+fresh-session recovery, both cross-vendor directions and Claude end-to-end
+checks remain pending. Richer Codex profiles, autonomy and workflow mode are
+deferred. See the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
+and [host contract](plugins/planar/references/hosts.md) for scope and limits.
 
 See [architecture](docs/architecture.md) and [methodology](docs/methodology.md)
 for the components and workflow.
