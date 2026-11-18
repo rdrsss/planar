@@ -93,10 +93,16 @@ in a local Codex container. Its original online grade was incomplete. An
 independent versioned offline check of the exact retained bytes accepted the
 Codex capability row.
 
-Automatic skill activation, complete plaintext role-prompt delivery, Codex
-fresh-session recovery, both cross-vendor directions and Claude end-to-end
-checks remain pending. Richer Codex profiles, autonomy and workflow mode are
-deferred. See the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
+A fresh installed Codex session resumed a restored scratch candidate with a
+completed worker. It ran the next required check from durable project evidence
+and preserved the change, worker history and approval state. A separate
+read-only session read the complete selected packet, confirmed the retained
+check applied and identified review as the next stage.
+
+Automatic skill activation, complete plaintext role-prompt delivery, both
+cross-vendor directions and Claude end-to-end checks remain pending. Richer
+Codex profiles, autonomy and workflow mode remain deferred. See
+the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
 and [host contract](plugins/planar/references/hosts.md) for scope and limits.
 
 See [architecture](docs/architecture.md) and [methodology](docs/methodology.md)

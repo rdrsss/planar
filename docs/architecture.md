@@ -7,8 +7,9 @@ changes with it.
 > **Status.** The plugin contains the skills, agents, profiles, references and
 > workflow described here. Claude end-to-end scenarios remain to be verified;
 > bounded Codex installation, explicit installed skill use and one tracked
-> minimal task loop are verified. Fresh-session and cross-vendor recovery and
-> listed deferred scenarios remain separately scoped.
+> minimal task loop are verified. A fresh Codex session resumed a task at its
+> first check after worker completion. A separate read-only session verified
+> the selected packet and completed check. Cross-vendor recovery remains pending.
 
 For how the pieces are used, see [methodology.md](methodology.md).
 
@@ -193,8 +194,7 @@ The repository ships an example settings file. A user profile of the same
 name replaces the shipped profile. The shared `minimal` profile contains
 explicit Claude and Codex model and effort bindings; missing required bindings
 block dispatch. A tracked Codex scratch task verified the minimal worker,
-independent check and fresh reviewer sequence. Fresh-session and cross-vendor
-recovery remain separately pending.
+independent check and fresh reviewer sequence.
 
 ### Recovery and handoff
 
@@ -209,7 +209,12 @@ pending check batches are preserved. Approval and commit bookkeeping is
 reconciled without duplication. A required unavailable host check stays pending
 and blocks approval. A profile switch affects future dispatches only and must
 retain required stages. Live interrupted handoff in both directions remains
-unverified.
+unverified. A Codex recovery check used a restored Git candidate with the
+original commit, product bytes and task history. A fresh installed session ran
+the first outstanding check and preserved the worker and approval records.
+The selected worker packet stayed unread in that session. A separate read-only
+session read the complete packet, verified the retained check against the same
+candidate and identified review as the next pending stage.
 
 ### Resource lifecycle
 

@@ -127,6 +127,14 @@ packet or evidence is missing; never invent evidence from conversation.
 Explain the recovered task and attempt, completed steps, first unfinished
 step and any blocking capability to the operator before dispatch.
 
+Before the first resumed stage, read the complete selected packet for the
+recovered task and attempt. Read the completed worker's packet even when the
+next step is checks or the existing check result advances the task to review.
+Verify its selection and candidate evidence against the durable record and
+completed artifacts. Apply the task record's replacement and omitted-start
+rules where needed. Stop and report a blocked or incomplete required packet
+read. Preserve completed checks that apply to the same candidate.
+
 Resume by the task record and loop references. A complete worker report goes
 to checks, while a partial worker step is rerun with its existing packet and
 a partial-change note. Reconcile a completed file whose log is stale. Rerun

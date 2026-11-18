@@ -7,7 +7,9 @@ document changes with it.
 > **Status.** The plugin contains instructions for this method. Claude
 > end-to-end scenarios remain pending. Codex installation and explicit skill
 > invocation and one tracked minimal task loop have bounded verification.
-> Fresh-session recovery and vendor handoffs remain separately pending.
+> A fresh installed Codex session resumed a task at its first check after
+> worker completion. A separate read-only session verified the selected
+> packet and completed check. Vendor handoff verification remains pending.
 
 For the parts the method uses, see [architecture.md](architecture.md).
 
@@ -277,12 +279,16 @@ unavailable or unverifiable locators remain audit gaps. Final checks report
 linked and unlinked invocations and unresolved locators. Recovery uses durable
 project evidence, independently of provider transcripts.
 
-A completed worker report leads to checks without repeating the worker. A
-partial worker is restarted with the same packet and a note about partial
-changes. An unfinished check or review is rerun, retaining completed
-independent results for the same candidate; pending check batches retain
-their completed results. A completed file with a stale log is reconciled,
-and interrupted approval or commit bookkeeping is finished without duplicates.
+A completed worker report leads to checks without repeating the worker. An
+installed Codex session demonstrated this transition on a restored scratch
+candidate using the prior task records and attributable uncommitted change.
+The driver reads the complete selected packet before resuming any stage and
+preserves applicable completed checks. A partial worker is restarted with the
+same packet and a note about partial changes. An unfinished check or review
+is rerun, retaining completed independent results for the same candidate.
+Pending check batches retain their completed results. The driver reconciles a
+completed file with a stale log and finishes interrupted approval or commit
+bookkeeping without duplicates.
 Past evidence, verdicts, attempts and revision limits survive a host change.
 A compatible profile change affects future dispatches; an incompatible one
 blocks the affected dispatch. A required check on an unavailable source host
