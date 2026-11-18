@@ -37,6 +37,26 @@ INCOMPLETE_PINS={
 }
 
 
+# Independently audited subsequent export failure; the earlier binding remains valid.
+CORRECTED_EXECUTION='planar-t044-3016e499f48e43adb6e1b518df7d514a'
+CORRECTED_SOURCE='ca1e7b879424f5336e4c38db4781eeeb9604fd00d55907452f2a357fdc89975c'
+CORRECTED_PINS={
+    'gate':'02191020cc4d84e23f053de24bd9d7ec9f59e28788a2c4c60f97b16bd43d6e1e',
+    'job':'efd1209d16bfcf721f4a9cb2f384ba13cde63dc74434348a436307c8a719cd9f',
+    'trial':'cd25274454a968ea3e3ca1c567e0d7fd2a23fd4f52cf45ef3296c4132b02cab4',
+    'status':'45a5cc6a42f4f413a4416aa9c590fa1e5ee10507a90ecd3e1dde9e146ef1228e',
+    'reward':'9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa',
+    'manifest':'4cd6135a382b0d990a282891f70846147b40925fb4a6b727e8f5267034a8dd5d',
+    'network':'bfcc4708293aca934286b536780eb31cf8b0697975bd19bb05d7d2c8c71928f1',
+}
+
+
+def incomplete_binding(eid):
+    if eid == INCOMPLETE_EXECUTION: return INCOMPLETE_SOURCE, INCOMPLETE_PINS
+    if eid == CORRECTED_EXECUTION: return CORRECTED_SOURCE, CORRECTED_PINS
+    raise ValueError('incomplete execution mismatch')
+
+
 def native_shape(job, trial, config, start, *, pregrade=False):
     """Validate the single-step Harbor producer and its explicit reward."""
     job_obj=JobResult.model_validate(job); trial_obj=TrialResult.model_validate(trial); cfg=JobConfig.model_validate(config)
@@ -209,7 +229,7 @@ def derive(evidence, start, *, historical_source=None, variant=None):
     historical=historical_source is not None
     implementation=historical_digest(historical_source) if historical else launch.source_digest(launch.CASES['installed-role-smoke-v2'])
     if historical:
-        expected_source=INCOMPLETE_SOURCE if incomplete else 'c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313'
+        expected_source=incomplete_binding(eid)[0] if incomplete else 'c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313'
         if implementation!=expected_source: raise ValueError('historical implementation mismatch')
         consumed=root/'harbor-t044-consumed'/digest(canonical(gate))
         if raw(consumed)!=b'reserved\n': raise ValueError('gate consumption missing')
@@ -254,7 +274,7 @@ def derive(evidence, start, *, historical_source=None, variant=None):
         or reward_raw != (b'1\n' if reward==1 else b'0\n') or (status['status']=='pass')!=(reward==1)):
         raise ValueError('verifier result mismatch')
     if incomplete:
-        if eid!=INCOMPLETE_EXECUTION or reward!=0: raise ValueError('incomplete execution mismatch')
+        if reward!=0: raise ValueError('incomplete execution mismatch')
         expected_status={'full_test_s69':'pending','new_live_execution':True,
             'reason':"[Errno 2] No such file or directory: '/workspace/home/_planar_host/initial-receipt.json'",
             'status':'incomplete','verifier_sha256':'8ff461546ceeb0927c7833b7379e74390fa338a6f5119217db9ce49be6363a34',
@@ -279,7 +299,7 @@ def derive(evidence, start, *, historical_source=None, variant=None):
         network_raw=raw(evidence/'verifier-network.json')
         pins={'gate':digest(gate_raw),'job':digest(job_raw),'trial':digest(trial_raw),'status':digest(status_raw),
               'reward':digest(reward_raw),'manifest':digest(manifest_raw),'network':digest(network_raw)}
-        if pins!=INCOMPLETE_PINS: raise ValueError('incomplete raw evidence mismatch')
+        if pins!=incomplete_binding(eid)[1]: raise ValueError('incomplete raw evidence mismatch')
         cleanup=live_cleanup(evidence,name,gate)
         empty_home()
         if (raw(artifact_root/'manifest.json')!=manifest_raw or raw(evidence/'verifier-network.json')!=network_raw

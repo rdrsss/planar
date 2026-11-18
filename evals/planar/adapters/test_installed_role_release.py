@@ -160,6 +160,23 @@ class ReleaseControls(TestCase):
                     with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
                     status_path.write_bytes(release.canonical(status)); network_path.write_text('tampered')
                     with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                # Exercise the later exact binding through the same producer,
+                # including cross-execution pin and source substitution failures.
+                network_path.write_text('synthetic network')
+                with patch.object(release,'historical_digest',return_value=release.CORRECTED_SOURCE), \
+                     patch.object(release,'CORRECTED_EXECUTION',eid), patch.object(release,'CORRECTED_PINS',pins):
+                    launcher['implementation_sha256']=release.CORRECTED_SOURCE
+                    gate=installed_role_gate.expected(launcher,eid,launcher['prerequisites']['absolute_deadline'],config)
+                    gate_path.write_bytes(release.canonical(gate)); (evidence/'launcher.json').write_bytes(release.canonical(launcher))
+                    start.write_bytes(release.canonical({'case':gate['case'],'execution_id':eid,'gate_sha256':release.digest(gate_path.read_bytes()),'gate_path':str(gate_path),'gate_authority':gate,'status':'awaiting-independent-bound-raw-audit'}))
+                    consumed_marker.unlink(); consumed_marker=consumed/release.digest(release.canonical(gate)); consumed_marker.write_bytes(b'reserved\n')
+                    pins['gate']=release.digest(gate_path.read_bytes())
+                    derived=release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                    self.assertEqual(derived['implementation_sha256'],release.CORRECTED_SOURCE)
+                    with patch.object(release,'CORRECTED_PINS',release.INCOMPLETE_PINS):
+                        with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                    with patch.object(release,'historical_digest',return_value=release.INCOMPLETE_SOURCE):
+                        with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
                 consumed_marker.unlink(); consumed.rmdir()
                 # Independently selected pregrade variant derives only from an
                 # ungraded failure and refuses even one success-only receipt.
@@ -237,6 +254,15 @@ class ReleaseControls(TestCase):
         for bad in ({k:v for k,v in review.items() if k!='variant'}, {**review,'historical_source':'/other'}, {**review,'variant':'other'}):
             with self.subTest(bad=bad),self.assertRaises(ValueError):
                 release._review(release.canonical(bad),evidence)
+
+    def test_incomplete_bindings_are_exact_and_distinct(self):
+        old=release.incomplete_binding(release.INCOMPLETE_EXECUTION)
+        new=release.incomplete_binding('planar-t044-3016e499f48e43adb6e1b518df7d514a')
+        self.assertEqual(new[0], 'ca1e7b879424f5336e4c38db4781eeeb9604fd00d55907452f2a357fdc89975c')
+        self.assertEqual(set(new[1]), {'gate','job','trial','status','reward','manifest','network'})
+        self.assertNotEqual(old, new)
+        for bad in ('planar-t044-3016e499f48e43adb6e1b518df7d514b', '', release.CORRECTED_SOURCE):
+            with self.assertRaises(ValueError): release.incomplete_binding(bad)
 
     def test_historical_inventory_is_project_scoped_and_rehashed(self):
         with tempfile.TemporaryDirectory() as tmp:

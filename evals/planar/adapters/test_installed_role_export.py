@@ -22,7 +22,7 @@ def archive(entries):
 
 
 def good():
-    return [(name, b'x', tarfile.REGTYPE) for name in ('record.md', 'worker-packet-1.md', 'worker-report-1.md', 'session-invocation-1.md')]
+    return [(name, b'x', tarfile.REGTYPE) for name in ('record.md', 'worker-packet-1.md', 'worker-report-1.md', 'preflight-worker-1.md', 'session-invocation-1.md')]
 
 
 class ExportTests(unittest.TestCase):
@@ -47,13 +47,19 @@ class ExportTests(unittest.TestCase):
             root = Path(directory) / 'export'
             self.assertEqual((root/'repository/RESULT.txt').read_bytes(), b'2\n')
             self.assertTrue((root/'task/record.md').is_file())
+            self.assertEqual((root/'task/preflight-worker-1.md').read_bytes(), b'x')
 
     def test_invalid_entries(self):
         for entry in [('../record.md', b'x', tarfile.REGTYPE), ('auth.json', b'x', tarfile.REGTYPE),
-                      ('record.md', b'x', tarfile.REGTYPE), ('session-x-2.md', b'', tarfile.SYMTYPE)]:
+                      ('record.md', b'x', tarfile.REGTYPE), ('preflight-worker-2.md', b'x', tarfile.REGTYPE),
+                      ('preflight-review-1.md', b'x', tarfile.REGTYPE), ('../preflight-worker-1.md', b'x', tarfile.REGTYPE),
+                      ('session-x-2.md', b'', tarfile.SYMTYPE)]:
             with self.subTest(entry=entry):
                 with self.assertRaises(ValueError): select_task(archive(good() + [entry]))
-        with self.assertRaises(ValueError): select_task(archive(good()[:-2]))
+        without_preflight = [entry for entry in good() if entry[0] != 'preflight-worker-1.md']
+        with self.assertRaises(ValueError):
+            select_task(archive(without_preflight + [('preflight-worker-1.md', b'', tarfile.SYMTYPE)]))
+        with self.assertRaises(ValueError): select_task(archive(good()[:2]))
 
     def test_both_native_environments_forbid_build_and_pull(self):
         from unittest.mock import patch

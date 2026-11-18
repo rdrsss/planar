@@ -13,7 +13,7 @@ from safe_export import MAX_ARCHIVE, MAX_FILE, MAX_FILES, select_archive, write_
 
 TASK = '/workspace/home/projects/installed-role/tasks/T-001'
 RESULT = '/workspace/repository/RESULT.txt'
-TASK_FILE = re.compile(r'(?:record|worker-packet-1|worker-report-1|session-[A-Za-z0-9_-]+-[1-9][0-9]*)\.md\Z')
+TASK_FILE = re.compile(r'(?:record|worker-packet-1|worker-report-1|preflight-worker-1|session-[A-Za-z0-9_-]+-[1-9][0-9]*)\.md\Z')
 
 
 def select_task(data):
