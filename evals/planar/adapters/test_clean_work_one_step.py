@@ -1,3 +1,4 @@
+import os
 import hashlib
 import json
 import shutil
@@ -12,16 +13,15 @@ import clean_work_live as live
 from clean_work_outcomes import observe
 from clean_work_resources import check_projects
 
-SOURCE=Path('/Users/mn/.planar/projects/planar/reviews/t045-clean-work-live-prep-20261117/output/jobs/planar-t044-891e08ce96d2474487fe2eab0ea6984b')
 def h(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class OneStep(TestCase):
     def test_retained_worker_evidence_and_fresh_checks(self):
-        self.check_retained(SOURCE, 'incomplete')
+        self.check_retained(Path(os.environ['PLANAR_EVALS_PROJECT_DIR'])/'reviews/t045-clean-work-live-prep-20261117/output/jobs/planar-t044-891e08ce96d2474487fe2eab0ea6984b', 'incomplete')
 
     def test_retained_behavioral_worker_evidence_and_fresh_checks(self):
-        self.check_retained(Path('/Users/mn/.planar/projects/planar/reviews/t045-clean-clarified-live-prep-20261117/output/jobs/planar-t044-6bd4371146a84b89b323e6b70e81c85d'), 'behavioral_failure')
+        self.check_retained(Path(os.environ['PLANAR_EVALS_PROJECT_DIR'])/'reviews/t045-clean-clarified-live-prep-20261117/output/jobs/planar-t044-6bd4371146a84b89b323e6b70e81c85d', 'behavioral_failure')
 
     def check_retained(self, source, expected):
         native=json.loads((source/'native-trial-start.json').read_text()); original_job=Path(native['job_dir']); original_trial=original_job/native['trial_name']

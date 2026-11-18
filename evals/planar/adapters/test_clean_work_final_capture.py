@@ -1,3 +1,4 @@
+import os
 import json
 import shutil
 from pathlib import Path
@@ -9,7 +10,7 @@ from retained_b_early_evidence import read_safe
 
 class FinalCapture(TestCase):
     def test_real_producer_capture_and_mutations(self):
-        proof=Path('/Users/mn/.planar/projects/planar/reviews/t045-clean-work-native-nop-v4-20261117')
+        proof=Path(os.environ['PLANAR_EVALS_PROJECT_DIR'])/'reviews/t045-clean-work-native-nop-v4-20261117'
         source=next((proof/'jobs').iterdir())/'clean-revision'
         with TemporaryDirectory() as tmp:
             root=Path(tmp).resolve(); clean=root/'clean-revision'; clean.mkdir(); shutil.copytree(source/'final',clean/'final')

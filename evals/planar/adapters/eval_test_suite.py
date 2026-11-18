@@ -17,8 +17,12 @@ EVIDENCE_METHODS = {
     'test_source_stop_instruction.SourceStopInstruction.test_consumed_old_gate_refuses_changed_case_identity',
     'test_schema2_pretrial_release.RetainedPretrialEvidence.test_source_hashed_copies_and_static_mutations',
     'test_t055_historical_context.PublishedHistorical.test_exact_marker_and_tamper',
+    'test_clean_work_evidence.CleanWorkEvidence.test_native_binding_and_mutated_grade',
+    'test_clean_work_final_capture.FinalCapture.test_real_producer_capture_and_mutations',
+    'test_clean_work_one_step.OneStep.test_retained_worker_evidence_and_fresh_checks',
+    'test_clean_work_one_step.OneStep.test_retained_behavioral_worker_evidence_and_fresh_checks',
 }
-EXPECTED = {'adapters':21, 'retained-a-fresh-b':1, 'experiments':2}
+EXPECTED = {'adapters':25, 'retained-a-fresh-b':1, 'experiments':2}
 
 
 def flatten(suite):
@@ -43,6 +47,8 @@ def run():
     if len(sys.argv)!=3 or sys.argv[1] not in ('portable','evidence'):
         raise SystemExit('usage: eval_test_suite.py portable|evidence DISCOVERY_DIR')
     mode, directory=sys.argv[1:]; group=Path(directory).name
+    # Keep nested test fixtures canonical even when TMPDIR names a symlink.
+    tempfile.tempdir=str(Path(tempfile.gettempdir()).resolve())
     tmp=None
     if mode=='portable':
         tmp=tempfile.TemporaryDirectory(prefix='planar-evals-test-')

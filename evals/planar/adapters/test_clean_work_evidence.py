@@ -1,3 +1,4 @@
+import os
 import hashlib
 import json
 import shutil
@@ -31,7 +32,7 @@ class CleanWorkEvidence(TestCase):
             prereq={'budgets_seconds':{'job':1050,'step_agent':[400,400],'verifier':60},'case_read_root':str(case),'package_read_root':str(candidate),'effective_configuration_sha256':config_hash,'reserved_execution_id':eid,'absolute_deadline':gate['absolute_deadline']}
             write(evidence/'launcher.json',{'execution_id':eid,'case':'clean-work-review','case_sha256':doc['case_sha256'],'candidate_sha256':doc['candidate_sha256'],'configuration_sha256':doc['configuration_sha256'],'implementation_sha256':doc['historical_implementation_sha256'],'review_sha256':doc['gate_sha256'],'image_id':'image','prerequisites':prereq})
             write(evidence/'job-config.json',cfg); job=evidence/eid; job.mkdir(); write(job/'config.json',cfg); name='case__abc'; td=job/name; td.mkdir(); write(evidence/'native-trial-start.json',{'job_id':doc['job_id'],'trial_id':doc['trial_id'],'job_dir':str(job),'trial_name':name})
-            proof=next(Path('/Users/mn/.planar/projects/planar/reviews/t045-clean-work-native-nop-v4-20261117/jobs').iterdir()); pn=json.loads((proof/'native-trial-start.json').read_text()); pj=Path(pn['job_dir']); native_job=json.loads((pj/'result.json').read_text()); trial=json.loads((pj/pn['trial_name']/'result.json').read_text())
+            proof=next((Path(os.environ['PLANAR_EVALS_PROJECT_DIR'])/'reviews/t045-clean-work-native-nop-v4-20261117/jobs').iterdir()); pn=json.loads((proof/'native-trial-start.json').read_text()); pj=Path(pn['job_dir']); native_job=json.loads((pj/'result.json').read_text()); trial=json.loads((pj/pn['trial_name']/'result.json').read_text())
             native_job['id']=doc['job_id']; next(iter(native_job['stats']['evals'].values()))['reward_stats']['reward']={'0.0':[name]}; write(job/'result.json',native_job)
             typed=checks.JobConfig.model_validate(cfg); trial.update({'id':doc['trial_id'],'trial_name':name,'task_name':'planar/clean-work-review','task_id':{'path':str(case)}})
             trial['config'].update({'job_id':doc['job_id'],'trial_name':name,'trials_dir':str(job),'agent':typed.agents[0].model_dump(mode='json'),'task':typed.tasks[0].model_dump(mode='json'),'environment':typed.environment.model_dump(mode='json'),'verifier':typed.verifier.model_dump(mode='json')})
@@ -96,7 +97,7 @@ class CleanWorkEvidence(TestCase):
                 doc['steps']['review']['reward']=0
                 # One-step fixture derives its worker result and status from the retained run;
                 # the isolated trace is redacted and its transformation is hash recorded.
-                source=Path('/Users/mn/.planar/projects/planar/reviews/t045-clean-work-live-prep-20261117/output/jobs/planar-t044-891e08ce96d2474487fe2eab0ea6984b')
+                source=Path(os.environ['PLANAR_EVALS_PROJECT_DIR'])/'reviews/t045-clean-work-live-prep-20261117/output/jobs/planar-t044-891e08ce96d2474487fe2eab0ea6984b'
                 source_start=json.loads((source/'native-trial-start.json').read_text()); source_trial=Path(source_start['job_dir'])/source_start['trial_name']; live_result=json.loads((source_trial/'result.json').read_text())
                 one=json.loads(json.dumps(original_trial)); one['step_results']=[live_result['step_results'][0]]; one['verifier_result']=live_result['verifier_result']; write(td/'result.json',one); doc['trial_result_sha256']=sha(td/'result.json')
                 shutil.rmtree(td/'steps'/'review'); status=td/'steps'/'worker'/'verifier'/'status.json'; reward=td/'steps'/'worker'/'verifier'/'reward.txt'; shutil.copyfile(source_trial/'steps/worker/verifier/status.json',status); shutil.copyfile(source_trial/'steps/worker/verifier/reward.txt',reward)
@@ -124,7 +125,7 @@ class CleanWorkEvidence(TestCase):
                 raw_audit.write_text('tampered')
                 with self.assertRaisesRegex(ValueError,'raw audit'): checks.verify(doc,evidence,start)
                 raw_audit.write_text('Independent fixture predicate audit.\n'); doc['raw_audit_sha256']=sha(raw_audit)
-                source=Path('/Users/mn/.planar/projects/planar/reviews/t045-clean-clarified-live-prep-20261117/output/jobs/planar-t044-6bd4371146a84b89b323e6b70e81c85d')
+                source=Path(os.environ['PLANAR_EVALS_PROJECT_DIR'])/'reviews/t045-clean-clarified-live-prep-20261117/output/jobs/planar-t044-6bd4371146a84b89b323e6b70e81c85d'
                 source_start=json.loads((source/'native-trial-start.json').read_text()); source_trial=Path(source_start['job_dir'])/source_start['trial_name']
                 retained=json.loads((source_trial/'result.json').read_text()); one['step_results']=retained['step_results']; one['verifier_result']=retained['verifier_result']
                 write(td/'result.json',one); doc['trial_result_sha256']=sha(td/'result.json')
