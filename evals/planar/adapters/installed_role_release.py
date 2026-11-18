@@ -23,6 +23,20 @@ def canonical(obj): return json.dumps(obj, sort_keys=True, separators=(',', ':')
 def digest(raw): return hashlib.sha256(raw).hexdigest()
 
 
+# This disposition is for the independently audited corrected execution only.
+INCOMPLETE_EXECUTION='planar-t044-e1b76476cbfc4b23b1853620afcd9695'
+INCOMPLETE_SOURCE='469cceb001911dcd735cfaab6a28b46574f8d27bc8d19f3dfe7731ab1749cb6d'
+INCOMPLETE_PINS={
+    'gate':'e2af48206890e9aa8b467f771d8d600d79084a1558c882c0810dca17baf5e2b3',
+    'job':'7c0fe2617cc563b32ddc1bf3ce3e0b390e140bf45c64415314bdc79df29b3086',
+    'trial':'b5786dee6be10b783541de350ea7dd3acc3141000308bee64821fbad975e4a9b',
+    'status':'45a5cc6a42f4f413a4416aa9c590fa1e5ee10507a90ecd3e1dde9e146ef1228e',
+    'reward':'9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa',
+    'manifest':'4cd6135a382b0d990a282891f70846147b40925fb4a6b727e8f5267034a8dd5d',
+    'network':'4c5af8206d21e7cf71499dc64a620de0d374c962e15d2a053e1bac97a890389d',
+}
+
+
 def native_shape(job, trial, config, start, *, pregrade=False):
     """Validate the single-step Harbor producer and its explicit reward."""
     job_obj=JobResult.model_validate(job); trial_obj=TrialResult.model_validate(trial); cfg=JobConfig.model_validate(config)
@@ -173,13 +187,13 @@ def artifact_digest(root):
     return digest(canonical(entries))
 
 
-def derive(evidence, start, *, historical_source=None):
+def derive(evidence, start, *, historical_source=None, variant=None):
     """Derive a closed reviewable identity from native producer files."""
     evidence=Path(evidence); start=Path(start); root=launch.reviews_root().resolve(strict=True)
     if evidence.is_symlink() or evidence.resolve(strict=True).parent!=launch.jobs_root().resolve(strict=True): raise ValueError('unsafe evidence root')
     def raw(path): return read_safe(path, root)
     def obj(path): return json.loads(raw(path),object_pairs_hook=unique)
-    entry=obj(start); eid=evidence.name
+    start_raw=raw(start); entry=json.loads(start_raw,object_pairs_hook=unique); eid=evidence.name
     if (entry.get('case')!='installed-role-smoke-v2' or entry.get('execution_id')!=eid
         or entry.get('status')!='awaiting-independent-bound-raw-audit' or start.name!=eid+'.start.json'):
         raise ValueError('account start mismatch')
@@ -189,12 +203,14 @@ def derive(evidence, start, *, historical_source=None):
     for key in ('case','case_sha256','candidate_sha256','implementation_sha256','configuration_sha256','image_id','verifier_image_id'):
         if launcher.get(key)!=gate.get(key): raise ValueError('launcher and gate mismatch')
     case=Path(launcher['prerequisites']['case_read_root']); candidate=Path(launcher['prerequisites']['package_read_root'])
-    pregrade=historical_source is not None
-    implementation=historical_digest(historical_source) if pregrade else launch.source_digest(launch.CASES['installed-role-smoke-v2'])
-    if pregrade:
-        # Only the independently audited original 148-input snapshot is in scope;
-        # its digest, not a count or current-source fallback, is authoritative.
-        if implementation!='c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313': raise ValueError('historical implementation mismatch')
+    if variant not in (None,'incomplete-export-v1') or (variant is not None and historical_source is None): raise ValueError('invalid disposition variant')
+    incomplete=variant=='incomplete-export-v1'
+    pregrade=historical_source is not None and not incomplete
+    historical=historical_source is not None
+    implementation=historical_digest(historical_source) if historical else launch.source_digest(launch.CASES['installed-role-smoke-v2'])
+    if historical:
+        expected_source=INCOMPLETE_SOURCE if incomplete else 'c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313'
+        if implementation!=expected_source: raise ValueError('historical implementation mismatch')
         consumed=root/'harbor-t044-consumed'/digest(canonical(gate))
         if raw(consumed)!=b'reserved\n': raise ValueError('gate consumption missing')
     if case.is_symlink() or candidate.is_symlink() or launch.case_inventory(case)!=gate['case_sha256'] or implementation!=gate['implementation_sha256']:
@@ -203,7 +219,7 @@ def derive(evidence, start, *, historical_source=None):
     if inventory(candidate).get('sha256')!=gate['candidate_sha256']: raise ValueError('candidate identity changed')
     config_path=evidence/'job-config.json'; config_raw=raw(config_path); config=json.loads(config_raw,object_pairs_hook=unique)
     if digest(canonical(config))!=gate.get('effective_configuration_sha256'): raise ValueError('effective configuration mismatch')
-    if pregrade:
+    if historical:
         import installed_role_gate
         pre=launcher['prerequisites']
         if (set(entry)!={'case','execution_id','gate_sha256','gate_path','gate_authority','status'}
@@ -237,6 +253,49 @@ def derive(evidence, start, *, historical_source=None):
     if (not isinstance(status,dict) or status.get('status') not in ('pass','behavioral_failure','incomplete','infrastructure_error')
         or reward_raw != (b'1\n' if reward==1 else b'0\n') or (status['status']=='pass')!=(reward==1)):
         raise ValueError('verifier result mismatch')
+    if incomplete:
+        if eid!=INCOMPLETE_EXECUTION or reward!=0: raise ValueError('incomplete execution mismatch')
+        expected_status={'full_test_s69':'pending','new_live_execution':True,
+            'reason':"[Errno 2] No such file or directory: '/workspace/home/_planar_host/initial-receipt.json'",
+            'status':'incomplete','verifier_sha256':'8ff461546ceeb0927c7833b7379e74390fa338a6f5119217db9ce49be6363a34',
+            'verifier_version':'installed-role-verifier-v1'}
+        if status!=expected_status or reward_raw!=b'0\n': raise ValueError('incomplete verifier mismatch')
+        artifact_root=results[0].parent/'artifacts'; home=artifact_root/'workspace/home'
+        manifest_raw=raw(artifact_root/'manifest.json')
+        manifest=json.loads(manifest_raw,object_pairs_hook=unique)
+        if manifest!=[
+            {'source':'/logs/artifacts','destination':'artifacts/logs/artifacts','type':'directory','status':'ok','service':None,'exclude':[]},
+            {'source':'/workspace/home','destination':'artifacts/workspace/home','type':'directory','status':'failed','service':None,'exclude':[]}]:
+            raise ValueError('incomplete export manifest mismatch')
+        def empty_home():
+            if artifact_root.is_symlink() or not artifact_root.is_dir(): raise ValueError('incomplete export tree ambiguous')
+            paths=list(artifact_root.rglob('*'))
+            expected={'manifest.json','workspace','workspace/home','logs','logs/artifacts'}
+            if ({path.relative_to(artifact_root).as_posix() for path in paths}!=expected
+                or any(path.is_symlink() for path in paths)
+                or any(not (artifact_root/name).is_dir() for name in expected-{'manifest.json'})
+                or any(home.iterdir())): raise ValueError('incomplete export tree ambiguous')
+        empty_home()
+        network_raw=raw(evidence/'verifier-network.json')
+        pins={'gate':digest(gate_raw),'job':digest(job_raw),'trial':digest(trial_raw),'status':digest(status_raw),
+              'reward':digest(reward_raw),'manifest':digest(manifest_raw),'network':digest(network_raw)}
+        if pins!=INCOMPLETE_PINS: raise ValueError('incomplete raw evidence mismatch')
+        cleanup=live_cleanup(evidence,name,gate)
+        empty_home()
+        if (raw(artifact_root/'manifest.json')!=manifest_raw or raw(evidence/'verifier-network.json')!=network_raw
+            or raw(gate_path)!=gate_raw or raw(start)!=start_raw or raw(config_path)!=config_raw
+            or raw(job_dir/'result.json')!=job_raw or raw(results[0])!=trial_raw
+            or raw(results[0].parent/'verifier/status.json')!=status_raw
+            or raw(results[0].parent/'verifier/reward.txt')!=reward_raw
+            or historical_digest(historical_source)!=implementation):
+            raise ValueError('incomplete evidence changed during cleanup audit')
+        return {'schema':'installed-role-incomplete-export-release-evidence-v1','case':'installed-role-smoke-v2','execution_id':eid,
+                'gate_sha256':entry['gate_sha256'],'start_sha256':digest(raw(start)),'historical_source':str(historical_source),
+                'implementation_sha256':implementation,'config_sha256':digest(canonical(config)),
+                'job_result_sha256':pins['job'],'trial_result_sha256':pins['trial'],'status_sha256':pins['status'],
+                'reward_sha256':pins['reward'],'manifest_sha256':pins['manifest'],'network_sha256':pins['network'],
+                'job_id':native['job_id'],'trial_id':native['trial_id'],'trial_name':name,
+                'verifier_status':'incomplete','reward':0,'cleanup':cleanup}
     artifacts = artifact_digest(results[0].parent/'artifacts/workspace/home')
     cleanup=live_cleanup(evidence,name,gate)
     if artifact_digest(results[0].parent/'artifacts/workspace/home') != artifacts: raise ValueError('verifier artifacts changed during cleanup audit')
@@ -251,7 +310,7 @@ def derive(evidence, start, *, historical_source=None):
 def _review(raw, evidence):
     review=json.loads(raw,object_pairs_hook=unique)
     fields={'schema','decision','independent_review','reviewer','reviewed_at','evidence_sha256','execution_id'}
-    if isinstance(review,dict) and review.get('variant')=='pregrade-network-error-v1': fields |= {'variant','historical_source'}
+    if isinstance(review,dict) and review.get('variant') in ('pregrade-network-error-v1','incomplete-export-v1'): fields |= {'variant','historical_source'}
     if not isinstance(review,dict) or set(review)!=fields or review['schema']!='installed-role-release-review-v1' or review['decision']!='release-account' or review['independent_review'] is not True:
         raise ValueError('release review malformed')
     if not isinstance(review['reviewer'],str) or not review['reviewer'].strip() or review['execution_id']!=evidence['execution_id'] or review['evidence_sha256']!=digest(canonical(evidence)):
@@ -261,6 +320,8 @@ def _review(raw, evidence):
     except (TypeError,ValueError): raise ValueError('release review time invalid') from None
     if evidence.get('schema')=='installed-role-pregrade-release-evidence-v1':
         if review.get('variant')!='pregrade-network-error-v1' or review.get('historical_source')!=evidence['historical_source']: raise ValueError('pregrade selection mismatch')
+    elif evidence.get('schema')=='installed-role-incomplete-export-release-evidence-v1':
+        if review.get('variant')!='incomplete-export-v1' or review.get('historical_source')!=evidence['historical_source']: raise ValueError('incomplete selection mismatch')
     elif 'variant' in review: raise ValueError('unexpected review variant')
     return review
 
@@ -269,8 +330,15 @@ def _selection(raw):
     review=json.loads(raw,object_pairs_hook=unique)
     if not isinstance(review,dict): raise ValueError('release review malformed')
     if 'variant' not in review and 'historical_source' not in review: return None
-    if review.get('variant')!='pregrade-network-error-v1' or not isinstance(review.get('historical_source'),str): raise ValueError('invalid release selection')
+    if review.get('variant') not in ('pregrade-network-error-v1','incomplete-export-v1') or not isinstance(review.get('historical_source'),str): raise ValueError('invalid release selection')
+    if review['variant']=='incomplete-export-v1': return {'historical_source':review['historical_source'],'variant':'incomplete-export-v1'}
     return review['historical_source']
+
+
+def _selection_args(selection):
+    if selection is None: return {}
+    if isinstance(selection,dict): return selection
+    return {'historical_source':selection}
 
 
 def validate_published(start, marker_path, marker):
@@ -289,7 +357,7 @@ def validate_published(start, marker_path, marker):
         review_raw=read_safe(review,root)
         if digest(review_raw)!=marker['review_sha256']: return False
         selection=_selection(review_raw)
-        evidence=derive(launch.jobs_root()/marker['execution_id'],start,**({'historical_source':selection} if selection is not None else {}))
+        evidence=derive(launch.jobs_root()/marker['execution_id'],start,**_selection_args(selection))
         if marker['evidence_sha256']!=digest(canonical(evidence)): return False
         _review(review_raw,evidence)
         return True
@@ -307,7 +375,7 @@ def publish(evidence, review):
         start=records/(evidence.name+'.start.json'); marker_path=records/(evidence.name+'.resolved.json')
         if marker_path.exists() or marker_path.is_symlink() or (records/(evidence.name+'.closed.json')).exists(): raise ValueError('conflicting account marker')
         selection=_selection(review_raw)
-        derived=derive(evidence,start,**({'historical_source':selection} if selection is not None else {})); _review(review_raw,derived)
+        derived=derive(evidence,start,**_selection_args(selection)); _review(review_raw,derived)
         marker={'schema':'installed-role-release-marker-v1','execution_id':evidence.name,'review_path':str(review),
                 'review_sha256':digest(review_raw),'evidence_sha256':digest(canonical(derived))}
         fd=os.open(marker_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)

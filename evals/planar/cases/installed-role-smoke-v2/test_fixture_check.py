@@ -61,6 +61,22 @@ class InstallTests(unittest.TestCase):
             with self.assertRaises(ValueError): installer.install(root)
 
 class CompatibilityTests(unittest.TestCase):
+    def test_driver_confirmation_matches_frozen_profile_and_launcher(self):
+        import launch
+        import yaml
+
+        profile = yaml.safe_load((HERE / 'fixture/home/profiles/installed-role.yaml').read_text())
+        driver = profile['driver_execution']['codex']
+        config = launch.config_for('installed-role-control', HERE, HERE, driver['effort'])
+        agent = config['agents'][0]
+        self.assertEqual(agent['model_name'], driver['model'])
+        self.assertEqual(agent['kwargs']['reasoning_effort'], driver['effort'])
+        expected = (
+            'I confirm that this session is configured for the Codex driver '
+            f"model `{driver['model']}` with `{driver['effort']}` reasoning effort."
+        )
+        self.assertIn(expected, ' '.join((HERE / 'instruction.md').read_text().split()))
+
     def test_candidate_and_missing_resource(self):
         spec = importlib.util.spec_from_file_location('compatibility', HERE / 'compatibility.py')
         module = importlib.util.module_from_spec(spec)

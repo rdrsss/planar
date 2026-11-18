@@ -116,6 +116,51 @@ class ReleaseControls(TestCase):
                 self.assertGreaterEqual(cleanup_mock.call_count,3)
                 (artifacts/'observed.txt').write_text('changed')
                 with codex_run.admission_scope() as records: self.assertEqual(len(codex_run.shared_pending(records)),1)
+                # Synthetic corrected export failure, through the same locked
+                # producer and consumer. All account bytes remain temporary.
+                import installed_role_gate
+                historical_export='469cceb001911dcd735cfaab6a28b46574f8d27bc8d19f3dfe7731ab1749cb6d'
+                launcher.update(implementation_sha256=historical_export,harbor_version='synthetic',codex_version='synthetic')
+                launcher['prerequisites'].update(reserved_execution_id=eid,absolute_deadline='2026-12-01T00:00:00+00:00',
+                    effective_configuration_sha256=release.digest(release.canonical(config)),account_scope_id=str(records.parent),
+                    selection_context=selected.identity(),fixture={'manifest_sha256':'d'*64},
+                    budgets_seconds={'job':1500,'agent':600,'verifier':60})
+                gate=installed_role_gate.expected(launcher,eid,launcher['prerequisites']['absolute_deadline'],config)
+                gate_path.write_bytes(release.canonical(gate)); (evidence/'launcher.json').write_bytes(release.canonical(launcher))
+                start.write_bytes(release.canonical({'case':gate['case'],'execution_id':eid,'gate_sha256':release.digest(gate_path.read_bytes()),'gate_path':str(gate_path),'gate_authority':gate,'status':'awaiting-independent-bound-raw-audit'}))
+                consumed=root/'harbor-t044-consumed'; consumed.mkdir(); consumed_marker=consumed/release.digest(release.canonical(gate)); consumed_marker.write_bytes(b'reserved\n')
+                (artifacts/'observed.txt').unlink()
+                status={'full_test_s69':'pending','new_live_execution':True,'reason':"[Errno 2] No such file or directory: '/workspace/home/_planar_host/initial-receipt.json'",'status':'incomplete','verifier_sha256':'8ff461546ceeb0927c7833b7379e74390fa338a6f5119217db9ce49be6363a34','verifier_version':'installed-role-verifier-v1'}
+                status_path=trial_dir/'verifier/status.json'; status_path.write_bytes(release.canonical(status))
+                manifest=[{'source':'/logs/artifacts','destination':'artifacts/logs/artifacts','type':'directory','status':'ok','service':None,'exclude':[]},
+                          {'source':'/workspace/home','destination':'artifacts/workspace/home','type':'directory','status':'failed','service':None,'exclude':[]}]
+                (trial_dir/'artifacts/logs/artifacts').mkdir(parents=True)
+                manifest_path=trial_dir/'artifacts/manifest.json'; manifest_path.write_bytes(release.canonical(manifest))
+                network_path=evidence/'verifier-network.json'; network_path.write_text('synthetic network')
+                pins={key:release.digest(path.read_bytes()) for key,path in {'gate':gate_path,'job':job_dir/'result.json','trial':trial_dir/'result.json',
+                      'status':status_path,'reward':trial_dir/'verifier/reward.txt','manifest':manifest_path,'network':network_path}.items()}
+                with patch.object(release,'historical_digest',return_value=historical_export),patch.object(release,'INCOMPLETE_EXECUTION',eid),patch.object(release,'INCOMPLETE_PINS',pins):
+                    derived=release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                    self.assertEqual((derived['schema'],derived['verifier_status'],derived['reward']),('installed-role-incomplete-export-release-evidence-v1','incomplete',0))
+                    export_review={**review,'evidence_sha256':release.digest(release.canonical(derived)),
+                                   'variant':'incomplete-export-v1','historical_source':'/synthetic/freeze'}
+                    self.assertEqual(release._selection(release.canonical(export_review)),{'historical_source':'/synthetic/freeze','variant':'incomplete-export-v1'})
+                    for bad in ({**export_review,'variant':'unknown'}, {**export_review,'historical_source':'/other'}, {k:v for k,v in export_review.items() if k!='variant'}):
+                        with self.assertRaises(ValueError): release._review(release.canonical(bad),derived)
+                    review_path.write_bytes(release.canonical(export_review))
+                    (records/(eid+'.resolved.json')).unlink()
+                    release.publish(evidence,review_path)
+                    with codex_run.admission_scope() as held: self.assertEqual(codex_run.shared_pending(held),[])
+                    (artifacts/'unexpected').write_text('mixed')
+                    with codex_run.admission_scope() as held: self.assertEqual(len(codex_run.shared_pending(held)),1)
+                    (artifacts/'unexpected').unlink()
+                    manifest_path.write_text('[]')
+                    with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                    manifest_path.write_bytes(release.canonical(manifest)); status_path.write_bytes(release.canonical({**status,'status':'pass'}))
+                    with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                    status_path.write_bytes(release.canonical(status)); network_path.write_text('tampered')
+                    with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze',variant='incomplete-export-v1')
+                consumed_marker.unlink(); consumed.rmdir()
                 # Independently selected pregrade variant derives only from an
                 # ungraded failure and refuses even one success-only receipt.
                 job['stats'].update(n_errored_trials=1,evals={'control':{'n_trials':0,'n_errors':1,'metrics':[],'pass_at_k':{},'reward_stats':{},'exception_stats':{'RuntimeError':[name]}}})
