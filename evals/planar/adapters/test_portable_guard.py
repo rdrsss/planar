@@ -27,22 +27,46 @@ class PortableGuard(unittest.TestCase):
         self.original=Task(self.case).config.verifier.environment
         self.image='sha256:'+'b'*64
         digest=launch.case_inventory(self.case)
-        self.record={'execution_id':self.evidence.name,'case':'native-lineage-portable','case_sha256':digest,'prerequisites':{'case_read_root':str(self.case)},'runnable_contract':'planar-schema2-runnable-v1','verifier_image_id':self.image,'effective_verifier_environment':projection.project(projection.effective_verifier_environment(self.original,self.image))}
+        self.record={'execution_id':self.evidence.name,'case':'native-lineage-portable','case_sha256':digest,'prerequisites':{'case_read_root':str(self.case)},'runnable_contract':'planar-schema2-runnable-context-v2','verifier_image_id':self.image,'effective_verifier_environment':projection.project(projection.effective_verifier_environment(self.original,self.image))}
         (self.evidence/'launcher.json').write_text(json.dumps(self.record))
         env={'PLANAR_T044_EVIDENCE_DIR':str(self.evidence),'PLANAR_T044_CASE':'native-lineage-portable','PLANAR_T044_CASE_SNAPSHOT':str(self.case),'PLANAR_T044_CANDIDATE_SNAPSHOT':str(self.root/'candidate'),'PLANAR_T044_CASE_SHA256':digest,'PLANAR_T045_VERIFIER_IMAGE_ID':self.image}
         self.patch=patch.dict(os.environ,env,clear=True); self.patch.start(); self.addCleanup(self.patch.stop)
-    def construct(self):
-        return GuardedDocker(environment_dir=self.case/'tests',environment_name='verifier',session_id='trial__verifier__',trial_paths=TrialPaths(self.evidence/'trial'),task_env_config=self.original,network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),auto_mounting=False)
+    def construct(self, **overrides):
+        args=dict(environment_dir=self.case/'tests',environment_name='verifier',session_id='trial__verifier__',trial_paths=TrialPaths(self.evidence/'trial'),task_env_config=self.original,network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),auto_mounting=False)
+        args.update(overrides)
+        return GuardedDocker(**args)
     def test_only_deep_copy_changes_image(self):
         before=projection.project(self.original); env=self.construct()
         self.assertEqual(projection.project(self.original),before)
         self.assertIsNone(self.original.docker_image)
         self.assertEqual(env.task_env_config.docker_image,self.image)
         self.assertEqual(projection.project(env.task_env_config),self.record['effective_verifier_environment'])
+    def test_current_contract_is_required(self):
+        for tag in (None, 'foreign', 'planar-schema2-runnable-v1'):
+            with self.subTest(tag=tag):
+                record=dict(self.record)
+                if tag is None: record.pop('runnable_contract')
+                else: record['runnable_contract']=tag
+                (self.evidence/'launcher.json').write_text(json.dumps(record))
+                with self.assertRaises(ValueError): self.construct()
+
     def test_wrong_binding_fails_before_environment_creation(self):
         self.record['verifier_image_id']='sha256:'+'c'*64
         (self.evidence/'launcher.json').write_text(json.dumps(self.record))
         with self.assertRaises(ValueError): self.construct()
+    def test_other_verifier_bindings_still_refuse(self):
+        original=dict(self.record)
+        for field, value in (('case_sha256','wrong'), ('effective_verifier_environment',{}),
+                             ('prerequisites',{'case_read_root':str(self.root)})):
+            with self.subTest(field=field):
+                altered=dict(original); altered[field]=value
+                (self.evidence/'launcher.json').write_text(json.dumps(altered))
+                with self.assertRaises(ValueError): self.construct()
+        (self.evidence/'launcher.json').write_text(json.dumps(original))
+        with self.assertRaises(ValueError): self.construct(environment_dir=self.case)
+        with patch.dict(os.environ, {'PLANAR_T044_CASE_SNAPSHOT':str(self.root)}):
+            with self.assertRaises(ValueError): self.construct()
+
     def test_actual_image_and_network_observations_are_required(self):
         env=self.construct()
         async def start_parent(instance,force_build): return None

@@ -342,6 +342,41 @@ class RunnableReview(unittest.TestCase):
                     counts=schema2_reporting.report(out,manifest['identity'])['groups'][0]
                     self.assertEqual((counts['primary_started'],counts['primary_pass'],counts['all_attempts_pass']),(1,1,1))
                     receipt_path=folder/'reconciliation.json'; original_receipt=receipt_path.read_bytes()
+                    # Consumer rechecks producer evidence under the scope lock.
+                    token=codex_run._ACTIVE_ADMISSION.set(records.resolve())
+                    try:
+                        self.assertEqual(codex_run.shared_pending(records),[])
+                        shared=records/(reserved['execution_id']+'.start.json'); shared_bytes=shared.read_bytes()
+                        for contract in (None,'planar-schema2-runnable-v1'):
+                            altered=schema2.read_record(shared)
+                            if contract is None: altered.pop('runnable_contract')
+                            else: altered['runnable_contract']=contract
+                            shared.write_bytes(pv.canonical(altered))
+                            self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        altered=json.loads(shared_bytes)
+                        for key in ('runnable_contract','selection_context_sha256','selection_source'): altered.pop(key)
+                        shared.write_bytes(pv.canonical(altered))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        shared.write_bytes(shared_bytes)
+                        stop=folder/'account-stop.json'; stop.write_text('{}')
+                        self.assertEqual(len(codex_run.shared_pending(records)),1); stop.unlink()
+                        recovery=evidence/'recovery-required'; recovery.write_text('pending')
+                        self.assertEqual(len(codex_run.shared_pending(records)),1); recovery.unlink()
+                        closed=records/(reserved['execution_id']+'.closed.json')
+                        closed_bytes=closed.read_bytes(); closed.write_bytes(pv.canonical({'status':'incomplete'}))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        closed.write_bytes(closed_bytes)
+                        receipt_path.write_bytes(pv.canonical({**schema2.read_record(receipt_path),'execution_id':'0'*32}))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        receipt_path.write_bytes(original_receipt)
+                        cleanup=evidence/'planar-cleanup.json'; cleanup_bytes=cleanup.read_bytes()
+                        cleanup.write_bytes(pv.canonical({'status':'failed'}))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        cleanup.write_bytes(cleanup_bytes)
+                        self.assertEqual(codex_run.shared_pending(records),[])
+                    finally:
+                        codex_run._ACTIVE_ADMISSION.reset(token)
+                    self.assertEqual(len(codex_run.shared_pending(records)),1)
                     alternate=reviews/'receipt-swap.json'; alternate.write_bytes(pv.canonical({**gate,'reviewer':'other reviewer'}))
                     swapped=schema2.read_record(receipt_path); swapped['gate_path']=str(alternate)
                     swapped['sources']=schema2_execution.receipt_sources(out,reserved,alternate,'native')
@@ -432,6 +467,48 @@ class RunnableReview(unittest.TestCase):
                 job_result.stats.n_errored_trials=0; (native_dir/'result.json').write_text(job_result.model_dump_json())
                 self.assertIsNone(schema2_execution.reconcile_runnable(out,manifest['identity'],reserved['execution_id'],gate_path))
                 self.assertFalse((folder/'terminal.json').exists())
+                # Typed Harbor records and the actual native classifier, with
+                # synthetic verifier artifacts; no host or model was invoked.
+                from harbor.models.trial.result import TimingInfo
+                from harbor.models.verifier.result import VerifierResult
+                trial.verifier_environment_mode='separate'
+                trial.verifier=TimingInfo(started_at=now,finished_at=now+timedelta(seconds=1))
+                trial.verifier_result=VerifierResult(rewards={'reward':1})
+                (native_dir/'trial'/'result.json').write_text(trial.model_dump_json())
+                verifier.mkdir(exist_ok=True)
+                (verifier/'status.json').write_text(json.dumps({'case':'planar/native-lineage-portable','contract_version':2,'status':'pass'}))
+                (verifier/'reward.txt').write_text('1')
+                for name,content in records_data.items(): (evidence/name).write_text(json.dumps({'execution_id':run_id,**content}))
+                self.assertEqual(schema2_execution.reconcile_runnable(out,manifest['identity'],reserved['execution_id'],gate_path)['status'],'pass')
+                token=codex_run._ACTIVE_ADMISSION.set(records.resolve())
+                try:
+                    self.assertEqual(codex_run.shared_pending(records),[])
+                    shared=records/(reserved['execution_id']+'.start.json')
+                    original=shared.read_bytes()
+                    try:
+                        stripped=json.loads(original)
+                        for key in ('runnable_contract','selection_context_sha256','selection_source','reservation_sha256'):
+                            stripped.pop(key)
+                        shared.write_text(json.dumps(stripped))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        stripped.pop('gate_marker_sha256'); stripped.pop('gate_raw_sha256')
+                        shared.write_text(json.dumps(stripped))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        altered=dict(stripped,case='invented')
+                        shared.write_text(json.dumps(altered))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        altered=dict(stripped,experiment=str(self.base/'missing'))
+                        shared.write_text(json.dumps(altered))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                    finally: shared.write_bytes(original)
+                    local_resolution=folder/'account-stop-resolved.json'
+                    try:
+                        local_resolution.write_text(json.dumps({'reason':'foreign resolution'}))
+                        self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        self.assertIsNone(schema2_execution.reconcile_runnable(out,manifest['identity'],reserved['execution_id'],gate_path,_records=records))
+                    finally: local_resolution.unlink()
+                    self.assertEqual(codex_run.shared_pending(records),[])
+                finally: codex_run._ACTIVE_ADMISSION.reset(token)
             wrong=copy.deepcopy(args); wrong['config']['native_config']['normalized_job_config']['timeout_multiplier']=2.0
             with self.assertRaises(schema2.Invalid): schema2.initialize(self.base/'other',**wrong)
 

@@ -91,7 +91,7 @@ class GuardedDocker(DockerEnvironment):
                 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'experiments'))
                 from schema2_projection import effective_verifier_environment, project, exact
                 image_id = os.environ.get('PLANAR_T045_VERIFIER_IMAGE_ID')
-                if (record.get('runnable_contract') != 'planar-schema2-runnable-v1'
+                if (record.get('runnable_contract') != 'planar-schema2-runnable-context-v2'
                     or record.get('verifier_image_id') != image_id):
                     raise ValueError('portable verifier binding missing')
                 effective = effective_verifier_environment(kwargs['task_env_config'], image_id)

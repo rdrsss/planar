@@ -189,9 +189,10 @@ def _record_unreconciled(root, reservation_id):
         return {'execution_id':reservation_id,'status':'incomplete','stop_account':True}
 
 
-def reconcile_runnable(root, identity, reservation_id, gate_path):
+def reconcile_runnable(root, identity, reservation_id, gate_path, *, _records=None, _controller_held=False):
     """Reconcile portable provenance before invoking existing native reconciler."""
     import fcntl, sys
+    from contextlib import nullcontext
     import codex_run, controls
     import schema2_projection, schema2_runnable, per_variant as pv, hashlib
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'adapters'))
@@ -211,7 +212,10 @@ def reconcile_runnable(root, identity, reservation_id, gate_path):
         elif (root/'controller.lock').is_symlink() or not (root/'controller.lock').is_file():
             # Never create a missing lock as a side effect of historical inspection.
             raise ValueError('historical controller lock unavailable')
-        with codex_run.admission_scope() as records, _controller_lock(root, create=initial_manifest.get('runnable_contract') != schema2_runnable.LEGACY_CONTRACT) as lock:
+        admission = codex_run.admission_scope() if _records is None else nullcontext(_records)
+        controller = nullcontext() if _controller_held else _controller_lock(root, create=_records is None and initial_manifest.get('runnable_contract') != schema2_runnable.LEGACY_CONTRACT)
+        if _records is not None and codex_run._ACTIVE_ADMISSION.get() != _records.resolve(): raise ValueError('account lock required')
+        with admission as records, controller as lock:
             manifest=schema2.validate(root,identity)
             reservation_path=root/'reservations'/f'{reservation_id}.json'
             r=schema2.read_record(reservation_path)
@@ -245,6 +249,7 @@ def reconcile_runnable(root, identity, reservation_id, gate_path):
             consumed=launch.reviews_root()/'harbor-t044-consumed'; marker=consumed/marker_hash
             if consumed.is_symlink() or marker.is_symlink(): raise ValueError('unsafe gate marker')
             launcher_id='planar-t044-'+reservation_id; expected_evidence=launch.jobs_root()/launcher_id
+            if is_v2 and ((folder/'account-stop-resolved.json').exists() or (folder/'account-stop-resolved.json').is_symlink()): raise ValueError('local stop resolution contradicts native reconciliation')
             if folder.is_symlink(): raise ValueError('unsafe local execution')
             if folder.exists() and not folder.is_dir(): raise ValueError('unsafe local execution')
             dispatch_path=folder/'dispatch.json'

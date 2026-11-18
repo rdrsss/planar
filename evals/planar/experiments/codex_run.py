@@ -53,12 +53,12 @@ def admission_scope():
         finally: _ACTIVE_ADMISSION.reset(token)
 
 
-def shared_pending(records):
+def shared_pending(records, *, _held_controller=None):
     def released(start):
         closed=start.with_name(start.name.replace('.start.json','.closed.json'))
         resolved=start.with_name(start.name.replace('.start.json','.resolved.json'))
         try:
-            data=json.loads(start.read_text())
+            data=json.loads(start.read_text(),object_pairs_hook=__import__('schema2_admission').no_duplicates)
             if data.get('case') == 'installed-role-smoke-v2':
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from installed_role_release import validate_published
@@ -69,10 +69,28 @@ def shared_pending(records):
                 from clean_work_release import validate_published
                 release=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
                 return validate_published(start,resolved,release)
-            if data.get('runnable_contract')=='planar-schema2-runnable-context-v2':
-                # Marker presence alone is not a context-bound disposition.
-                return False
+            if (data.get('runnable_contract')=='planar-schema2-runnable-context-v2' or 'selection_context_sha256' in data or 'selection_source' in data or ('reservation_sha256' in data and data.get('runnable_contract')!='planar-schema2-runnable-v1')):
+                if _ACTIVE_ADMISSION.get()!=records.resolve() or start.is_symlink() or closed.is_symlink() or not closed.is_file() or resolved.exists() or resolved.is_symlink(): return False
+                import schema2, schema2_execution
+                if data.get('runnable_contract')!='planar-schema2-runnable-context-v2': return False
+                root=Path(data['experiment']); eid=data['execution_id']
+                if not isinstance(eid,str) or len(eid)!=32 or any(c not in '0123456789abcdef' for c in eid) or start.name != eid+'.start.json' or root.is_symlink() or not root.is_dir(): return False
+                folder=root/'executions'/eid
+                receipt=schema2.read_record(folder/'reconciliation.json')
+                if set(receipt)!={'schema_version','experiment_identity','execution_id','kind','status','reason','stop_account','gate_path','sources'} or type(receipt['schema_version']) is not int or receipt['schema_version']!=1 or receipt['execution_id']!=eid or receipt['kind']!='native' or receipt['status']!='pass' or receipt['stop_account'] is not False or schema2.read_record(closed)!={'status':'pass'}: return False
+                # Existing complete evidence only: reconciliation rechecks the
+                # producer's typed provenance under the same account lock.
+                if any((folder/name).is_symlink() or not (folder/name).is_file() for name in ('start.json','dispatch.json','terminal.json','native-result.json')): return False
+                if (root/'controller.lock').is_symlink() or not (root/'controller.lock').is_file(): return False
+                if any((folder/name).exists() or (folder/name).is_symlink() for name in ('account-stop.json','account-stop-resolved.json','pre-dispatch-recovery.json')): return False
+                marker=launch.reviews_root()/'harbor-t044-consumed'/data['gate_marker_sha256']
+                if marker.parent.is_symlink() or marker.is_symlink() or not marker.is_file() or marker.read_bytes()!=b'reserved\n': return False
+                dispatch=schema2.read_record(folder/'dispatch.json'); evidence=launch.jobs_root()/('planar-t044-'+eid)
+                if dispatch.get('evidence')!=str(evidence) or (evidence/'recovery-required').exists() or (evidence/'recovery-required').is_symlink(): return False
+                outcome=schema2_execution.reconcile_runnable(root,receipt['experiment_identity'],eid,receipt['gate_path'],_records=records,_controller_held=(_held_controller == root.resolve()))
+                return outcome is not None and outcome['status']=='pass' and outcome['stop_account'] is False
             if data.get('runnable_contract')=='planar-schema2-runnable-v1':
+                if launch.context().layout_kind not in ('legacy-reviews','override-jobs'): return False
                 eid=data.get('execution_id')
                 if not isinstance(eid,str): return False
                 evidence=launch.jobs_root()/('planar-t044-'+eid)
@@ -89,12 +107,33 @@ def shared_pending(records):
                     if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                     from schema2_pretrial_release import validate_published
                     return validate_published(start,resolved)
+                if set(data) != {'experiment','execution_id','runnable_contract','reservation_sha256','gate_marker_sha256','gate_raw_sha256'}: return False
+                manifest=Path(data['experiment'])/'manifest.json'
+                if manifest.is_symlink() or not manifest.is_file(): return False
+                local=json.loads(manifest.read_text(),object_pairs_hook=__import__('schema2_admission').no_duplicates)
+                if local.get('runnable_contract') != 'planar-schema2-runnable-v1': return False
+                return closed.exists() or resolved.exists()
             if data.get('case') == 'clean-retained-a-continuation':
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from clean_retained_release import validate_published
                 marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
                 return validate_published(start,resolved,marker)
-            if data.get('case') != 'retained-a-fresh-b': return closed.exists() or resolved.exists()
+            # Only the schema-1 experiment producer uses a generic marker.
+            if data.get('case') != 'retained-a-fresh-b':
+                if set(data) != {'experiment','execution_id'}: return False
+                manifest=Path(data['experiment'])/'manifest.json'
+                if manifest.is_symlink() or not manifest.is_file(): return False
+                local=json.loads(manifest.read_text(),object_pairs_hook=__import__('schema2_admission').no_duplicates)
+                identity=local.get('identity')
+                if local.get('schema') != 1 or local.get('kind') != 'codex-experiment': return False
+                root=Path(data['experiment']); eid=data['execution_id']
+                if not isinstance(eid,str) or len(eid)!=32 or any(c not in '0123456789abcdef' for c in eid) or start.name != eid+'.start.json': return False
+                local=controls.validate(root,identity)
+                local_start=root/'executions'/eid/'start.json'
+                if local_start.is_symlink() or not local_start.is_file(): return False
+                execution=controls.read(local_start)
+                if set(execution) != {'execution_id','logical_id','native_job_name','predecessor','retry_reason','stimulus','reserved_at'} or execution['execution_id'] != eid or execution['native_job_name'] != 'planar-t044-'+eid or execution['stimulus'] is not None or execution['logical_id'] not in {t['logical_id'] for t in local['trials']}: return False
+                return closed.exists() or resolved.exists()
             if closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
             import retained_b_release_schema
             release=json.loads(resolved.read_text(),object_pairs_hook=retained_b_release_schema._unique)
@@ -287,7 +326,7 @@ def execute_one(root, identity, logical_id, auth_path, review_path, *, retry_of=
             if not (folder / 'terminal.json').exists():
                 if reconcile(folder) is None and not (folder / 'account-stop.json').exists():
                     controls.create(folder / 'account-stop.json', {'reason': 'ambiguous interrupted execution'})
-        if shared_pending(records) or pending_account_stops(root):
+        if shared_pending(records, _held_controller=root) or pending_account_stops(root):
             raise ValueError('account stop requires explicit resolution before dispatch')
         if len(controls.executions(root)) >= manifest['caps']['trials']:
             raise ValueError('total execution cap reached')

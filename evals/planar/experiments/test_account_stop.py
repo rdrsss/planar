@@ -30,9 +30,27 @@ class AccountStopTest(unittest.TestCase):
                 with self.assertRaises(BlockingIOError):
                     with codex_run.admission_scope():
                         pass
-                controls.create(records / 'first.start.json', {'execution_id': 'first', 'experiment': 'A'})
+                root=Path(temp)/'schema1'; root.mkdir()
+                for name in ('executions','case-snapshot','candidate-snapshot'): (root/name).mkdir()
+                (root/'case-snapshot'/'fixture').write_text('case')
+                (root/'candidate-snapshot'/'fixture').write_text('candidate')
+                manifest={'schema':1,'kind':'codex-experiment','trials':[{'logical_id':'a:1'}],
+                          'case_snapshot_sha256':controls.tree_digest(root/'case-snapshot'),
+                          'candidate_snapshot_sha256':controls.tree_digest(root/'candidate-snapshot')}
+                manifest['identity']=controls.digest(manifest); controls.create(root/'manifest.json',manifest)
+                execution=controls.start(root,manifest['identity'],'a:1'); eid=execution['execution_id']
+                controls.create(records / (eid+'.start.json'), {'execution_id':eid,'experiment':str(root)})
                 self.assertEqual(len(codex_run.shared_pending(records)), 1)
             with codex_run.admission_scope() as records:
                 self.assertEqual(len(codex_run.shared_pending(records)), 1)
-                controls.create(records / 'first.resolved.json', {'reason': 'explicit fixture resolution'})
+                controls.create(records / (eid+'.resolved.json'), {'reason': 'explicit fixture resolution'})
+                self.assertEqual(codex_run.shared_pending(records), [])
+                # Another execution cannot borrow this manifest and a marker.
+                foreign='b'*32
+                controls.create(records/(foreign+'.start.json'), {'execution_id':foreign,'experiment':str(root)})
+                controls.create(records/(foreign+'.closed.json'), {'status':'pass'})
+                self.assertEqual(codex_run.shared_pending(records), [records/(foreign+'.start.json')])
+                (records/(foreign+'.start.json')).unlink(); (records/(foreign+'.closed.json')).unlink()
+                (records/(eid+'.resolved.json')).unlink()
+                controls.create(records/(eid+'.closed.json'), {'status':'pass'})
                 self.assertEqual(codex_run.shared_pending(records), [])
