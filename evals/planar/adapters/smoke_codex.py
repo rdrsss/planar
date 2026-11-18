@@ -48,7 +48,7 @@ class SmokeCodex(Codex):
             raise ValueError('provenance directory is outside the project evidence root')
         self._execution_id = self._provenance_dir.name
         case_name = os.environ.get('PLANAR_T044_CASE', 'plugin-smoke')
-        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
             raise ValueError('unsupported case')
         if case_name in ('retained-a-fresh-b','clean-retained-a-continuation'):
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
@@ -62,6 +62,13 @@ class SmokeCodex(Codex):
                 else:
                     from retained_b_support import verify_runtime
                 verify_runtime(self._provenance_dir,os.environ['PLANAR_T044_CASE_SNAPSHOT'],os.environ['PLANAR_T045_SOURCE_PACKET'],os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
+        if case_name == 'installed-role-smoke-v2':
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                if any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH', 'CODEX_FORCE_AUTH_JSON', 'OPENAI_API_KEY', 'CODEX_API_KEY')): raise ValueError('no-auth control cannot carry credentials')
+            else:
+                from installed_role_gate import verify_runtime
+                if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('installed-role frozen admission missing')
+                verify_runtime(self._provenance_dir, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         self._case_name = case_name
         self._clean_step = None
         self._clean_container = None
@@ -121,10 +128,14 @@ class SmokeCodex(Codex):
                 raise ValueError('no-auth interruption control cannot carry auth')
             await asyncio.sleep(60)
         await self._ensure_agent_owned_dir(environment, self._REMOTE_CODEX_HOME)
+        self._setup_preflight = True
         try:
             await self._upload_effective_config(environment, CONFIG, HOME + '/config.toml')
-            self._record('planar-preauth.json', {'status': 'passed', 'container_id': full_id, 'image_id': image_id})
+            proof = {'status': 'passed', 'container_id': full_id, 'image_id': image_id}
+            if getattr(self, '_case_name', 'plugin-smoke') == 'installed-role-smoke-v2': proof['workspace'] = 'empty-before-fixture'
+            self._record('planar-preauth.json', proof)
         finally:
+            self._setup_preflight = False
             if getattr(self, '_case_name', 'plugin-smoke') == 'fresh-interrupted-review':
                 await self.exec_as_root(environment, command='rm -rf /workspace/home /workspace/repository /tmp/planar-recovery-fixture && test ! -e /workspace/home && test ! -e /workspace/repository && test ! -e /tmp/planar-recovery-fixture', timeout_sec=30)
             await self.exec_as_root(environment, command='rm -rf /installed-agent/codex-home && test ! -e /installed-agent/codex-home', timeout_sec=30)
@@ -206,6 +217,8 @@ class SmokeCodex(Codex):
             if receipt.get('base') != '08bacc341a31f32c14a1695b5b2de5c44b3a3e56' or receipt.get('files') != 32 or receipt.get('fixture_version') != 'v2-clean-review-boundary':
                 raise ValueError('recovery fixture installation failed')
             self._record('planar-fixture-provenance.json', receipt)
+        if getattr(self, '_case_name', 'plugin-smoke') == 'installed-role-smoke-v2' and not getattr(self, '_setup_preflight', False):
+            await self._install_installed_role_fixture(environment)
         if getattr(self, '_case_name', 'plugin-smoke') in ('clean-revision','clean-work-review') and self._clean_step == 'worker':
             await self._install_clean_fixture(environment)
         if getattr(self, '_case_name', 'plugin-smoke') == 'retained-a-fresh-b' and not getattr(self, '_retained_prepared',False):
@@ -222,6 +235,27 @@ class SmokeCodex(Codex):
                 self._provenance_dir,policy['job'],native['job_id'],os.environ['PLANAR_T045_SOURCE_SHA256'])
             self._retained_prepared=True
             self._record('planar-fixture-provenance.json',proof)
+
+    async def _install_installed_role_fixture(self, environment):
+        case = self._case
+        with tempfile.TemporaryDirectory(prefix='planar-installed-role-') as temp:
+            root = Path(temp); root.chmod(0o755)
+            target = root / 'case'; target.mkdir()
+            for name in ('install_fixture.py', 'fixture_check.py', 'fixture-manifest.json'):
+                shutil.copyfile(case / name, target / name)
+            shutil.copytree(case / 'fixture', target / 'fixture')
+            await environment.upload_dir(root, '/tmp/planar-installed-role')
+        command = '''python3 -c 'import sys,json; sys.path.insert(0,"/tmp/planar-installed-role/case"); from install_fixture import install; print(json.dumps(install("/workspace")))' '''
+        result = await self.exec_as_agent(environment, command=command, env=ENV)
+        receipt = json.loads(result.stdout)
+        if receipt.get('base_commit') != '47810f09dcd931aed3735a45f6735608c42c2da4' or receipt.get('initial_result') != 'absent' or receipt.get('task_evidence') != 'absent':
+            raise ValueError('installed-role fixture installation failed')
+        from installed_role_export import fixture_snapshot, write_tree
+        baseline = await fixture_snapshot(environment, case / 'fixture-manifest.json')
+        proof = self._provenance_dir / 'installed-role'
+        proof.mkdir(mode=0o700, exist_ok=False)
+        write_tree(proof / 'initial', baseline)
+        self._record('planar-fixture-provenance.json', receipt)
 
     async def _install_clean_fixture(self, environment):
         from clean_revision_support import load_case_module
@@ -258,9 +292,13 @@ class SmokeCodex(Codex):
         self._record('planar-fixture-provenance.json', receipt)
 
     async def exec_as_agent(self, environment, command, env=None, cwd=None, timeout_sec=None):
-        if getattr(self, '_case_name', 'plugin-smoke') in ('fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+        if getattr(self, '_case_name', 'plugin-smoke') in ('fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
             env = {**(env or {}), 'PLANAR_HOME': '/workspace/home'}
         is_exec = 'codex exec ' in command
+        if is_exec and getattr(self, '_case_name', 'plugin-smoke') == 'installed-role-smoke-v2':
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1': raise ValueError('no-auth control cannot dispatch a model')
+            from installed_role_gate import verify_runtime
+            verify_runtime(self._provenance_dir, self._case, self._candidate)
         if is_exec and getattr(self, '_case_name', 'plugin-smoke') in ('retained-a-fresh-b','clean-retained-a-continuation'):
             if not getattr(self,'_retained_prepared',False): raise ValueError('retained target not restored')
             if self._case_name == 'clean-retained-a-continuation':

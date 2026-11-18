@@ -36,7 +36,7 @@ def project_dir():
 
 EVALS = ROOT / 'evals'
 CASE = EVALS / 'planar/cases/plugin-smoke'
-CASES = {name: EVALS / 'planar/cases' / name for name in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation')}
+CASES = {name: EVALS / 'planar/cases' / name for name in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2')}
 
 
 def portable_native_path(docker, expected_version):
@@ -84,7 +84,7 @@ def source_digest(case=CASE):
                 raise ValueError('symlink in evaluation source')
             if path.is_file():
                 paths.append(path)
-    if Path(case).name in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation'):
+    if Path(case).name in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation','installed-role-smoke-v2'):
         paths.append(EVALS/'planar/experiments/codex_run.py')
     records = []
     for path in sorted(paths):
@@ -121,7 +121,14 @@ def reviews_root():
     return Path(context().output_root)
 
 
-def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None):
+def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None, runtime_recheck=False):
+    if case_name == 'installed-role-smoke-v2' and (execution_id is not None or absolute_deadline is not None):
+        if (not candidate_root or not case_root or not execution_id or not re.fullmatch(r'planar-t044-[0-9a-f]{32}', execution_id)):
+            raise ValueError('installed-role reservation requires frozen inputs and execution identity')
+        try:
+            deadline = datetime.fromisoformat(absolute_deadline)
+            if deadline.tzinfo is None or (deadline - datetime.now(timezone.utc)).total_seconds() < (675 if runtime_recheck else trial_deadline): raise ValueError()
+        except (TypeError, ValueError): raise ValueError('installed-role reservation lacks finite whole-job budget') from None
     retained_clean = case_name == 'clean-retained-a-continuation'
     retained = case_name in ('retained-a-fresh-b','clean-retained-a-continuation')
     if not retained and source_packet is not None: raise ValueError('source packet is retained-case only')
@@ -174,9 +181,26 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
             from retained_b_support import source as validate_retained_source
             source_identity=validate_retained_source(case,source_packet,candidate)
             if source_identity.get('assessment',{}).get('status') != 'pass': raise ValueError('retained source assessment failed')
+    if case_name == 'installed-role-smoke-v2':
+        for entry in case.rglob('*'):
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                raise ValueError('unsafe installed-role snapshot entry')
+        if case_inventory(case) != case_inventory(CASES[case_name]):
+            raise ValueError('installed-role snapshot differs from trusted case')
     expected = json.loads((case / 'candidate.json').read_text())
     if inventory(candidate) != expected:
         raise ValueError('candidate differs from recorded frozen inventory')
+    if case_name == 'installed-role-smoke-v2':
+        trusted = CASES['installed-role-smoke-v2']
+        if (case/'fixture-manifest.json').read_bytes() != (case/'tests/fixture-manifest.json').read_bytes(): raise ValueError('verifier baseline differs from fixture manifest')
+        for name in ('fixture_check.py', 'compatibility.py'):
+            supplied = case / name
+            reference = trusted / name
+            if supplied.is_symlink() or not supplied.is_file() or supplied.read_bytes() != reference.read_bytes():
+                raise ValueError('installed-role validator differs from trusted source')
+        fixture = runpy.run_path(str(trusted / 'fixture_check.py'))['validate'](case / 'fixture', case / 'fixture-manifest.json')
+        compatibility = runpy.run_path(str(trusted / 'compatibility.py'))['inspect'](candidate)
+        if effort != 'medium': raise ValueError('installed role requires medium effort')
     config = config_for('planar-t044-plan', jobs_root(), case, effort)
     if case_name == 'fresh-interrupted-review':
         selected = config['agents'][0]
@@ -193,8 +217,25 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         digest_input={'base':digest_input,'source_packet_root':str(Path(source_packet).resolve(strict=True)),
                       'source_packet_sha256':source_identity['source_packet_sha256'], 'execution_id':execution_id,
                       'absolute_deadline':absolute_deadline}
+    if case_name == 'installed-role-smoke-v2' and execution_id:
+        digest_input = {'base': digest_input, 'execution_id': execution_id, 'absolute_deadline': absolute_deadline}
     config_digest = hashlib.sha256(json.dumps(digest_input, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     task = Task(case).config
+    if case_name == 'installed-role-smoke-v2':
+        from harbor.models.task.config import NetworkMode
+        from harbor.models.task.verifier_mode import VerifierEnvironmentMode
+        selected = config['agents'][0]
+        if (selected.get('model_name') != 'gpt-6.1-terra'
+            or selected.get('kwargs', {}).get('reasoning_effort') != 'medium'
+            or selected.get('kwargs', {}).get('version') != '0.169.0'
+            or task.steps or task.agent.timeout_sec != 600 or task.verifier.timeout_sec != 60
+            or task.artifacts != ['/workspace/home']
+            or task.verifier.environment_mode != VerifierEnvironmentMode.SEPARATE
+            or task.verifier.environment is None
+            or task.verifier.environment.network_mode != NetworkMode.NO_NETWORK
+            or not re.fullmatch(r'sha256:[0-9a-f]{64}', task.environment.docker_image or '')
+            or not re.fullmatch(r'sha256:[0-9a-f]{64}', task.verifier.environment.docker_image or '')):
+            raise ValueError('installed-role task or selected configuration mismatch')
     if case_name in ('clean-revision','clean-work-review'):
         from harbor.models.task.config import NetworkMode
         from harbor.models.task.verifier_mode import resolve_step_verifier_mode, VerifierEnvironmentMode
@@ -251,6 +292,18 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         'budgets_seconds': {'agent': task.agent.timeout_sec, 'verifier': task.verifier.timeout_sec, 'job': trial_deadline, 'grace': 15},
         'cleanup_owner': 'SmokeCodex and watchdog process group; recovery marker until confirmed',
         'last_observed_event': 'preflight plan', 'verdict': 'pending'}
+    if case_name == 'installed-role-smoke-v2':
+        prerequisites['verifier_image'] = 'locally built source verifier; independent review and complete evidence integration pending'
+        if execution_id:
+            effective = config_for(execution_id, jobs_root()/execution_id, case, effort)
+            prerequisites['effective_configuration_sha256'] = hashlib.sha256(json.dumps(effective, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            prerequisites['reserved_execution_id'] = execution_id
+            prerequisites['absolute_deadline'] = absolute_deadline
+            prerequisites['account_scope_id'] = str(reviews_root().resolve()/'planar-account-admission-v1')
+        prerequisites['fixture'] = fixture
+        prerequisites['candidate_compatibility'] = compatibility
+        prerequisites['execution_gate'] = 'requires frozen reservation, exact independently approved one-use gate and shared admission before authentication'
+        prerequisites['verdict'] = 'source setup only; live TEST-S69 pending'
     if case_name in ('clean-revision','clean-work-review'):
         prerequisites['execution_gate'] = 'requires independent review, matching expiry and one-use gate before authentication'
         prerequisites['budgets_seconds']['step_agent'] = [400,400]
@@ -279,6 +332,7 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
             prerequisites['fixture']='durable retained clean work; no fault'
     return {'prerequisites': prerequisites, 'case': case_name, 'case_sha256': case_inventory(case),
             'image_id': Task(case).config.environment.docker_image,
+            **({'verifier_image_id': task.verifier.environment.docker_image} if case_name == 'installed-role-smoke-v2' else {}),
             'implementation_sha256': source_digest() if case_name == 'native-lineage-portable' else source_digest(CASES[case_name]), 'candidate_sha256': expected['sha256'],
             'configuration_sha256': config_digest, 'purpose': 'one-diagnostic-attempt',
             'harbor_version': '0.26.0', 'codex_version': '0.169.0', 'configuration': config}
@@ -310,6 +364,17 @@ def consume_review_once(review_path, consumed_root, *, reviewed_bytes=None, expe
 
 
 def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None):
+    if case_name == 'installed-role-smoke-v2':
+        import installed_role_gate
+        snapshot = plan(case_name, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline,
+                        execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline)
+        if not execution_id or not candidate_root or not case_root: raise ValueError('installed-role frozen reservation required')
+        effective = config_for(execution_id, jobs_root()/execution_id, Path(case_root).resolve(strict=True), effort)
+        binding = installed_role_gate.expected(snapshot, execution_id, absolute_deadline, effective)
+        with installed_role_gate.admit(review_path, binding, snapshot):
+            return _execute_inner(auth_path, review_path, case_name, candidate_root=candidate_root, case_root=case_root,
+                trial_deadline=trial_deadline, execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline,
+                emit=emit, _installed_binding=binding)
     kwargs={'candidate_root':candidate_root,'case_root':case_root,'trial_deadline':trial_deadline,'execution_id':execution_id,
             'effort':effort,'absolute_deadline':absolute_deadline,'emit':emit,'schema2_context':schema2_context,'source_packet':source_packet}
     if case_name not in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation'):
@@ -329,7 +394,9 @@ def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=
         sys.path.remove(str(EVALS/'planar/experiments'))
 
 
-def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, _retained_records=None):
+def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, _retained_records=None, _installed_binding=None):
+    installed_role=case_name=='installed-role-smoke-v2'
+    if installed_role and _installed_binding is None: raise ValueError('installed-role admission missing')
     retained_clean=case_name=='clean-retained-a-continuation'
     retained=case_name in ('retained-a-fresh-b','clean-retained-a-continuation')
     clean_work=case_name=='clean-work-review'
@@ -356,14 +423,14 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
     elif schema2_context is not None:
         raise ValueError('schema-2 context is portable-only')
     case = Path(case_root).resolve(strict=True) if case_root is not None else CASES[case_name]
-    snapshot = plan(case_name, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline, effort=effort, source_packet=source_packet, execution_id=execution_id, absolute_deadline=absolute_deadline)
+    snapshot = plan(case_name, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline, effort=effort, source_packet=source_packet, execution_id=execution_id, absolute_deadline=absolute_deadline, runtime_recheck=installed_role)
     if execution_id is not None and not re.fullmatch(r'planar-t044-[0-9a-f]{32}', execution_id):
         raise ValueError('invalid reserved execution ID')
     review = review_path.resolve(strict=True)
     if not review.is_relative_to(reviews_root().resolve()):
         raise ValueError('review evidence must reside under the project reviews directory')
     gate_bytes = review.read_bytes()
-    if clean_work or retained_clean:
+    if clean_work or retained_clean or installed_role:
         from terminal_failure_schema import unique
         gate = json.loads(gate_bytes, object_pairs_hook=unique)
     else:
@@ -374,8 +441,22 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
                 'candidate_sha256': snapshot['candidate_sha256'],
                 'configuration_sha256': snapshot['configuration_sha256'], 'selection_context': snapshot['prerequisites']['selection_context'], 'case': case_name,
                 'case_sha256': snapshot['case_sha256'], 'image_id': snapshot['image_id']}
-    if not portable and any(gate.get(key) != value or ((clean_work or retained_clean) and type(gate.get(key)) is not type(value)) for key, value in required.items()):
+    if not portable and not installed_role and any(gate.get(key) != value or ((clean_work or retained_clean) and type(gate.get(key)) is not type(value)) for key, value in required.items()):
         raise ValueError('diagnostic review is missing, stale, or not approved')
+    if installed_role:
+        import installed_role_gate
+        import codex_run
+        records = Path(_installed_binding['account_scope_id'])/'records'
+        if codex_run._ACTIVE_ADMISSION.get() != records.resolve(): raise ValueError('installed-role account lock missing')
+        from retained_b_early_evidence import read_safe
+        start = json.loads(read_safe(records/(execution_id+'.start.json'), reviews_root().resolve(strict=True)), object_pairs_hook=unique)
+        if (start.get('execution_id') != execution_id or start.get('case') != case_name or start.get('gate_sha256') != gate_hash
+                or start.get('gate_path') != str(review) or start.get('gate_authority') != gate): raise ValueError('installed-role durable start mismatch')
+        installed_role_gate.validate(gate, _installed_binding, min_seconds=675)
+        if canonical_config := hashlib.sha256(json.dumps(config_for(execution_id, jobs_root()/execution_id, case, effort), sort_keys=True, separators=(',', ':')).encode()).hexdigest():
+            if canonical_config != gate['effective_configuration_sha256']: raise ValueError('installed-role configuration drift')
+        planned_config = config_for(execution_id, jobs_root()/execution_id, case, effort)
+        if review.read_bytes() != gate_bytes: raise ValueError('installed-role gate changed')
     if case_name in ('clean-revision','clean-work-review'):
         if not absolute_deadline or gate.get('absolute_deadline') != absolute_deadline:
             raise ValueError('clean revision requires the matching finite gate expiry')
@@ -400,7 +481,7 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
     if not isinstance(image_id, str) or len(image_id) != 71 or not image_id.startswith('sha256:') or image_id != Task(case).config.environment.docker_image:
         raise ValueError('diagnostic review lacks the pinned image identity')
     verifier_image = None
-    if case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+    if case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
         verifier_image = reservation['verifier_image_id'] if portable else gate.get('verifier_image_id')
         if (not isinstance(verifier_image, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', verifier_image)
             or (not portable and verifier_image != Task(case).config.verifier.environment.docker_image)):
@@ -474,8 +555,8 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
             if review.read_bytes()!=gate_bytes: raise ValueError('reviewed gate changed before auth')
     if portable:
         schema2_execution.verify_activated(schema2_context['root'],schema2_context['identity'],schema2_context['reservation_id'],review,preparation_evidence=schema2_context['preparation_evidence'])
-    if retained and review.read_bytes() != gate_bytes: raise ValueError('reviewed gate changed before auth')
-    if retained and (Path(auth_path).is_symlink() or Path(auth_path).resolve(strict=True) != Path(auth_path)):
+    if (retained or installed_role) and review.read_bytes() != gate_bytes: raise ValueError('reviewed gate changed before auth')
+    if (retained or installed_role) and (Path(auth_path).is_symlink() or Path(auth_path).resolve(strict=True) != Path(auth_path)):
         raise ValueError('retained auth path must be canonical and non-symlinked')
     auth_path = auth_path.resolve(strict=True)
     # Read solely to enforce the subscription route; never retain or print bytes.
@@ -487,12 +568,12 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
         raise ValueError('subscription file authentication is unavailable') from None
     del auth
     remaining()
-    if case_name not in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+    if case_name not in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
         consume_review_once(review, reviews_root() / 'harbor-t044-consumed', expected_context=snapshot['prerequisites']['selection_context'])
     run_id = execution_id or 'planar-t044-' + uuid.uuid4().hex
     evidence = jobs_root() / run_id
     evidence.mkdir(parents=True, exist_ok=False, mode=0o700)
-    job_config = planned_config if (portable or retained or clean_work) else config_for(run_id, evidence, case, effort)
+    job_config = planned_config if (portable or retained or clean_work or installed_role) else config_for(run_id, evidence, case, effort)
     if portable:
         # Revalidate the gate and compare the actual concrete object after all
         # launcher mutations before passing it to native_job.
@@ -507,6 +588,8 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
     else:
         config_path.write_text(json.dumps(job_config, indent=2, sort_keys=True) + '\n')
     launcher_record = {'execution_id': run_id, 'started_at': datetime.now(timezone.utc).isoformat(), 'case': case_name, 'case_sha256': snapshot['case_sha256'], 'image_id': image_id, 'configuration_sha256': snapshot['configuration_sha256'], 'implementation_sha256': snapshot['implementation_sha256'], 'candidate_sha256': snapshot['candidate_sha256'], 'harbor_version': '0.26.0', 'codex_version': '0.169.0', 'prerequisites': snapshot['prerequisites'], 'review_sha256': gate_hash, 'job_config_sha256': hashlib.sha256(config_path.read_bytes()).hexdigest()}
+    if installed_role:
+        launcher_record['verifier_image_id'] = verifier_image
     if portable:
         launcher_record.update({'runnable_contract':'planar-schema2-runnable-context-v2','verifier_image_id':verifier_image,'effective_verifier_environment':binding['effective_verifier_environment']})
     (evidence / 'launcher.json').write_text(json.dumps(launcher_record, indent=2, sort_keys=True) + '\n')
@@ -518,6 +601,8 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
             'verifier_image_id':verifier_image}
         fd=os.open(evidence/'retained-admission.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
         with os.fdopen(fd,'w') as output: json.dump(admission,output,sort_keys=True); output.write('\n'); output.flush(); os.fsync(output.fileno())
+    if installed_role:
+        installed_role_gate.verify_runtime(evidence, case, Path(candidate_root))
     if context().identity() != snapshot['prerequisites']['selection_context']:
         raise ValueError('selection context changed before child dispatch')
     # Docker uses the current user's context; no API-key or host configuration

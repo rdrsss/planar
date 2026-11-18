@@ -34,3 +34,16 @@ class Gate(unittest.TestCase):
             self.assertEqual(codex_run.shared_pending(records),[start])
             (records/'x.closed.json').write_text('{}')
             self.assertEqual(codex_run.shared_pending(records),[start])
+
+    def test_installed_role_marker_cannot_release_without_producer(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import codex_run
+        with TemporaryDirectory() as tmp:
+            records = Path(tmp)
+            start = records / 'x.start.json'
+            start.write_text(json.dumps({'case': 'installed-role-smoke-v2'}))
+            (records / 'x.resolved.json').write_text('{}')
+            (records / 'x.closed.json').write_text('{}')
+            self.assertEqual(codex_run.shared_pending(records), [start])

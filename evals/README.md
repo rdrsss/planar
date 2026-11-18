@@ -121,3 +121,11 @@ or full TEST-S69 or T-044 acceptance. See [the Planar evaluation notes](planar/R
 for reproduction, live mechanics and limits.
 
 The portable next-case mapping and offline historical snapshot replay procedure are in [Planar evaluations](planar/README.md). Local scratch evidence is provenance for the proposed recovery case, not a required clone dependency or a substitute for a reviewed fixture.
+
+The portable suite includes fixture, verifier, admission, release and bounded
+collection controls for the source-prepared
+`installed-role-smoke-v2` case. Run them alone with
+`python3 -m unittest discover -s evals/planar/cases/installed-role-smoke-v2`.
+Source integrations include gated admission, bounded framework collection and
+a separate verifier. Synthetic controls do not establish a live case or
+TEST-S69 acceptance; independent review and a separately gated live run remain.

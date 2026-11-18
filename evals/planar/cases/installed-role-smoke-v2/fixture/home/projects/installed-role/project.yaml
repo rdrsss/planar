@@ -1,0 +1,19 @@
+version: 1
+name: installed-role
+naming: operator
+created: 2026-11-18
+repository:
+  path: /workspace/repository
+spec_set:
+  status: approved
+  checked: null
+  reviewed: null
+  spec_lenses: []
+  approved: 2026-11-18
+  digests:
+    prd.md: 47bd5498a18dadf50876827b1fdbc28bab86dc1af3c188526b8e25e351c561ff
+    tech-spec.md: aa664d6fc17383e95d37fe257483dc9be3ab9b8ece66597c85290150c9a3b497
+    layout.md: a711081ec1ef21c8234851089d0150b41a81d4bb8239630fc442322bb66625de
+    testing-spec.md: aea031217fe8a9ffdf34c341c881d6feab005af1fccbbf5274bf4aaca8b9cfe4
+    tasks.md: 7f0086444f7c09282a6ee9b6f9a30693b5e7160f1e7ee939b40b68060bdab077
+  amendments: []

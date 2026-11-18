@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -138,6 +139,27 @@ class LaunchControls(unittest.TestCase):
         self.assertEqual(plan['case_sha256'], launch.case_inventory(launch.CASES['native-lineage-smoke']))
         self.assertEqual(plan['image_id'], 'sha256:80c72c37a539e081165e5cebf0f4a6e33852e34df7cee7afaefc3bc0ab0da5a7')
 
+    def test_installed_role_plan_and_disabled_execution(self):
+        self.case_name = 'installed-role-smoke-v2'
+        plan = launch.plan(self.case_name)
+        self.assertEqual(plan['case'], self.case_name)
+        self.assertEqual(plan['prerequisites']['fixture']['initial_result'], 'absent')
+        self.assertIn('requires', plan['prerequisites']['execution_gate'])
+        with patch.object(launch, '_execute_inner', side_effect=AssertionError('unexpected launch')):
+            with self.assertRaisesRegex(ValueError, 'frozen reservation'):
+                launch.execute(Path('auth-do-not-open'), Path('gate-do-not-open'), self.case_name)
+        with self.assertRaisesRegex(ValueError, 'medium effort'):
+            launch.plan(self.case_name, effort='high')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            case = root / 'case'
+            shutil.copytree(launch.CASES[self.case_name], case)
+            marker = root / 'executed'
+            (case / 'fixture_check.py').write_text('from pathlib import Path\nPath(' + repr(str(marker)) + ').touch()\n')
+            with self.assertRaisesRegex(ValueError, 'snapshot differs'):
+                launch.plan(self.case_name, candidate_root=launch.CANDIDATE, case_root=case)
+            self.assertFalse(marker.exists())
+
     def test_plan_and_execution_use_same_generated_settings(self):
         for name, case in launch.CASES.items():
             with self.subTest(case=name):
@@ -211,3 +233,23 @@ class LaunchControls(unittest.TestCase):
                 self.assertEqual(len(first), 64)
                 with self.assertRaisesRegex(ValueError, 'already consumed'):
                     launch.consume_review_once(review, Path(selected.consumed_root), expected_context=selected.identity())
+
+class InstalledRoleSourceDigest(unittest.TestCase):
+    def test_admission_consumer_mutation_changes_binding(self):
+        case = launch.CASES['installed-role-smoke-v2']
+        original = launch.source_digest(case)
+        target = launch.EVALS / 'planar/experiments/codex_run.py'
+        real = Path.read_bytes
+        def changed(path):
+            value = real(path)
+            return value + b'\n# synthetic mutation\n' if path == target else value
+        with patch.object(Path, 'read_bytes', changed):
+            mutated = launch.source_digest(case)
+        self.assertNotEqual(original, mutated)
+        import installed_role_gate
+        from datetime import datetime, timedelta, timezone
+        expiry = (datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()
+        original_gate = {'implementation_sha256':original, 'expires_at':expiry, 'budgets_seconds':{'job':1}}
+        changed_binding = {**original_gate, 'implementation_sha256':mutated}
+        with self.assertRaisesRegex(ValueError,'gate binding mismatch'):
+            installed_role_gate.validate(original_gate, changed_binding)

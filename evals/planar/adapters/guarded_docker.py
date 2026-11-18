@@ -27,7 +27,7 @@ class GuardedDocker(DockerEnvironment):
         if not re.fullmatch(r'planar-t044-(?:noauth-)?[0-9a-f]{32}', run_id):
             raise ValueError('invalid launcher execution identity')
         case_name = os.environ.get('PLANAR_T044_CASE', 'plugin-smoke')
-        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
             raise ValueError('unsupported diagnostic case')
         if case_name in ('retained-a-fresh-b','clean-retained-a-continuation'):
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
@@ -41,6 +41,13 @@ class GuardedDocker(DockerEnvironment):
                 else:
                     from retained_b_support import verify_runtime
                 verify_runtime(evidence,os.environ['PLANAR_T044_CASE_SNAPSHOT'],os.environ['PLANAR_T045_SOURCE_PACKET'],os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
+        if case_name == 'installed-role-smoke-v2':
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                if any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH', 'CODEX_FORCE_AUTH_JSON', 'OPENAI_API_KEY', 'CODEX_API_KEY')): raise ValueError('no-auth control cannot carry credentials')
+            else:
+                from installed_role_gate import verify_runtime
+                if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('installed-role frozen admission missing')
+                verify_runtime(evidence, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         self._case_name = case_name
         self._evidence_root = evidence
         raw_session = kwargs.get('session_id')
@@ -117,7 +124,7 @@ class GuardedDocker(DockerEnvironment):
         return capabilities
 
     async def start(self, force_build):
-        if self._static_verifier and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation') and force_build:
+        if (self._static_verifier or self._case_name == 'installed-role-smoke-v2') and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation','installed-role-smoke-v2') and force_build:
             raise ValueError('portable verifier cannot rebuild')
         await super().start(force_build)
         if self._static_verifier:
@@ -125,7 +132,7 @@ class GuardedDocker(DockerEnvironment):
             result = subprocess.run(['docker', 'inspect', '--format', '{{.HostConfig.NetworkMode}}', cid], capture_output=True, text=True, check=True, timeout=15)
             if result.stdout.strip() != 'none':
                 raise RuntimeError('verifier container is not network-disabled')
-            if self._case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+            if self._case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
                 expected = os.environ.get('PLANAR_T045_VERIFIER_IMAGE_ID')
                 noauth = os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1'
                 if noauth and any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH','CODEX_FORCE_AUTH_JSON','OPENAI_API_KEY','CODEX_API_KEY')):
@@ -136,7 +143,7 @@ class GuardedDocker(DockerEnvironment):
             evidence = Path(os.environ['PLANAR_T044_EVIDENCE_DIR']).resolve(strict=True)
             name = 'verifier-network-'+self._verifier_step+'.json' if self._verifier_step else 'verifier-network.json'
             record = {'execution_id': evidence.name, 'container_id': cid, 'network_mode': 'none'}
-            if self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation'):
+            if self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation','installed-role-smoke-v2'):
                 record['image_id'] = actual
             if self._verifier_step:
                 record['step'] = self._verifier_step
@@ -144,14 +151,14 @@ class GuardedDocker(DockerEnvironment):
             (evidence / name).write_text(json.dumps(record))
 
     async def _run_docker_compose_command(self, command, check=True, timeout_sec=None, stdin_data=None, on_output=None):
-        if self._static_verifier and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-work-review','clean-retained-a-continuation'):
+        if (self._static_verifier or self._case_name == 'installed-role-smoke-v2') and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-work-review','clean-retained-a-continuation','installed-role-smoke-v2'):
             if command and command[0] in ('build', 'pull'):
                 raise ValueError('portable verifier cannot build or pull at runtime')
             if command and command[0] == 'up':
                 if any(arg in ('--build', '--pull') or arg.startswith('--pull=') for arg in command[1:]):
                     raise ValueError('portable verifier has conflicting compose flags')
                 command = [*command, '--no-build', '--pull', 'never']
-                path = self._evidence_root / (('verifier-compose-up-'+self._verifier_step+'.json') if self._case_name=='clean-work-review' else 'verifier-compose-up.json')
+                path = self._evidence_root / ('agent-compose-up.json' if not self._static_verifier else (('verifier-compose-up-'+self._verifier_step+'.json') if self._case_name=='clean-work-review' else 'verifier-compose-up.json'))
                 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, 'w') as output:
                     json.dump({'execution_id': self._evidence_root.name, 'command': command}, output)
@@ -194,6 +201,10 @@ class GuardedDocker(DockerEnvironment):
             archive = await self._archive(source_dir + '/.')
             logs = select_native_logs(archive)
             write_tree(Path(target_dir), logs)
+            if self._case_name == 'installed-role-smoke-v2':
+                destination = self._evidence_root / 'installed-role' / 'logs'
+                if destination.exists() or destination.is_symlink(): raise ValueError('installed-role logs already collected')
+                write_tree(destination, logs)
             if self._case_name == 'retained-a-fresh-b':
                 destination=self._evidence_root/'retained-b/logs/revision'
                 if destination.exists() or destination.is_symlink(): raise ValueError('target logs already collected')
@@ -210,6 +221,40 @@ class GuardedDocker(DockerEnvironment):
                 destination = clean/'logs'/step
                 if destination.exists() or destination.is_symlink(): raise ValueError('clean step logs already collected')
                 write_tree(destination, logs)
+        elif source_dir == '/workspace/home' and not self._static_verifier and self._case_name == 'installed-role-smoke-v2':
+            from installed_role_export import collect, fixture_snapshot
+            case = Path(os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or Path(__file__).resolve().parents[1] / 'cases/installed-role-smoke-v2')
+            baseline = await fixture_snapshot(self, case / 'fixture-manifest.json')
+            await collect(self, target_dir)
+            host = Path(target_dir) / '_planar_host'
+            write_tree(host / 'final-fixture', baseline)
+            proof = self._evidence_root / 'installed-role'
+            if proof.is_symlink() or not (proof / 'initial').is_dir(): raise ValueError('host initial fixture missing')
+            for item in (proof / 'initial', *(proof / 'initial').rglob('*')):
+                if item.is_symlink() or not (item.is_file() or item.is_dir()): raise ValueError('unsafe host baseline')
+            shutil.copytree(proof / 'initial', host / 'initial-fixture', symlinks=False)
+            logs = proof / 'logs'
+            if logs.is_symlink() or not logs.is_dir(): raise ValueError('host native logs missing')
+            for item in (logs, *logs.rglob('*')):
+                if item.is_symlink() or not (item.is_file() or item.is_dir()): raise ValueError('unsafe host logs')
+            shutil.copytree(logs, host / 'logs', symlinks=False)
+            receipt = self._evidence_root / 'planar-fixture-provenance.json'
+            if receipt.is_symlink() or not receipt.is_file(): raise ValueError('host fixture receipt missing')
+            shutil.copyfile(receipt, host / 'initial-receipt.json')
+            from candidate import inventory
+            candidate = Path(os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT') or Path(__file__).resolve().parents[3] / 'plugins/planar')
+            if inventory(candidate) != json.loads((case / 'candidate.json').read_text()): raise ValueError('candidate identity changed')
+            shutil.copytree(candidate, host / 'candidate', symlinks=False)
+            cid = await self._platform._resolve_service_container('main')
+            for name, args in (('git-head.txt', ['rev-parse', 'HEAD']), ('git-status.txt', ['status', '--porcelain=v1', '--untracked-files=all'])):
+                result = subprocess.run(['docker', 'exec', '--env', 'GIT_CONFIG_NOSYSTEM=1', '--env', 'GIT_CONFIG_GLOBAL=/dev/null', cid, 'git', '-C', '/workspace/repository', *args], capture_output=True, check=True, timeout=15)
+                if len(result.stdout) > 4096: raise ValueError('git observation exceeds bound')
+                (host / name).write_bytes(result.stdout)
+            for item in (host, *host.rglob('*')):
+                if item.is_symlink(): raise ValueError('symlink in installed-role verifier input')
+                if item.is_dir(): item.chmod(0o755)
+                elif item.is_file(): item.chmod(0o644)
+                else: raise ValueError('special installed-role verifier input')
         elif source_dir == '/workspace/home' and not self._static_verifier and self._case_name == 'clean-retained-a-continuation':
             from clean_retained_support import verifier_handoff
             case=Path(os.environ['PLANAR_T044_CASE_SNAPSHOT']); candidate=Path(os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])

@@ -176,3 +176,43 @@ class OrderingTests(unittest.IsolatedAsyncioTestCase):
                 await self.agent._upload_effective_config(self.environment, self.config, HOME + '/config.toml')
         self.assertEqual(self.events, ['install failed'])
         self.assertFalse((self.agent.logs_dir / 'planar-install-provenance.json').exists())
+
+class InstalledRoleLifecycle(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_then_real_codex_run_hook_without_model(self):
+        import json
+        import os
+        from types import SimpleNamespace
+        from smoke_codex import CONFIG, CACHE
+        class StopBeforeModel(Exception): pass
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve(); evidence=root/('planar-t044-noauth-'+'a'*32); evidence.mkdir()
+            envvars={'PLANAR_T044_EVIDENCE_DIR':str(evidence),'PLANAR_T044_CASE':'installed-role-smoke-v2','PLANAR_T045_NOAUTH_CONTROL':'1'}
+            with patch.dict(os.environ,envvars,clear=True),patch('smoke_codex.jobs_root',return_value=root):
+                agent=SmokeCodex(logs_dir=evidence/'logs',version='0.169.0',model_name='gpt-6.1-terra',config=CONFIG,reasoning_effort='medium')
+                agent._resolve_auth_json_path=lambda: Path('/not-read/synthetic-auth')
+                agent._ensure_agent_owned_dir=AsyncMock(return_value=(1000,1000))
+                agent.exec_as_root=AsyncMock()
+                agent._image_identity=lambda env: {'name':'test','id':'sha256:'+'a'*64}
+                manifest=json.loads(agent._manifest.read_text()); state={'installed':False,'empty_checks':0,'installs':0}
+                async def execute(environment,command,env=None,**kwargs):
+                    if 'codex exec ' in command: raise StopBeforeModel()
+                    if 'os.listdir' in command:
+                        state['empty_checks']+=1
+                        return SimpleNamespace(stdout='',return_code=1 if state['installed'] else 0)
+                    if 'codex --version' in command: output='codex-cli 0.169.0'
+                    elif 'plugin add' in command: output=json.dumps({'pluginId':'planar@planar-smoke-market','installedPath':CACHE})
+                    elif 'plugin list' in command: output=json.dumps(['planar@planar-smoke-market'])
+                    elif 'planar-inventory.py' in command: output=json.dumps(manifest)
+                    elif 'tomllib.load' in command: output=json.dumps({**CONFIG,'plugins':{**CONFIG['plugins'],'planar@planar-smoke-market':{'enabled':True}}})
+                    else: output=''
+                    return SimpleNamespace(stdout=output,return_code=0)
+                async def install(environment): state.update(installed=True,installs=state['installs']+1)
+                agent.exec_as_agent=execute; agent._install_installed_role_fixture=install
+                environment=SimpleNamespace(auto_mounting=False,upload_dir=AsyncMock(),upload_file=AsyncMock(),_platform=SimpleNamespace(_resolve_service_container=AsyncMock(return_value='container')))
+                inspect=SimpleNamespace(stdout=json.dumps({'Id':'a'*64,'Image':'sha256:'+'b'*64,'Config':{'Labels':{'com.docker.compose.project':'project'}}}),returncode=0)
+                with patch.object(Codex,'setup',new=AsyncMock()),patch.object(Codex,'_upload_effective_config',new=AsyncMock()),patch('smoke_codex.inventory',return_value=manifest),patch('smoke_codex.subprocess.run',return_value=inspect):
+                    await agent.setup(environment)
+                    self.assertFalse(state['installed']); self.assertEqual(state['empty_checks'],1)
+                    self.assertEqual(json.loads((evidence/'planar-preauth.json').read_text())['workspace'],'empty-before-fixture')
+                    with self.assertRaises(StopBeforeModel): await agent.run('synthetic',environment,SimpleNamespace())
+                self.assertEqual(state,{'installed':True,'empty_checks':2,'installs':1})

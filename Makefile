@@ -36,6 +36,7 @@ evals-setup:
 evals-test:
 	uv run --project evals --locked python evals/planar/adapters/eval_test_suite.py portable evals/planar/adapters
 	uv run --project evals --locked python evals/planar/adapters/eval_test_suite.py portable evals/planar/cases/fresh-interrupted-review
+	uv run --project evals --locked python evals/planar/adapters/eval_test_suite.py portable evals/planar/cases/installed-role-smoke-v2
 	PYTHONPATH=evals/planar/adapters uv run --project evals --locked python evals/planar/adapters/eval_test_suite.py portable evals/planar/cases/clean-revision
 	PYTHONPATH=evals/planar/adapters:evals/planar/cases/clean-work-review:evals/planar/cases/clean-work-review/tests uv run --project evals --locked python evals/planar/adapters/eval_test_suite.py portable evals/planar/cases/clean-work-review
 	PYTHONPATH=evals/planar/cases/retained-a-fresh-b:evals/planar/cases/retained-a-fresh-b/tests:evals/planar/cases/clean-revision:evals/planar/cases/clean-revision/tests uv run --project evals --locked python evals/planar/adapters/eval_test_suite.py portable evals/planar/cases/retained-a-fresh-b

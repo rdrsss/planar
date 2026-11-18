@@ -59,6 +59,11 @@ def shared_pending(records):
         resolved=start.with_name(start.name.replace('.start.json','.resolved.json'))
         try:
             data=json.loads(start.read_text())
+            if data.get('case') == 'installed-role-smoke-v2':
+                if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
+                from installed_role_release import validate_published
+                marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
+                return validate_published(start,resolved,marker)
             if data.get('case') == 'clean-work-review':
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from clean_work_release import validate_published

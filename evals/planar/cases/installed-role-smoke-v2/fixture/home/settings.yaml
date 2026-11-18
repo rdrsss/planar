@@ -1,0 +1,9 @@
+version: 1
+orchestration:
+  mode: skill
+profile: installed-role
+policy: scratch
+policies:
+  scratch:
+    worktree: none
+    commit: none
