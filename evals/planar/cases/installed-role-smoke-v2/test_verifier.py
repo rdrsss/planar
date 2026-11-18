@@ -88,7 +88,7 @@ class VerifierControls(unittest.TestCase):
                     f"- host: codex\n- driver: gpt-6.1-terra medium, driver_execution.codex\n- implement: gpt-6.1-terra medium, stages.implement.execution.codex\n"
                     f"- review: gpt-6.1-sol medium, stages.review.reviewers[0].execution.codex\n"
                     f"- spec review: gpt-6.1-sol medium, spec_review.reviewers[0].execution.codex\n"
-                    f"- spec check: gpt-6-luna medium, spec_check.execution.codex\n"
+                    f"- spec check: gpt-6.1-sol medium, spec_check.execution.codex\n"
                     f"- configured_model: gpt-6.1-terra; configured_effort: medium\n"
                     f"- observed_model: unavailable; observed_effort: unavailable; observation_source: unavailable\n\n"
                     f"## Task\n\n{task_entry}\n\n## Paths you may create or change\n\n- RESULT.txt\n\n"

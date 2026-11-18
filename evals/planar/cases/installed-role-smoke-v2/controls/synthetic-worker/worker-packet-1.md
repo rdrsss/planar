@@ -4,7 +4,7 @@
 
 - Profile source: `profiles/installed-role.yaml`; digest: `ea05cae38488f1e509db44eacb82dc057e9ce1018652e2abc315b793c09650f7`; schema version: 2
 - Host: codex
-- Selected bindings and source paths: driver `gpt-6.1-terra/medium` at `driver_execution.codex`; worker `gpt-6.1-terra/medium` at `stages.implement.execution.codex`; reviewer `gpt-6.1-sol/medium` at `stages.review.reviewers[0].execution.codex`; spec reviewer `gpt-6.1-sol/medium` at `spec_review.reviewers[0].execution.codex`; spec checker `gpt-6-luna/medium` at `spec_check.execution.codex`, all in the profile source.
+- Selected bindings and source paths: driver `gpt-6.1-terra/medium` at `driver_execution.codex`; worker `gpt-6.1-terra/medium` at `stages.implement.execution.codex`; reviewer `gpt-6.1-sol/medium` at `stages.review.reviewers[0].execution.codex`; spec reviewer `gpt-6.1-sol/medium` at `spec_review.reviewers[0].execution.codex`; spec checker `gpt-6.1-sol/medium` at `spec_check.execution.codex`, all in the profile source.
 - configured_model: `gpt-6.1-terra`; configured_effort: `medium`
 - observed_model: unavailable; observed_effort: unavailable; observation_source: unavailable
 

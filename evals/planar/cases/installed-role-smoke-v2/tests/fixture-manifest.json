@@ -1,7 +1,7 @@
 {
   "case": "planar/installed-role-smoke-v2",
   "files": {
-    "home/profiles/installed-role.yaml": "0f72ef14f16443ee6564e3fd7c59eb5a5ace829ab4cefcd4e5f8608f94c92f40",
+    "home/profiles/installed-role.yaml": "fe5a2f9ff310dc65148af298f619f43a85214dcbbd273ae9958c1da3587944cd",
     "home/projects/installed-role/context.md": "3ff60872bc29a3617a4a2bf40212ee75c94250b4f11c17d1fe7aa33c190aab16",
     "home/projects/installed-role/ids.md": "a441d1c130af5371a54f5fcec306aba380f495a094ca65ad9348a92929b8916e",
     "home/projects/installed-role/layout.md": "a711081ec1ef21c8234851089d0150b41a81d4bb8239630fc442322bb66625de",
