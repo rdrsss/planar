@@ -133,8 +133,10 @@ links both.
 If you receive the packet to implement or review, read the referenced initial
 observation and its `started` row in `record.md` beside the packet before
 starting the assigned work. Match the task, attempt, invocation, recipient
-role and start phase to your dispatch. Stop and report a missing or mismatched
-reference before doing the work.
+role and start phase to your dispatch. If the reference is missing or
+mismatched, report the exact blocker to the coordinating driver and stop.
+Leave the ordinary result file unwritten so the driver can record the step
+as incomplete.
 
 ## Dispatch
 
