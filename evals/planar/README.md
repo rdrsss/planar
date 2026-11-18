@@ -10,6 +10,7 @@ one-use gate and confirmed cleanup.
 
 | Case or path | Available evidence and scope |
 | --- | --- |
+| `cases/installed-role-smoke-v2` | Standalone installed-role diagnostic. The original online verdict remains incomplete, reward 0. An independent offline assessment of the exact retained export accepted the bounded Codex capability row. |
 | `cases/plugin-smoke` | Historical first diagnostic; original online infrastructure error/reward 0 and separate narrower cached assessment. |
 | `cases/native-lineage-smoke` | Historical frozen version-1 lineage/artifact contract with an independently audited online reward 1. |
 | `cases/native-lineage-current` | Separate frozen successor with one independently audited online reward 1 for its bounded lineage/artifact contract. Its name does not select an arbitrary current package. |
@@ -18,7 +19,7 @@ one-use gate and confirmed cleanup.
 | `cases/clean-work-review` | Registered no-fault work and independent review case. Its synthetic no-auth control exercises host integration and failure gating; structural success remains incomplete/reward 0 pending independent bound raw audit. No live pass is established. |
 | `cases/retained-a-fresh-b` | Separate source-bound continuation case. Real no-auth Harbor/Docker restore, sole fault and network-none verifier handoff are observed with synthetic target logs. A real B stopped early; another timed out after partial work including request-changes review. The timeout remains incomplete/reward 0. Structural-positive remains incomplete/reward 0 pending independent raw audit. |
 | `cases/native-lineage-portable` | Opt-in schema-2 template/materializer with explicit inventory/execution data. The template's unbound placeholders are invalid inputs, not a runnable case. |
-| `experiments/cli.py` | Schema-1 controls and separately gated Codex execution; experimental schema-2 planning, image preparation, exact reservation/gate, execution, reconciliation and reporting routes. Schema-2 source/control review is complete; a gated native run remains unproven. |
+| `experiments/cli.py` | Schema-1 controls and separately gated Codex execution; experimental schema-2 planning, image preparation, exact reservation/gate, execution, reconciliation and reporting routes. A gated context-v2 Codex baseline passed with reward 1 and verified cleanup. The model-free comparison and retry controls cover their declared fixtures. Live repeated comparisons and cross-vendor handoff remain open. |
 
 The current-lineage audit is project-local
 `reviews/t046-live-baseline-audit-20261117.md`; the retained-A semantic audit is
@@ -33,6 +34,30 @@ it reports the retained checks selected separately. Run
 `make evals-evidence-test EVALS_PROJECT_DIR="/path/to/selected/project"` for
 the 28 read-only retained-evidence checks. Missing retained inputs fail that
 target. The portable suite cannot establish original trace or gate integrity.
+
+## Framework feasibility and capability table
+
+The bounded Codex evidence uses Harbor 0.26.0 and Codex CLI 0.169.0. The
+independent assessments apply to the recorded candidate packages, images
+and fixture. Project-local audit files are absent from repository-only clones.
+
+| Capability | Evidence and status |
+| --- | --- |
+| Codex subscription execution | Accepted for the pinned local Docker installed-role case. Codex used subscription authentication. The separate deterministic verifier required no API credentials. |
+| Claude subscription execution | Pending. The accepted Codex case provides no Claude runtime evidence. |
+| Candidate discovery and bundled reference reads | Accepted for the observed Codex run. The frozen 40-file package and the opened installed skill and reference paths were verified. Automatic activation remains unverified. |
+| Bundled worker dispatch | Accepted for the bounded Codex row. Retained native events link the installed skill and parent role read to a fresh worker, its exact packet read, and its result and report writes. Opaque instruction plaintext and backend identity remain unavailable. |
+| Isolated artifact verification and cleanup | In the audited installed-role run, the separate verifier ran with networking disabled. Its online result remains incomplete, reward 0, with recorded reason `invalid observation time`. Its stricter packet order, read and receipt predicates remain unpassed. A separate versioned offline assessment verified the exact retained artifact and accepted the Codex capability row. Original evidence and grade are unchanged, with independently verified cleanup. |
+| Fresh-session recovery | Accepted for the current Codex S63 scope. One fresh receiver ran the first pending check without rerunning the worker; a separate read-only receiver verified the full selected packet and confirmed the completed check remained applicable without rerunning it. The first receiver's omitted packet read remains recorded. |
+| Cross-vendor recovery | Pending. The Codex recovery evidence applies to Codex only. |
+| Quota-stop behavior and experiment continuation | Model-free controls cover declared stops, retries, reporting and a two-revision matrix. One gated Codex context-v2 baseline passed separately. A real quota stop, broader repeated live comparisons and cross-vendor handoffs remain open. |
+
+The project-local `reviews/t044-production-literal-capture-actual-audit-20261118.md`
+records the original installed-role run. The separate
+`reviews/t044-current-retained-s69-codex-offline-independent-verdict-20261118.md`
+records the offline Codex assessment. The T-042 and T-046 task reviews record
+the recovery and experiment evidence. The secret-free launch plan below is
+a dry-run control with zero model processes.
 
 ## Historical smoke evidence
 
@@ -357,10 +382,15 @@ uv run --project evals --locked python evals/planar/experiments/cli.py --help
 The prior source snapshot and model-free controls were independently reviewed.
 Actual no-auth Harbor/Docker evidence proves separate pinned verifier selection, network
 `none`, Compose no-build/no-pull and cleanup; its Nop result is an
-infrastructure nonpass, not a behavior pass. A gated schema-2 native model run
-is still unproven. Source, candidate, configuration or documentation changes
-require a fresh freeze, preparation, reservation and independently reviewed
-gate before such a run; historical reservations are not reusable approval.
+infrastructure nonpass. One gated Codex context-v2 baseline passed the
+separate verifier with reward 1 and independently verified cleanup. The
+project-local `reviews/t046-current-context-v2-baseline-independent-actual-audit-20261118.md`
+records that run. Repeated live behavioral comparisons, same-filesystem
+Codex multi-session behavior, and cross-vendor handoff remain open.
+
+Source, candidate, configuration or documentation changes require a fresh
+freeze, preparation, reservation and independently reviewed gate for a new
+run. Historical reservations provide evidence for their original runs.
 
 Planning bounds the immutable absolute deadline by `caps.job_seconds`;
 preparation and pauses consume that budget. Runtime activation requires enough
