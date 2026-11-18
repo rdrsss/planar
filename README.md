@@ -134,3 +134,8 @@ specifications, is preserved read-only at
 what is here was learned there. Its
 [acknowledgements](https://github.com/rdrsss/planar-archive#acknowledgements)
 thank the people who shaped it.
+
+Discovery and operator change requests can be coordinated with
+`/planar:amend`. It records the evidence and impact, routes changes through
+existing draft, check and review procedures, and tracks downstream work and
+remaining verification. Existing execution and approval gates still apply.

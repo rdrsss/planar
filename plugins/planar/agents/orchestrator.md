@@ -60,6 +60,12 @@ step for the first time, and do not restate their formats:
   each agent;
 - `${CLAUDE_PLUGIN_ROOT}/references/escalation.md` for questions and decisions.
 
+For PRD-R49 and TS-26, route relevant discoveries and operator change requests to `planar:amend`;
+follow `${CLAUDE_PLUGIN_ROOT}/references/amendments.md` for impact and recovery.
+The driver retains ownership of task records and existing in-run amendment
+sealing; the coordinator does not take it over. Apply the existing approval
+gate before forming every round.
+
 ## Workflow protocol
 
 Follow the workflow handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,

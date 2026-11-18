@@ -385,3 +385,15 @@ ranges and tracks coverage against the actual file hash, returning to any
 truncated ranges. Full historical reviews remain available; unread material
 is remaining work. Durable progress supports continuation or resume across
 turns. These rules implement TS-8.13 using existing files and shell operations.
+
+## Discoveries and propagation
+
+Capture a discovery or operator request with `planar:amend`, classify it and
+trace its impact through requirements, coverage, dependency graphs, consumers
+and migration. Contract defects can follow a scoped fix and verification without
+spec churn. Changed requirements use the existing amendment and approval
+routes. Track unresolved work and deferred checks separately; do not claim
+propagation complete until its applicable work and verification are resolved.
+An unsealed spec edit blocks the next round under the existing approval gate;
+once restored, unaffected ready work can proceed independently of an affected
+lane that still has unresolved prerequisites.

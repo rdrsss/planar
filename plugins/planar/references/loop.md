@@ -249,6 +249,17 @@ in `${CLAUDE_PLUGIN_ROOT}/references/tasks.md`, "Next task". A **parallel
 round** is a round under the profile's `parallel: true`, however many tasks
 it holds; under `parallel: false` a round is sequential.
 
+### Discovery coordination
+
+For PRD-R49 and TS-26, route relevant implementation discoveries and operator change requests to
+`planar:amend` and follow `${CLAUDE_PLUGIN_ROOT}/references/amendments.md`.
+Before reusing affected unfinished packets, maps or unconsumed gates, refresh
+them through their owning procedures; preserve historical results and consumed
+gates. Pause affected lanes while prerequisites remain unsettled. Record
+otherwise-ready work blocked by the existing project-wide approval gate in the
+change record, with owner and next action. An unrelated ready lane may proceed
+only when all applicable gates pass; this does not change step 1's gate.
+
 ### Step 1. Form the round
 
 1. Recompute the spec digests. On a mismatch, stop the run

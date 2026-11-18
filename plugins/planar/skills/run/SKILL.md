@@ -146,6 +146,11 @@ On Claude, if workflow mode was selected but the session has no Workflow tool or
 `CLAUDE_CODE_DISABLE_WORKFLOWS` is set, use skill mode for this run and
 say workflows are disabled in the final reply.
 
+For PRD-R49 and TS-26, route relevant discoveries and operator change requests to `planar:amend`;
+follow `${CLAUDE_PLUGIN_ROOT}/references/amendments.md` for durable impact,
+stale artifacts and gate-blocked work. The existing approval gate still
+applies before each round.
+
 ### Check 2. The approval gate
 
 Defined in `${CLAUDE_PLUGIN_ROOT}/references/project.md`, "The approval

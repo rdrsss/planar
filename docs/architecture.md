@@ -410,3 +410,12 @@ ranges and tracks coverage against the actual file hash, returning to any
 truncated ranges. Full historical reviews remain available; unread material
 is remaining work. Durable progress supports continuation or resume across
 turns. These rules implement TS-8.13 using existing files and shell operations.
+
+## Discovery and amendment coordination
+
+`planar:amend` keeps a project-local change record and traces affected
+contracts, consumers, tasks, gates and migration. It routes spec changes
+through the existing draft, check and review owners; it does not seal approvals
+or replace task records. The run driver refreshes affected unfinished artifacts
+before reuse and retains historical evidence. The existing approved-content
+gate applies to every round, including otherwise unrelated work.
