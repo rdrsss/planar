@@ -116,3 +116,94 @@ class ReleaseControls(TestCase):
                 self.assertGreaterEqual(cleanup_mock.call_count,3)
                 (artifacts/'observed.txt').write_text('changed')
                 with codex_run.admission_scope() as records: self.assertEqual(len(codex_run.shared_pending(records)),1)
+                # Independently selected pregrade variant derives only from an
+                # ungraded failure and refuses even one success-only receipt.
+                job['stats'].update(n_errored_trials=1,evals={'control':{'n_trials':0,'n_errors':1,'metrics':[],'pass_at_k':{},'reward_stats':{},'exception_stats':{'RuntimeError':[name]}}})
+                trial.update(step_results=None,verifier_result=None,reward_valid=False,verifier_environment_mode='separate',
+                    started_at='2026-01-01T00:00:00Z',finished_at='2026-01-01T00:00:06Z',
+                    agent_execution={'started_at':'2026-01-01T00:00:01Z','finished_at':'2026-01-01T00:00:02Z'},
+                    verifier={'started_at':'2026-01-01T00:00:03Z','finished_at':'2026-01-01T00:00:04Z'},
+                    exception_info={'exception_type':'RuntimeError','exception_message':'verifier container is not network-disabled',
+                        'exception_traceback':'File "/synthetic/guarded_docker.py", line 1, in start\n    raise RuntimeError(\'verifier container is not network-disabled\')\nRuntimeError: verifier container is not network-disabled\n',
+                        'occurred_at':'2026-01-01T00:00:05Z'})
+                (job_dir/'result.json').write_bytes(release.canonical(job)); (trial_dir/'result.json').write_bytes(release.canonical(trial))
+                (trial_dir/'verifier/status.json').unlink(); (trial_dir/'verifier/reward.txt').unlink()
+                historical='c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313'
+                import installed_role_gate
+                launcher.update(implementation_sha256=historical,harbor_version='synthetic',codex_version='synthetic')
+                launcher['prerequisites'].update(reserved_execution_id=eid,absolute_deadline='2026-12-01T00:00:00+00:00',
+                    effective_configuration_sha256=release.digest(release.canonical(config)),account_scope_id=str(records.parent),
+                    selection_context=selected.identity(),fixture={'manifest_sha256':'d'*64},
+                    budgets_seconds={'job':1500,'agent':600,'verifier':60})
+                gate=installed_role_gate.expected(launcher,eid,launcher['prerequisites']['absolute_deadline'],config)
+                gate_path.write_bytes(release.canonical(gate)); (evidence/'launcher.json').write_bytes(release.canonical(launcher))
+                start.write_bytes(release.canonical({'case':gate['case'],'execution_id':eid,'gate_sha256':release.digest(gate_path.read_bytes()),'gate_path':str(gate_path),'gate_authority':gate,'status':'awaiting-independent-bound-raw-audit'}))
+                consumed=root/'harbor-t044-consumed'; consumed.mkdir(); marker=consumed/release.digest(release.canonical(gate)); marker.write_bytes(b'reserved\n')
+                with patch.object(release,'historical_digest',return_value=historical):
+                    derived=release.derive(evidence,start,historical_source='/synthetic/freeze')
+                    self.assertEqual(derived['schema'],'installed-role-pregrade-release-evidence-v1')
+                    (trial_dir/'verifier/reward.txt').write_text('0\n')
+                    with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze')
+                    (trial_dir/'verifier/reward.txt').unlink()
+                    (trial_dir/'verifier/reward.json').write_text('{}')
+                    with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze')
+                    (trial_dir/'verifier/reward.json').unlink()
+                    (trial_dir/'verifier').rename(trial_dir/'verifier-real'); (trial_dir/'verifier').symlink_to('verifier-real')
+                    with self.assertRaises(ValueError): release.derive(evidence,start,historical_source='/synthetic/freeze')
+                    (trial_dir/'verifier').unlink(); (trial_dir/'verifier-real').rename(trial_dir/'verifier')
+                    marker.unlink()
+                    with self.assertRaises((ValueError,OSError)): release.derive(evidence,start,historical_source='/synthetic/freeze')
+
+    def test_pregrade_native_exception_requires_ungraded_single_error(self):
+        import copy
+        path=Path(__file__).parent/'fixtures/retained-clean-disposition/native-v5-redacted.json'
+        data=json.loads(path.read_text())['data']
+        data=json.loads(json.dumps(data).replace('clean-retained-a-continuation','installed-role-smoke-v2'))
+        job,trial,config=data['job'],data['trial'],data['config']
+        start={'job_id':job['id'],'trial_id':trial['id'],'trial_name':trial['trial_name'],'job_dir':'/fixture/job'}
+        job['stats'].update(n_errored_trials=1,evals={'synthetic':{'n_trials':0,'n_errors':1,'metrics':[],'pass_at_k':{},'reward_stats':{},'exception_stats':{'RuntimeError':[trial['trial_name']]}}})
+        trial.update(step_results=None,verifier_result=None,reward_valid=False,verifier_environment_mode='separate',
+            started_at='2026-01-01T00:00:00Z',finished_at='2026-01-01T00:00:06Z',
+            agent_execution={'started_at':'2026-01-01T00:00:01Z','finished_at':'2026-01-01T00:00:02Z'},
+            verifier={'started_at':'2026-01-01T00:00:03Z','finished_at':'2026-01-01T00:00:04Z'},
+            exception_info={'exception_type':'RuntimeError','exception_message':'verifier container is not network-disabled',
+                'exception_traceback':'File "/synthetic/guarded_docker.py", line 134, in start\n    raise RuntimeError(\'verifier container is not network-disabled\')\nRuntimeError: verifier container is not network-disabled\n',
+                'occurred_at':'2026-01-01T00:00:05Z','policy':{'should_retry':True,'should_grade':True,'has_valid_reward':True}})
+        self.assertIsNone(release.native_shape(job,trial,config,start,pregrade=True))
+        for key,value in (('reward_valid',True),('verifier_result',{'rewards':{'reward':0}}),('step_results',[]),('verifier_environment_mode','inline')):
+            bad=copy.deepcopy(trial); bad[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError): release.native_shape(job,bad,config,start,pregrade=True)
+        for key,value in (('exception_type','ValueError'),('exception_message','other'),('exception_traceback','RuntimeError: verifier container is not network-disabled'),('occurred_at','2026-01-01T00:00:00Z')):
+            bad=copy.deepcopy(trial); bad['exception_info'][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError): release.native_shape(job,bad,config,start,pregrade=True)
+        for key,value in (('n_trials',1),('n_errors',0),('reward_stats',{'reward':{}}),('exception_stats',{})):
+            bad=copy.deepcopy(job); bad['stats']['evals']['synthetic'][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError): release.native_shape(bad,trial,config,start,pregrade=True)
+        with self.assertRaises(ValueError): release.native_shape(job,trial,config,start)
+
+    def test_pregrade_review_selection_is_explicit_and_bound(self):
+        evidence={'schema':'installed-role-pregrade-release-evidence-v1','execution_id':'test','historical_source':'/scratch/source'}
+        review={'schema':'installed-role-release-review-v1','decision':'release-account','independent_review':True,
+                'reviewer':'independent','reviewed_at':'2026-11-18T00:00:00+00:00',
+                'evidence_sha256':release.digest(release.canonical(evidence)),'execution_id':'test',
+                'variant':'pregrade-network-error-v1','historical_source':'/scratch/source'}
+        self.assertEqual(release._selection(release.canonical(review)),'/scratch/source')
+        self.assertEqual(release._review(release.canonical(review),evidence),review)
+        for bad in ({k:v for k,v in review.items() if k!='variant'}, {**review,'historical_source':'/other'}, {**review,'variant':'other'}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                release._review(release.canonical(bad),evidence)
+
+    def test_historical_inventory_is_project_scoped_and_rehashed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project=Path(tmp).resolve(); source=project/'scratch/freeze'; evals=source/'evals'; adapters=evals/'planar/adapters'; adapters.mkdir(parents=True)
+            case=evals/'planar/cases/installed-role-smoke-v2'; case.mkdir(parents=True)
+            for path in (evals/'pyproject.toml',evals/'uv.lock',evals/'README.md',evals/'planar/README.md',evals/'planar/experiments/codex_run.py'):
+                path.parent.mkdir(parents=True,exist_ok=True); path.write_text('synthetic')
+            for i in range(143): (adapters/str(i)).write_text('synthetic')
+            with patch.object(launch,'project_dir',return_value=project):
+                before=release.historical_digest(source)
+                (adapters/'0').write_text('changed')
+                self.assertNotEqual(before,release.historical_digest(source))
+                (adapters/'extra').write_text('extra')
+                self.assertNotEqual(before,release.historical_digest(source))
+                with self.assertRaises(ValueError): release.historical_digest(project)

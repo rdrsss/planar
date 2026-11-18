@@ -23,7 +23,7 @@ def canonical(obj): return json.dumps(obj, sort_keys=True, separators=(',', ':')
 def digest(raw): return hashlib.sha256(raw).hexdigest()
 
 
-def native_shape(job, trial, config, start):
+def native_shape(job, trial, config, start, *, pregrade=False):
     """Validate the single-step Harbor producer and its explicit reward."""
     job_obj=JobResult.model_validate(job); trial_obj=TrialResult.model_validate(trial); cfg=JobConfig.model_validate(config)
     if (str(job_obj.id)!=start['job_id'] or str(trial_obj.id)!=start['trial_id']
@@ -35,7 +35,9 @@ def native_shape(job, trial, config, start):
         or getattr(trial_obj.task_id,'path',None)!=cfg.tasks[0].path): raise ValueError('native identity mismatch')
     if job_obj.trial_results and (len(job_obj.trial_results)!=1 or job_obj.trial_results[0]!=trial_obj): raise ValueError('native job results mismatch')
     stats=job.get('stats',{})
-    if type(job.get('n_total_trials')) is not int or job['n_total_trials']!=1 or any(type(stats.get(k)) is not int or stats[k]!=v for k,v in (('n_completed_trials',1),('n_errored_trials',0),('n_running_trials',0),('n_pending_trials',0),('n_cancelled_trials',0),('n_retries',0))): raise ValueError('native terminal state ambiguous')
+    if type(job.get('n_total_trials')) is not int or job['n_total_trials']!=1 or any(type(stats.get(k)) is not int or stats[k]!=v for k,v in (('n_completed_trials',1),('n_errored_trials',1 if pregrade else 0),('n_running_trials',0),('n_pending_trials',0),('n_cancelled_trials',0),('n_retries',0))): raise ValueError('native terminal state ambiguous')
+    if pregrade:
+        return pregrade_shape(job, trial, start)
     if trial.get('step_results','missing') is not None or trial.get('exception_info','missing') is not None or trial.get('verifier_environment_mode')!='separate' or trial.get('reward_valid') is not True: raise ValueError('native verifier shape invalid')
     rewards=(trial.get('verifier_result') or {}).get('rewards')
     if not isinstance(rewards,dict) or set(rewards)!={'reward'} or type(rewards['reward']) not in (int,float) or rewards['reward'] not in (0,1): raise ValueError('native reward invalid')
@@ -58,7 +60,57 @@ def native_shape(job, trial, config, start):
     return rewards['reward']
 
 
-def live_cleanup(evidence, trial_name, gate, *, run=subprocess.run):
+def pregrade_shape(job, trial, start):
+    exception=trial.get('exception_info')
+    if (trial.get('step_results','missing') is not None or trial.get('verifier_result','missing') is not None
+        or trial.get('reward_valid') is not False or trial.get('verifier_environment_mode')!='separate'
+        or not isinstance(exception,dict) or exception.get('exception_type')!='RuntimeError'
+        or exception.get('exception_message')!='verifier container is not network-disabled'):
+        raise ValueError('pregrade exception shape invalid')
+    trace=exception.get('exception_traceback')
+    if not isinstance(trace,str) or not re.search(r'File "[^"\n]*/guarded_docker\.py", line [0-9]+, in start\n',trace) or "raise RuntimeError('verifier container is not network-disabled')" not in trace or not trace.rstrip().endswith('RuntimeError: verifier container is not network-disabled'):
+        raise ValueError('pregrade exception origin invalid')
+    def timestamp(value):
+        try:
+            dt=datetime.fromisoformat(value.replace('Z','+00:00'))
+            if dt.tzinfo is None: raise ValueError()
+            return dt
+        except (TypeError,ValueError,AttributeError): raise ValueError('pregrade chronology invalid') from None
+    try:
+        times=[timestamp(trial['started_at']),timestamp(trial['agent_execution']['started_at']),timestamp(trial['agent_execution']['finished_at']),timestamp(trial['verifier']['started_at']),timestamp(trial['verifier']['finished_at']),timestamp(exception['occurred_at']),timestamp(trial['finished_at'])]
+    except (KeyError,TypeError): raise ValueError('pregrade chronology missing') from None
+    if times!=sorted(times): raise ValueError('pregrade chronology invalid')
+    evals=job.get('stats',{}).get('evals')
+    if not isinstance(evals,dict) or len(evals)!=1: raise ValueError('pregrade job evaluation ambiguous')
+    row=next(iter(evals.values()))
+    if (type(row.get('n_trials')) is not int or row['n_trials']!=0 or type(row.get('n_errors')) is not int or row['n_errors']!=1
+        or row.get('reward_stats')!={} or row.get('metrics')!=[] or row.get('pass_at_k')!={}
+        or row.get('exception_stats')!={'RuntimeError':[start['trial_name']]}): raise ValueError('pregrade job grade ambiguous')
+    return None
+
+
+def historical_digest(source):
+    """Rehash frozen inputs without importing or executing historical code."""
+    scratch=(launch.project_dir()/'scratch').resolve(strict=True)
+    source=Path(source)
+    if source.is_symlink() or not source.is_absolute() or not source.resolve(strict=True).is_relative_to(scratch) or source.resolve()!=source:
+        raise ValueError('unsafe historical source')
+    evals=source/'evals'; case=evals/'planar/cases/installed-role-smoke-v2'
+    paths=[evals/'pyproject.toml',evals/'uv.lock',evals/'README.md',evals/'planar/README.md',evals/'planar/experiments/codex_run.py']
+    for directory in (evals/'planar/adapters',case):
+        if directory.is_symlink() or not directory.is_dir(): raise ValueError('historical source missing')
+        for path in directory.rglob('*'):
+            if '__pycache__' in path.parts: continue
+            if path.is_symlink() or not (path.is_dir() or path.is_file()): raise ValueError('unsafe historical source')
+            if path.is_file(): paths.append(path)
+    records=[]
+    for path in sorted(paths):
+        if path.is_symlink() or not path.is_file() or path.stat().st_nlink!=1 or path.resolve()!=path: raise ValueError('unsafe historical input')
+        records.append((path.relative_to(source).as_posix(),digest(path.read_bytes())))
+    return digest(json.dumps(records,separators=(',',':')).encode())
+
+
+def live_cleanup(evidence, trial_name, gate, *, pregrade=False, run=subprocess.run):
     """Recheck exact native resources and producer cleanup; fail closed."""
     evidence=Path(evidence); eid=evidence.name; root=launch.reviews_root().resolve(strict=True)
     if not re.fullmatch(r'planar-t044-[0-9a-f]{32}',eid) or not re.fullmatch(r'[A-Za-z0-9_-]+',trial_name): raise ValueError('invalid execution identity')
@@ -76,8 +128,12 @@ def live_cleanup(evidence, trial_name, gate, *, run=subprocess.run):
     if obj('planar-terminal.json')!={'execution_id':eid,'status':'shell_completed','return_code':0} or obj('planar-cleanup.json')!={'execution_id':eid,'paths':['/tmp/codex-secrets','/installed-agent/codex-home'],'status':'passed'}: raise ValueError('guest cleanup unproven')
     for name in ('agent-compose-up.json','verifier-compose-up.json'):
         if obj(name)!={'execution_id':eid,'command':['up','--detach','--wait','--no-build','--pull','never']}: raise ValueError('native startup missing')
-    network=obj('verifier-network.json')
-    if (set(network)!={'execution_id','container_id','network_mode','image_id'} or network['execution_id']!=eid or network['network_mode']!='none' or network['image_id']!=gate['verifier_image_id'] or not re.fullmatch(r'[0-9a-f]{12,64}',network['container_id'])): raise ValueError('verifier isolation unproven')
+    network_path=evidence/'verifier-network.json'
+    if pregrade:
+        if network_path.exists() or network_path.is_symlink(): raise ValueError('unexpected verifier network receipt')
+    else:
+        network=obj('verifier-network.json')
+        if (set(network)!={'execution_id','container_id','network_mode','image_id'} or network['execution_id']!=eid or network['network_mode']!='none' or network['image_id']!=gate['verifier_image_id'] or not re.fullmatch(r'[0-9a-f]{12,64}',network['container_id'])): raise ValueError('verifier isolation unproven')
     names={(eid+'-'+trial_name).lower()+'__env',(eid+'-'+trial_name).lower()+'__verifier__trial'}
     container=obj('planar-container.json')
     if (set(container)!={'execution_id','id','image_id','compose_project'} or container['execution_id']!=eid
@@ -117,7 +173,7 @@ def artifact_digest(root):
     return digest(canonical(entries))
 
 
-def derive(evidence, start):
+def derive(evidence, start, *, historical_source=None):
     """Derive a closed reviewable identity from native producer files."""
     evidence=Path(evidence); start=Path(start); root=launch.reviews_root().resolve(strict=True)
     if evidence.is_symlink() or evidence.resolve(strict=True).parent!=launch.jobs_root().resolve(strict=True): raise ValueError('unsafe evidence root')
@@ -133,12 +189,29 @@ def derive(evidence, start):
     for key in ('case','case_sha256','candidate_sha256','implementation_sha256','configuration_sha256','image_id','verifier_image_id'):
         if launcher.get(key)!=gate.get(key): raise ValueError('launcher and gate mismatch')
     case=Path(launcher['prerequisites']['case_read_root']); candidate=Path(launcher['prerequisites']['package_read_root'])
-    if case.is_symlink() or candidate.is_symlink() or launch.case_inventory(case)!=gate['case_sha256'] or launch.source_digest(launch.CASES['installed-role-smoke-v2'])!=gate['implementation_sha256']:
+    pregrade=historical_source is not None
+    implementation=historical_digest(historical_source) if pregrade else launch.source_digest(launch.CASES['installed-role-smoke-v2'])
+    if pregrade:
+        # Only the independently audited original 148-input snapshot is in scope;
+        # its digest, not a count or current-source fallback, is authoritative.
+        if implementation!='c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313': raise ValueError('historical implementation mismatch')
+        consumed=root/'harbor-t044-consumed'/digest(canonical(gate))
+        if raw(consumed)!=b'reserved\n': raise ValueError('gate consumption missing')
+    if case.is_symlink() or candidate.is_symlink() or launch.case_inventory(case)!=gate['case_sha256'] or implementation!=gate['implementation_sha256']:
         raise ValueError('case or implementation identity changed')
     from candidate import inventory
     if inventory(candidate).get('sha256')!=gate['candidate_sha256']: raise ValueError('candidate identity changed')
     config_path=evidence/'job-config.json'; config_raw=raw(config_path); config=json.loads(config_raw,object_pairs_hook=unique)
     if digest(canonical(config))!=gate.get('effective_configuration_sha256'): raise ValueError('effective configuration mismatch')
+    if pregrade:
+        import installed_role_gate
+        pre=launcher['prerequisites']
+        if (set(entry)!={'case','execution_id','gate_sha256','gate_path','gate_authority','status'}
+            or start.parent.name!='records' or str(start.parent.parent)!=gate.get('account_scope_id')
+            or gate.get('selection_context')!=launch.context().identity()
+            or pre.get('selection_context')!=gate.get('selection_context')
+            or installed_role_gate.expected(launcher,eid,pre['absolute_deadline'],config)!=gate):
+            raise ValueError('pregrade original gate scope mismatch')
     native=obj(evidence/'native-trial-start.json'); job_dir=evidence/eid; name=native.get('trial_name')
     if (set(native)!={'job_id','trial_id','trial_name','job_dir'} or native['job_dir']!=str(job_dir)
         or not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',name)):
@@ -148,7 +221,17 @@ def derive(evidence, start):
     if len(results)!=1 or results[0].parent.name!=name: raise ValueError('native trial inventory ambiguous')
     job_raw=raw(job_dir/'result.json'); trial_raw=raw(results[0])
     job=json.loads(job_raw,object_pairs_hook=unique); trial=json.loads(trial_raw,object_pairs_hook=unique)
-    reward=native_shape(job,trial,config,native)
+    reward=native_shape(job,trial,config,native,pregrade=pregrade)
+    if pregrade:
+        verifier_dir=results[0].parent/'verifier'
+        if verifier_dir.is_symlink(): raise ValueError('unsafe verifier directory')
+        for path in (verifier_dir/'status.json',verifier_dir/'reward.txt',verifier_dir/'reward.json'):
+            if path.exists() or path.is_symlink(): raise ValueError('unexpected verifier grade receipt')
+        cleanup=live_cleanup(evidence,name,gate,pregrade=True)
+        return {'schema':'installed-role-pregrade-release-evidence-v1','case':'installed-role-smoke-v2','execution_id':eid,
+                'gate_sha256':entry['gate_sha256'],'start_sha256':digest(raw(start)),'historical_source':str(historical_source),'implementation_sha256':implementation,
+                'config_sha256':digest(canonical(config)),'job_result_sha256':digest(job_raw),'trial_result_sha256':digest(trial_raw),
+                'job_id':native['job_id'],'trial_id':native['trial_id'],'trial_name':name,'cleanup':cleanup}
     status_raw=raw(results[0].parent/'verifier/status.json'); reward_raw=raw(results[0].parent/'verifier/reward.txt')
     status=json.loads(status_raw,object_pairs_hook=unique)
     if (not isinstance(status,dict) or status.get('status') not in ('pass','behavioral_failure','incomplete','infrastructure_error')
@@ -168,6 +251,7 @@ def derive(evidence, start):
 def _review(raw, evidence):
     review=json.loads(raw,object_pairs_hook=unique)
     fields={'schema','decision','independent_review','reviewer','reviewed_at','evidence_sha256','execution_id'}
+    if isinstance(review,dict) and review.get('variant')=='pregrade-network-error-v1': fields |= {'variant','historical_source'}
     if not isinstance(review,dict) or set(review)!=fields or review['schema']!='installed-role-release-review-v1' or review['decision']!='release-account' or review['independent_review'] is not True:
         raise ValueError('release review malformed')
     if not isinstance(review['reviewer'],str) or not review['reviewer'].strip() or review['execution_id']!=evidence['execution_id'] or review['evidence_sha256']!=digest(canonical(evidence)):
@@ -175,7 +259,18 @@ def _review(raw, evidence):
     try:
         if datetime.fromisoformat(review['reviewed_at']).tzinfo is None: raise ValueError()
     except (TypeError,ValueError): raise ValueError('release review time invalid') from None
+    if evidence.get('schema')=='installed-role-pregrade-release-evidence-v1':
+        if review.get('variant')!='pregrade-network-error-v1' or review.get('historical_source')!=evidence['historical_source']: raise ValueError('pregrade selection mismatch')
+    elif 'variant' in review: raise ValueError('unexpected review variant')
     return review
+
+
+def _selection(raw):
+    review=json.loads(raw,object_pairs_hook=unique)
+    if not isinstance(review,dict): raise ValueError('release review malformed')
+    if 'variant' not in review and 'historical_source' not in review: return None
+    if review.get('variant')!='pregrade-network-error-v1' or not isinstance(review.get('historical_source'),str): raise ValueError('invalid release selection')
+    return review['historical_source']
 
 
 def validate_published(start, marker_path, marker):
@@ -193,7 +288,8 @@ def validate_published(start, marker_path, marker):
         if review.is_relative_to(launch.jobs_root().resolve()): return False
         review_raw=read_safe(review,root)
         if digest(review_raw)!=marker['review_sha256']: return False
-        evidence=derive(launch.jobs_root()/marker['execution_id'],start)
+        selection=_selection(review_raw)
+        evidence=derive(launch.jobs_root()/marker['execution_id'],start,**({'historical_source':selection} if selection is not None else {}))
         if marker['evidence_sha256']!=digest(canonical(evidence)): return False
         _review(review_raw,evidence)
         return True
@@ -210,7 +306,8 @@ def publish(evidence, review):
     with codex_run.admission_scope() as records:
         start=records/(evidence.name+'.start.json'); marker_path=records/(evidence.name+'.resolved.json')
         if marker_path.exists() or marker_path.is_symlink() or (records/(evidence.name+'.closed.json')).exists(): raise ValueError('conflicting account marker')
-        derived=derive(evidence,start); _review(review_raw,derived)
+        selection=_selection(review_raw)
+        derived=derive(evidence,start,**({'historical_source':selection} if selection is not None else {})); _review(review_raw,derived)
         marker={'schema':'installed-role-release-marker-v1','execution_id':evidence.name,'review_path':str(review),
                 'review_sha256':digest(review_raw),'evidence_sha256':digest(canonical(derived))}
         fd=os.open(marker_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)

@@ -155,12 +155,12 @@
     },
     {
       "path": "skills/run/SKILL.md",
-      "sha256": "f58ea5e9c678174a895b2806b0670771bd9b8c1b475397073a45bdc6e6b56178"
+      "sha256": "788d7acf1a63a2aab3135b8d4911889607f647e035271aef7bd576afcf6b3abc"
     },
     {
       "path": "workflows/run.js",
       "sha256": "008159c0002186c8b09de35df0f713adf10e559c45a7420b6ada0f2b7ae6c712"
     }
   ],
-  "sha256": "a15f6b22194d897afce62a9f3bf8708a3ff7b81d49345d3c8bafd489a73da6f8"
+  "sha256": "558cd2cc938427d06b01106efc81320665601447bc47288d9ae508e871814de4"
 }
