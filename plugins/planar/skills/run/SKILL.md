@@ -13,7 +13,7 @@ dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
 Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35 and PRD-N6;
-TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
+TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.6, TS-7.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
 TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-19.1 to TS-19.4,
 TS-11.4, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.6, TS-21.6, TS-21.1, TS-21.2, TS-21.5 and TS-23; layout
 entry LAY-1.3.5.
@@ -316,23 +316,23 @@ paths. Pass the same frozen configuration in the workflow run context.
    ticked, or when none of them can be taken.
 5. **Dispatches.** Dispatch the `implement` stage's agent and each reviewer
    as the subagent type worked out in check 1, with the prompt the packets
-   reference gives under "Dispatch": the absolute paths of the working tree
-   and of the packet, the instruction to work in the working tree, a
-   reviewer's focus, and nothing else about the task. Resolve and pass the active host model and effort as the profiles reference requires. When a worker's step is run
-   again on a resume, add only the note the task record reference gives
-   under "Resume".
-6. **Session audit.** Before each dispatch or driver step, follow the
-   invocation and immutable observation rules in
+   reference gives under "Dispatch": the absolute paths of the working tree,
+   of the packet and of that dispatch's own start record, the instruction to
+   work in the working tree, a reviewer's focus, and nothing else about the
+   task. Pass model and effort as hosts.md says: on Claude the family alias as `model` and
+   the profile effort as `effort`, both explicitly ("Claude dispatch identity"), on Codex the pinned full ID (TS-24.4). A resumed worker also gets the "Resume" note.
+6. **Session audit.** Before each dispatch or driver step, and before each
+   implementation, review or check dispatch write that dispatch's start
+   record (TS-7.6), follow the invocation and immutable observation rules in
    `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` (PRD-R35, TS-7.5).
    Include audit coverage in final checks; missing metadata does not prevent
    continuation. For a completed packet with an evidenced omitted pre-render
    start, follow that reference’s independent verification and disclosure
    procedure before continuation; report the unrecoverable violation and gap.
-
 7. **Models in the record.** Every log line names a model by its full ID,
-   for example `claude-sonnet-5-5`, never an alias or a short name. A model
-   in a profile is a full ID, written as given. For driver and dispatched-agent provenance, use the host reference; never infer an observation from a configured value.
-   The mode field of every line is `skill`.
+   for example `claude-sonnet-5-5`, never an alias as the actor model. A
+   dispatched step's result field carries the host qualifiers; for driver and
+   dispatched-agent provenance, use the host reference; never infer an observation from a configured value. The mode field of every line is `skill`.
 8. **Gaps.** Where the loop or the task record reference says to record a
    gap, write the entry yourself to `gaps.md` in the project directory, in
    the entry form of `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md`, which you

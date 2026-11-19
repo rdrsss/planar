@@ -11,7 +11,7 @@ Provenance: this file implements PRD-R18 and PRD-N6 (workflow mode and agent-own
 recorded per step), TS-17.4, TS-17.5 and TS-17.8 (ladder, reviewers, recording), TS-9.2 to TS-9.4 (workflow sequencing and parity), TS-9.1 (skill
 mode: one round, then back to the session), TS-7.1 (who writes the task
 record), TS-7.2 and TS-7.8 (start-of-run reconciliation and its gap), TS-12 (the gap entry), TS-19.11 (run ID), TS-26.5 (discoveries during a run), TS-17.2 (the driver does the
-bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-20.1 (autonomy off:
+bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-7.6, TS-7.7 and TS-24.8 (start records, host model mismatch, Claude dispatch identity), TS-20.1 (autonomy off:
 write the question, return to the session), TS-20.2 to TS-20.6 and TS-21.6 (autonomy on, the decider and its amendments) and the orchestrator row of TS-11
 including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files). It is layout entry LAY-1.4.6.
 
@@ -95,16 +95,26 @@ structured response. Use mode `workflow` in every log line.
 - Dispatch every other agent (mapper, worker, reviewers, check-runner,
   decider, the spec-checker for a decider amendment's check (TS-21.6) and the
   rest the profile names) with the model and effort the
-  profile gives for it, and the dispatch contents `packets.md` gives. Only you
+  profile gives for it, and the dispatch contents `packets.md` gives, which
+  include the path of the dispatch's own start record for the worker, each
+  reviewer and a task's check-runner. On Claude pass the family alias of the
+  configured full model ID as `model` and the effort as the Agent tool's `effort` parameter, as
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Claude dispatch identity",
+  says. Only you
   dispatch other agents, and those agents never dispatch (TS-11.2).
 - Before each dispatch or driver step, start its invocation and capture
   immutable sourced observations as `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`
-  specifies (PRD-R35, TS-7.5); include audit coverage in final checks. For a
+  specifies (PRD-R35, TS-7.5); include audit coverage in final checks. Write
+  the start record before each implementation, review or check dispatch of a
+  task and give its path in the dispatch (TS-7.6). For a
   completed packet with an evidenced omitted pre-render start, follow its
   independent verification and disclosure procedure before continuation.
 - Be the only writer of `tasks/<task-id>/record.md`: when a dispatched agent
   returns, append that step's log line, with the model and effort you
-  dispatched with, and update `state` (TS-7.1). Log lines are append only: never edit or
+  dispatched with (the full model ID, and on Claude the host qualifiers in its
+  result field), and update `state` (TS-7.1). On a host model mismatch log the
+  return with its discrepancy, set `question` as `task-record.md` says and
+  return to the session (TS-7.7). Log lines are append only: never edit or
   delete one. You also do the start-of-run reconciliation of the records
   against their files, and correct a record there, as the first item of
   `loop.md`, "At the start of every run", says. Write the packets and the

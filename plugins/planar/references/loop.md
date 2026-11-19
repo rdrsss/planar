@@ -4,7 +4,7 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.5, TS-7.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
+TS-7.5 to TS-7.8, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
 and the reference layout entries LAY-1.5.8 and LAY-3.8.
 
 This file gives the order of the steps and the rules that belong to the loop
@@ -53,12 +53,24 @@ Whichever it is, the driver:
 - before each dispatch or driver step, starts and subsequently supplements its
   invocation audit in the task record reference, including interruptions and
   later discoveries; missing metadata does not complete or block the step.
+  Before each implementation, review or check dispatch of a task it writes that
+  invocation's own start record and gives its path in the dispatch, beside the
+  packet path (TS-7.6).
   For an evidenced omitted pre-render start on a completed packet, apply the
   independent verification and disclosure procedure in the task record
   reference before continuation (TS-7.5).
 - dispatches every agent with the resolved active-host model and effort the profile gives for it
-  (`${CLAUDE_PLUGIN_ROOT}/references/profiles.md`) and writes that model and
-  effort in the agent's log line.
+  (`${CLAUDE_PLUGIN_ROOT}/references/profiles.md`; on Claude the effort is the
+  Agent tool's `effort` parameter, per `hosts.md` "Claude dispatch identity")
+  and writes that model and effort in the agent's log line.
+- on every return, logs the provenance of the dispatched step and compares
+  any exposed observation with the configured model and effort. On Claude
+  the qualifiers and the comparison are as
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Claude dispatch identity",
+  says; on Codex they are the TS-24.4 fields and rule in the same file,
+  "Dispatch and provenance requirements" (the pinned full ID, and any
+  observed difference is a discrepancy, with no same-family exemption). On a mismatch it logs the return with its discrepancy, and goes to
+  step 15 with a `question` naming the mismatch (TS-7.7).
 - keeps no state outside the task records. It never reviews, never changes a
   path in the working tree except as step 12 says, and never merges, pushes
   or removes the branch or the working tree.
@@ -80,15 +92,16 @@ work there (TS-19.7). Besides that path, give:
 | orchestrator | the path of the project directory; the tasks the operator asked for and any stop instruction; the resolved autonomy enabled value, escalation allowance and run start time; the frozen profile source path, digest, version, host, selected bindings and their source paths |
 | planner | the path of the project directory and, when it is to plan or replan particular tasks, their task IDs (and, for a task whose question was answered, the answer); given no task IDs it plans every task that has no `plan.md` (TS-23.4) |
 | mapper | the path of the project directory, the task ID and the attempt number |
-| worker | the path of its worker packet |
-| check-runner | the path of the attempt's worker packet; for the final check ("After the last task"), the path of the project directory |
-| reviewer | the path of the reviewer packet, and its focus |
+| worker | the path of its worker packet and of its own start record (TS-7.6) |
+| check-runner | the path of the attempt's worker packet and of its own start record, which says whether the run is the first or the second; for the final check ("After the last task"), the path of the project directory and no start record |
+| reviewer | the path of the reviewer packet, the path of its own start record, and its focus |
 | decider | the path of the project directory, the path of the task record, the cited sections and the question (TS-20.2); dispatched on the profile's `decider` binding |
 | spec-checker | for a decider amendment's check, the path of the project directory and the report number (TS-21.6); dispatched on the profile's `spec_check` binding |
 
 Give nothing else. The wording for the worker and the reviewers is in
 `${CLAUDE_PLUGIN_ROOT}/references/packets.md`, "Dispatch". These paths are
-written in the dispatch only, never in a packet, a report or a record.
+written in the dispatch only, never in a packet, a report or a record. No
+packet holds invocation identity.
 
 ### Log lines this file adds
 
@@ -218,9 +231,9 @@ Do these, in this order, each time the driver starts, before step 1:
    files show (TS-7.2, TS-7.8, TS-12). Leave alone a task whose checkbox is
    ticked or whose `state` is `approved` but whose log has no `approved`
    line: that is an interrupted approval, no mismatch, and the next item
-   finishes it. A task in `question` or `blocked` is reconciled like any
-   other; item 5 then handles its escalation if it has no later `answered`
-   line.
+   finishes it. A task in `question` or `blocked` is left in that state
+   when its step files are otherwise consistent (TS-7.7); item 5 then
+   handles its escalation if it has no later `answered` line.
 2. **Finish an interrupted approval.** For each task whose checkbox is
    ticked or whose `state` is `approved`, but whose log has no `approved`
    line: finish step 13 from its first part not yet done. Under `per-task`,
@@ -360,10 +373,12 @@ In a sequential round this is simply the steps in order for the one task.
 - **A record with an unfinished attempt:** continue from the step after the
   last complete one. Do not start a new attempt.
 - **A record in one of the states below:** start a new attempt. Add 1 to
-  `attempt`, set `base` to the round's base, and set `rung`. The last row
-  is the exception: no numbered file of the attempt exists yet, so
-  `attempt` stays as it is; set `base` to the round's base and do the plan
-  block below.
+  `attempt`, set `base` to the round's base, and set `rung`. Two rows are
+  exceptions. The host model mismatch row keeps `attempt`, `base` and `rung`:
+  the answer resumes the same attempt at its first unfinished step, so the
+  record is then an unfinished attempt as the bullet above says (TS-7.7). The
+  last row: no numbered file of the attempt exists yet, so `attempt` stays as
+  it is; set `base` to the round's base and do the plan block below.
 
   | State | Rung of the new attempt |
   | --- | --- |
@@ -371,6 +386,7 @@ In a sequential round this is simply the steps in order for the one task.
   | `worker-done`, report ended `status: map-wrong` | the same rung |
   | `question` raised by a reviewer, answered | the same rung |
   | `blocked`, decided | as the decision says (`${CLAUDE_PLUGIN_ROOT}/references/escalation.md`) |
+  | `question` for a host model mismatch, answered | no new attempt: `state` is the restored state and the task continues from its first unfinished step on the same rung (TS-7.7) |
   | `question` raised by the planner (its line names `plan.md`), answered | no new attempt; the planner plans the task again and the rung comes from that plan (the plan block below) |
 
   The ladder and how rungs are numbered are in
@@ -437,7 +453,8 @@ or the selected replacement. A replacement selection leaves `state` unchanged.
 
 Dispatch with the authoritative valid worker packet for this attempt. Dispatch
 the `implement` stage's agent on the model and effort of the
-record's `rung`. It writes `worker-report-<n>.md`.
+record's `rung`, with the path of this dispatch's own start record, written
+first (TS-7.6). It writes `worker-report-<n>.md`.
 
 Record: when the worker returns and its report is complete, the driver
 appends `worker-done`, actor the worker with its model and effort, file
@@ -479,7 +496,8 @@ line and write its initial observation as the task-record reference specifies
 (TS-7.5). One invocation may cover the phase and its commands. Read-only setup
 and clock acquisition are not execution of a required check. A later recorded
 repeat cannot repair an omitted start; disclose the omission as that reference
-directs.
+directs. In workflow mode the check-runner's start record names the worker
+packet and says that this is the first run (step 16: the second run).
 
 - Command checks run on every attempt.
 - Scenario checks: on attempt 1, all of them. On a later attempt, first
@@ -570,7 +588,8 @@ Immediately recheck mutable candidate inputs, new files and attribution against
 the recorded hashes as the packets reference requires. Report drift and do not
 dispatch a stale packet. Dispatch with the authoritative valid reviewer packet for this attempt.
 Dispatch each entry of the profile's `review.reviewers` separately, on its
-own model and effort. Each writes only `review-<n>-<focus>.md`.
+own model and effort and with its own start record (TS-7.6), all sharing
+`reviewer-packet-<n>.md`. Each writes only `review-<n>-<focus>.md`.
 
 Record: as each reviewer returns with a complete review, the driver appends
 `reviewed`, actor that reviewer, file `review-<n>-<focus>.md` with its
@@ -674,8 +693,8 @@ joins a later round, where step 2 starts the next attempt.
 ### Step 15. A question or a blocked task
 
 This step is reached with a reviewer's open question (result
-`open-question`), a planner's question (step 2), or a blocked task (steps 6,
-12 and 14).
+`open-question`), a planner's question (step 2), a host model mismatch ("Who
+acts"), or a blocked task (steps 6, 12 and 14).
 
 1. Record: for a question, append `question` with the question itself. A
    blocked task already has its `blocked` line. These two states stop the
@@ -707,7 +726,9 @@ This step is reached with a reviewer's open question (result
      `reviews/spec-check-<n>.md`.
 5. The task joins a later round through step 2. The packets of its next
    attempt carry the question and its answer as the packets reference says
-   (TS-8.7).
+   (TS-8.7). A host model mismatch is the exception: it always goes to the
+   operator, whatever the autonomy allowance, never the decider, and its
+   answer resumes the same attempt, as step 2 says, not a new one (TS-7.7).
 
 ### Step 16. Second run of a failed check (parallel rounds only)
 
@@ -720,7 +741,8 @@ questioned, blocked, or itself waiting for a second run (TS-19.8).
 What: run each failed check of each waiting task once more. If several
 tasks are waiting, run all their failed checks together in one pass, in
 task-list order. Each result stands; there is no third run. Who runs them
-is as in step 7. Write `checks-<n>-rerun.md` for each task, in the checks
+is as in step 7; a check-runner's start record says that this is the second
+run (TS-7.6). Write `checks-<n>-rerun.md` for each task, in the checks
 file format, holding only the checks run again; `checks-<n>.md` is not
 changed. If any rerun is unavailable, preserve a pending batch and stop this
 task at the rerun boundary; resume only outstanding reruns before recording
@@ -854,7 +876,11 @@ files with the same names and append the same log lines, apart from:
 - the actor of a bookkeeping step (written by the driver of that mode) and
   of a check step (the driver in skill mode, the check-runner agent in
   workflow mode);
-- the commit hash in an `approved` line.
+- the commit hash in an `approved` line;
+- the `started` and `session-observed` lines, invocation IDs, observation
+  links, observed values and the names of the `session-*.md` start-record
+  files, and the `dispatched-as` and `dispatched-effort` qualifiers
+  (TS-7.6, TS-9.4, TS-24.8).
 
 Both run the same profile with the same packets and agents. A task begun in
 one mode is continued in the other by resuming from its record

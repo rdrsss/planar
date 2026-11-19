@@ -2,8 +2,8 @@
 
 The single definition of the task record: its format, its states, who writes
 it, and how to resume from it. Implements PRD-R19 (task record), PRD-R35 (run
-records), TS-7 (TS-7.1 to TS-7.5, with the comparison rule of TS-9.4 and the
-gap rule of TS-12), TS-8.11 and TS-23 (TS-23.3, TS-23.5 and TS-23.14) and layout entries LAY-1.5.6 and LAY-3.23. Follow it whenever you create,
+records), TS-7 (TS-7.1 to TS-7.7, with the comparison rule of TS-9.4, the
+gap rule of TS-12 and the Claude dispatch qualifiers of TS-24.8), TS-8.11 and TS-23 (TS-23.3, TS-23.5 and TS-23.14) and layout entries LAY-1.5.6 and LAY-3.23. Follow it whenever you create,
 update or read a record.
 
 ## Where it lives
@@ -40,7 +40,9 @@ a round.
 
 The example shows the state lines only. A real log also holds a `started` line
 before each dispatch or driver step and `session-observed` lines, as "Session
-audit observations" below says.
+audit observations" below says. On Claude the result of each dispatched-agent line also
+carries the qualifiers of TS-24.8, which the example shows on its
+dispatched lines (the host reference gives them).
 
 ```markdown
 ---
@@ -54,19 +56,19 @@ rung: 2
 
 ## Log
 
-- 2026-11-14 16:00 | planned | attempt 1 | planner claude-opus-5-5 | skill | plan.md
-- 2026-11-14 16:02 | mapped | attempt 1 | mapper claude-sonnet-5-5 | skill | map-1.md
+- 2026-11-14 16:00 | planned | attempt 1 | planner claude-opus-5-5/high | skill | plan.md; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=high, observed-model=unavailable
+- 2026-11-14 16:02 | mapped | attempt 1 | mapper claude-sonnet-5-5/medium | skill | map-1.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
 - 2026-11-14 16:05 | packet-rendered | attempt 1 | orchestrator claude-sonnet-5-5 | skill | worker-packet-1.md
-- 2026-11-14 16:19 | worker-done | attempt 1 | worker claude-haiku-5-5/high | skill | worker-report-1.md
+- 2026-11-14 16:19 | worker-done | attempt 1 | worker claude-haiku-5-5/high | skill | worker-report-1.md; configured-model=claude-haiku-5-5, dispatched-as=haiku, dispatched-effort=high, observed-model=unavailable
 - 2026-11-14 16:24 | checks-done | attempt 1 | orchestrator claude-sonnet-5-5 | skill | checks-1.md: 1 passed, 1 failed
 - 2026-11-14 16:24 | changes-requested | attempt 1 | orchestrator claude-sonnet-5-5 | skill | checks-1.md: TEST-C6 failed
-- 2026-11-14 16:26 | mapped | attempt 2 | mapper claude-sonnet-5-5 | skill | map-2.md
+- 2026-11-14 16:26 | mapped | attempt 2 | mapper claude-sonnet-5-5/medium | skill | map-2.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
 - 2026-11-14 16:29 | packet-rendered | attempt 2 | orchestrator claude-sonnet-5-5 | skill | worker-packet-2.md
-- 2026-11-14 16:44 | worker-done | attempt 2 | worker claude-sonnet-5-5/medium | skill | worker-report-2.md
+- 2026-11-14 16:44 | worker-done | attempt 2 | worker claude-sonnet-5-5/medium | skill | worker-report-2.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
 - 2026-11-14 16:48 | checks-done | attempt 2 | orchestrator claude-sonnet-5-5 | skill | checks-2.md: 2 passed, 0 failed
 - 2026-11-14 16:50 | review-packet-rendered | attempt 2 | orchestrator claude-sonnet-5-5 | skill | reviewer-packet-2.md
-- 2026-11-14 16:58 | reviewed | attempt 2 | reviewer claude-opus-5-5 | skill | review-2-spec-fit.md: approve
-- 2026-11-14 16:59 | reviewed | attempt 2 | reviewer claude-opus-5-5 | skill | review-2-correctness.md: approve
+- 2026-11-14 16:58 | reviewed | attempt 2 | reviewer claude-opus-5-5/medium | skill | review-2-spec-fit.md: approve; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=medium, observed-model=unavailable
+- 2026-11-14 16:59 | reviewed | attempt 2 | reviewer claude-opus-5-5/medium | skill | review-2-correctness.md: approve; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=medium, observed-model=unavailable
 - 2026-11-14 17:00 | approved | attempt 2 | orchestrator claude-sonnet-5-5 | skill | all reviewers approved, commit 9b3e5d2
 ```
 
@@ -98,8 +100,12 @@ six fields separated by ` | `, in this order:
    effort after a `/` when one was set: `worker claude-haiku-5-5/high`,
    `mapper claude-sonnet-5-5`. Give the model and effort the actor was
    dispatched or run with. For Claude and classified legacy behavior, use the full model ID, never an
-   alias; a stage with no model logs the driver's full model ID. For Codex,
-   the provenance exception below takes precedence.
+   alias; a stage with no model logs the driver's full model ID. On Claude a
+   dispatched step's result field also records the dispatch qualifiers
+   `configured-model`, `dispatched-as`, `dispatched-effort` and
+   `observed-model`; the alias is never the actor model (TS-24.8; the host
+   reference gives the rule, ${CLAUDE_PLUGIN_ROOT}/references/hosts.md). For
+   Codex, the provenance exception below takes precedence.
 5. Mode: `skill` or `workflow`, the mode the run is in.
 6. Result: the file the step wrote, if any, and after `: ` a short outcome.
    Checks: the counts of passed and failed. A review: the reviewer's verdict
@@ -126,8 +132,11 @@ Read legacy records without requiring these qualifications; do not rewrite them.
 Two runs are compared by their log lines without the time and mode fields.
 The comparison also leaves out the actor of a bookkeeping step and of a check
 step, which differs with the mode, and the commit hash in an `approved` line
-(TS-9.4, TS-23.5). Keep the rest of the other four fields exact, and leave
-invocation and observation links out of the comparison. Together
+(TS-9.4, TS-23.5). It also leaves out `started` and `session-observed` lines,
+invocation IDs, observation links, observed values, the names of the
+`session-*.md` start-record files and the `dispatched-as` and
+`dispatched-effort` qualifiers (TS-7.6, TS-9.4). Keep the rest of the other
+four fields exact. Together
 with `profile`, the lines show the model and effort at each step, the number of
 attempts and every verdict.
 
@@ -138,10 +147,8 @@ ID before work starts. Append a six-field `started` line without changing
 state; its result names the invocation and its initial observation file. Use a
 fresh ID for a retry and link its predecessor; reuse of a host session does
 not reuse an invocation. Link a child invocation to its parent invocation when
-known. Before each implementation, review or check dispatch, the sender creates
-the specific invocation start and initial observation and includes their exact
-reference in the packet; the receiver verifies it before acting. An umbrella
-coordination start does not establish a later step's start. Append completion,
+known. An umbrella coordination start does not establish a later step's
+start. Append completion,
 interruption and later discovery lines as
 `session-observed` without changing state, linking their observation files in
 the result. The ordinary completion line and its state transition still apply;
@@ -156,6 +163,23 @@ If the start was omitted, preserve the omission and actual execution evidence
 in an immutable current-time supplement and report the original invocation as
 unlinked. Never backdate it: a later recorded repeat is a new execution and
 cannot repair the original audit gap (TS-7.5).
+
+Before each implementation, review or check dispatch of a task, the record
+writer writes that invocation's start record (TS-7.6): its initial observation,
+`tasks/<task-id>/session-<invocation-id>-1.md`, with its `started` line in
+`record.md`. It names the task, attempt, role, a reviewer's focus, the
+invocation ID, the predecessor invocation of a retry, the packet path and, for
+a check-runner, whether the run is the attempt's first check run or its second
+run (TS-19.8). The dispatch gives the start record's path beside the packet
+path (TS-23.4); no packet holds invocation identity. The receiver reads it and
+checks that its task, attempt, role, focus and packet path match its dispatch
+and that a `started` line in `record.md` names its invocation; on a mismatch
+it writes no result file and replies with the blocker only. The final-check
+dispatch belongs to no task and gets no start record. Packets stay immutable
+and shared: one reviewer packet serves every reviewer of the attempt, each
+with its own start record. Records written before this rule stay valid as
+history: a packet that names an invocation is not rewritten, and the rule
+applies from each task's next attempt.
 
 The record writer creates immutable `session-<invocation-id>-<sequence>.md`
 files beside the record, sequences starting at 1 for each invocation. Each is
@@ -289,6 +313,8 @@ instead, and a task leaves `pending` for the first of `planned`, `mapped` and
 | `reviewed` | `approved` | Every reviewer approved. Tick the task's checkbox. `approved` is the end state. |
 | `reviewed` | `changes-requested` | Any reviewer asked for changes. |
 | `reviewed` | `question` | A reviewer raised an open question. |
+| any state but `approved`, `blocked` and `question` | `question` | An exposed observation contradicts a dispatch's configured model or effort (TS-7.7). The return that shows it is logged first with its discrepancy, so its step counts when its file is complete. |
+| `question` (host model mismatch) | the restored state | The operator answered. Append `answered` and set `state` to the state of the last step whose file and log line are both complete. Attempt, rung, revision and stall counts are unchanged. The resumed dispatch gets a fresh start record naming the interrupted invocation. |
 | `changes-requested` | `mapped` | The next attempt begins. |
 | `changes-requested` | `blocked` | A profile limit was reached, or the loop stalled on the same finding. |
 | `worker-done` | `blocked` | The cap on map-wrong restarts was reached. |
@@ -307,6 +333,10 @@ Rules that apply to the table:
   defines the limits and the stall rule
   (${CLAUDE_PLUGIN_ROOT}/references/profiles.md), and the plans reference
   defines a map-wrong restart (${CLAUDE_PLUGIN_ROOT}/references/plans.md).
+- The `question` to `mapped` edge, which starts a new attempt, applies to
+  reviewer and planner questions only. A host model mismatch goes to the
+  operator, never the decider, whatever the autonomy allowance, and its
+  answer resumes the same attempt from its first unfinished step (TS-7.7).
 
 ## Files are the truth
 
@@ -320,7 +350,9 @@ taken from its log line. The one exception is `approved`: a record with
 `state: approved`, a ticked checkbox and no `approved` line is not a
 mismatch. It is an interrupted approval, which the loop reference's "At the
 start of every run" finishes (${CLAUDE_PLUGIN_ROOT}/references/loop.md); change
-neither `state` nor the checkbox and record no gap for it here. A complete
+neither `state` nor the checkbox and record no gap for it here. Likewise a
+`question` or `blocked` state is left as it is when the step files are
+otherwise consistent: a task waiting on an answer is not a mismatch (TS-7.7). A complete
 file whose step has no log line is a mismatch too: append the missing line,
 then record the gap. The late line has the time it is written, the session
 as actor using the host-specific driver provenance rules under "Log line",
@@ -372,9 +404,12 @@ To continue a task, the orchestrating actor:
 An incomplete step is run again from its start, except a checks boundary with
 complete pending batches: retain their completed results and run only the
 outstanding checks as the packets reference defines. For a worker that means a new
-worker is given the authoritative packet for that attempt plus a note that the working tree may hold a
-partial change. A complete worker report resumes at checks. An incomplete review is run again
-from its start; retain completed independent results for the same candidate.
+worker is given the authoritative packet for that attempt, its own new start
+record naming the interrupted invocation as its predecessor (TS-7.6), and a
+note that the working tree may hold a partial change. A complete worker report
+resumes at checks. An incomplete review is run again from its start with the
+same reviewer packet and a fresh start record naming its predecessor; retain
+completed independent results for the same candidate (TS-7.3).
 Preserve prior verdicts, attempt history and counters: changing host alone is
 not a failed review. Never run a complete step again. Resume works only from the
 record and the files; a workflow's own run cache is not used.

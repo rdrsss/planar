@@ -274,7 +274,11 @@ being guessed.
 
 Each new step starts with an invocation recorded before work. The driver adds
 immutable sourced observations for acceptance, completion or interruption and
-later locator discoveries. Native IDs and collaboration names are distinct;
+later locator discoveries. Each implementation, review and check dispatch gets
+its own start record, whose path the dispatch gives; packets carry no
+invocation and are shared by reviewers and retries. On Claude the log keeps the
+full model ID and records the family alias dispatched and the effort passed as the Agent tool's `effort` parameter, and a contradicting host
+observation goes to the operator, whose answer resumes the same attempt. Native IDs and collaboration names are distinct;
 unavailable or unverifiable locators remain audit gaps. Final checks report
 linked and unlinked invocations and unresolved locators. Recovery uses durable
 project evidence, independently of provider transcripts.

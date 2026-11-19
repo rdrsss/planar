@@ -125,18 +125,15 @@ packets or results. The record writer captures start, acceptance, completion
 or interruption and later discoveries as specified in
 `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` (PRD-R35, TS-7.5).
 
-In `## Resolved configuration` of each worker or reviewer packet, include the
-recipient's invocation ID and exact task-local initial observation path.
-Before finalizing the packet, verify that the task record's `started` row
-links both.
-
-If you receive the packet to implement or review, read the referenced initial
-observation and its `started` row in `record.md` beside the packet before
-starting the assigned work. Match the task, attempt, invocation, recipient
-role and start phase to your dispatch. If the reference is missing or
-mismatched, report the exact blocker to the coordinating driver and stop.
-Leave the ordinary result file unwritten so the driver can record the step
-as incomplete.
+A packet carries no invocation identity (TS-7.6). Each worker, reviewer and
+check-runner of a task is given the path of its own start record in the
+dispatch, beside the packet path. The recipient reads it, and the `started`
+line in `record.md` beside the packet, before any work, and matches task,
+attempt, role, focus and packet path to its dispatch. On a mismatch it writes
+no result file and replies with the blocker only, so the driver can record the
+step as incomplete. One reviewer packet serves every reviewer of the attempt,
+each with its own start record, and a retry is given the same selected packet
+with a fresh start record that names its predecessor.
 
 ## Dispatch
 
@@ -144,6 +141,8 @@ Give the agent exactly this, and no other detail of the task:
 
 - the path of the working tree and the path of its packet, and an instruction
   to work in the working tree;
+- for the worker, each reviewer and the check-runner of a task, the path of
+  its own start record, beside the packet path (TS-7.6, TS-23.4);
 - for a reviewer, its focus (`spec-fit`, `correctness` or `all`; the profiles
   reference says what each judges,
   ${CLAUDE_PLUGIN_ROOT}/references/profiles.md).
@@ -154,7 +153,8 @@ tree in the same way. What else each of them is given is in the loop reference
 (TS-23.4).
 
 Example: "Work in the working tree at `<working tree path>`. Your packet is
-`<packet path>`. Read it first and follow it." Neither path is ever written
+`<packet path>`. Your start record is `<start record path>`; check it first.
+Read the packet first and follow it." None of these paths is ever written
 into a packet or report. An agent writes its own file (report or review) in the
 directory that holds its packet.
 
@@ -207,7 +207,6 @@ Example (attempt 2, with a map and an earlier review):
 - Selected bindings and source paths: `<frozen bindings and paths>`
 - configured_model: `<requested model>`; configured_effort: `<requested effort>`
 - observed_model: unavailable; observed_effort: unavailable; observation_source: unavailable
-- Invocation: `<invocation ID>`; initial observation: `tasks/T-007/session-<invocation ID>-1.md`
 
 ## Task
 
@@ -287,7 +286,7 @@ status: complete
 On Claude the `## Resolved configuration` section has no `configured_`,
 `observed_` or `observation_source` fields. Its lines are the profile source,
 digest and schema version, `Host: claude`, the selected bindings and source
-paths, and the invocation line above.
+paths.
 
 ## Worker
 
@@ -489,7 +488,6 @@ Example (attempt 2, with a map):
 - Selected bindings and source paths: `<frozen bindings and paths>`
 - configured_model: `<requested model>`; configured_effort: `<requested effort>`
 - observed_model: unavailable; observed_effort: unavailable; observation_source: unavailable
-- Invocation: `<invocation ID>`; initial observation: `tasks/T-007/session-<invocation ID>-1.md`
 
 ## Task
 

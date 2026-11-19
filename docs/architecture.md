@@ -323,6 +323,15 @@ locators; unavailable links remain explicit gaps. They supplement completed
 evidence and do not make transcripts a recovery dependency. Final checks report
 audit coverage.
 
+Each implementation, review and check dispatch of a task gets its own start
+record, and the dispatch gives its path beside the packet path. Packets carry
+no invocation: one reviewer packet serves every reviewer of an attempt, and a
+retry gets the same packet with a fresh start record naming its predecessor. On
+Claude the log keeps the full model ID and the result records the family alias
+dispatched and the effort passed as the Agent tool's `effort` parameter. An exposed host observation that contradicts the configured model
+or effort sends the task to the operator, and the answer resumes the same
+attempt from its first unfinished step.
+
 A step counts as done only when its file exists and is complete. If the
 record and the files ever disagree, the files win.
 

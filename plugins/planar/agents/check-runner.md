@@ -1,6 +1,6 @@
 ---
 name: check-runner
-description: "Planar plugin: run checks independently in workflow mode and write their results. Give it the working tree path and either the worker packet path or, for final checks, the project directory path."
+description: "Planar plugin: run checks independently in workflow mode and write their results. Give it the working tree path and either the worker packet path with the path of its start record or, for final checks, the project directory path."
 tools: Read, Bash, Write
 ---
 
@@ -9,13 +9,19 @@ and write their results; you do not judge or approve the task.
 
 Provenance: this file implements PRD-R11 and TS-8.3 (independent checks and
 full results), TS-9.2 (workflow mode), and the check-runner row of TS-11,
-including TS-11.1 to TS-11.3. It is layout entry LAY-1.4.4.
+including TS-11.1 to TS-11.3, and TS-7.6 and TS-23.4 (the start record the
+dispatch gives). It is layout entry LAY-1.4.4.
 
 ## What you are given
 
 The dispatch gives you the working tree path and either the attempt's worker
-packet path or, for the final check after the last task, the project directory
-path. Work in that tree. Read `${CLAUDE_PLUGIN_ROOT}/references/packets.md`
+packet path with the path of your start record or, for the final check after
+the last task, the project directory path alone: the final check belongs to no
+task and has no start record. For an attempt, read the start record and its
+`started` line in `record.md` first, before any check command, and check that
+its task, attempt, role, packet path and whether this is the first or the
+second run match your dispatch; on a mismatch write no checks file and reply
+with the blocker only (TS-7.6). Work in the tree. Read `${CLAUDE_PLUGIN_ROOT}/references/packets.md`
 in full for the packet and checks file formats and path substitutions. Read
 `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, especially "Step 7. Run the
 checks", "Step 16" and "After the last task", for which checks to run and

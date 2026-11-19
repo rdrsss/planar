@@ -3,7 +3,7 @@
 The single definition of the profile format: what a profile file holds, how a
 profile name is resolved to a file, how the file is validated, and what each
 key means. Implements PRD-R27, PRD-R31 and PRD-R32, TS-17 (TS-17.1 to
-TS-17.8), TS-4.6, TS-17.9, TS-17.10, TS-17.11, TS-24.3 and TS-23 (TS-23.8 and
+TS-17.8), TS-4.6, TS-17.9, TS-17.10, TS-17.11, TS-24.3, TS-24.8 and TS-23 (TS-23.8 and
 TS-23.13), the reference layout entries LAY-1.5.9 and LAY-1.9.1. Follow it
 whenever you read, write or check a profile.
 
@@ -60,6 +60,9 @@ profile, and do not start the run, when any of these holds:
   of exactly that name must be available to the session (this is how a test
   agent stands in for a real one). Refuse the profile if neither is available
   or the selected host cannot honour the role's instructions and restrictions.
+- On Claude, a binding's full model ID has no family alias the Agent tool
+  accepts (TS-24.8). The refusal names that model as one the Claude dispatch
+  cannot pass, and nothing is written (TEST-S76).
 
 Host compatibility is also required: follow `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`
 before accepting a profile on the selected host.
@@ -80,7 +83,10 @@ digest, version, host, role bindings and source paths before dispatch; carry
 them in packets, results and session audit observations. If the digest changes,
 stop new dispatches and resolve explicitly. Pass the resolved full model ID and
 supported effort on every dispatch; missing or unsupported bindings block the
-operation. No alias, default, cross-host inheritance or substitution is allowed.
+operation. Profiles hold full IDs and no alias, default, cross-host inheritance
+or substitution; on Claude the dispatch passes the configured ID's family alias
+as the `model` parameter and the effort as the `effort` parameter, as the host
+reference says (TS-24.8, ${CLAUDE_PLUGIN_ROOT}/references/hosts.md).
 
 Version 2 keeps topology and limits shared. `driver_execution.<host>` binds
 the driver; `execution.<host>` binds plan, map, implement without a ladder,
@@ -156,7 +162,7 @@ A branch for the other host is validated structurally but never probed.
 | `spec_review.reviewers[]` | list: `agent`, `focus`, `execution.<host>` | optional; when present, all three keys on each | as Claude |
 | `spec_check` | map: `agent`, `execution.<host>` | required when a spec check is run, which then refuses a missing binding, and whenever the `decider` binding is required, since a decider amendment is checked during the run (TS-21.6); otherwise optional | required for spec checking, as TS-24.3 says |
 | `decider` | map: `agent`, `execution.<host>` | required only when autonomy can be enabled for the run (TS-20.2) | as TS-24.3 says |
-| `execution.<host>`, `driver_execution.<host>`, `workflow_driver_execution.<host>` | the binding shape: a map of exactly `model` (a full model ID, not an alias) and `effort`; `<host>` is `claude` or `codex` | see the row of the key it sits under | see the row of the key it sits under |
+| `execution.<host>`, `driver_execution.<host>`, `workflow_driver_execution.<host>` | the binding shape: a map of exactly `model` (a full model ID, not an alias; a Claude dispatch passes its family alias and the effort as is, and the log keeps the full ID) and `effort`; `<host>` is `claude` or `codex` | see the row of the key it sits under | see the row of the key it sits under |
 
 The two keys of TS-17.10, `stages.check.execution.<host>` (the check-runner)
 and, when `driver: session`, `workflow_driver_execution.<host>` (the workflow's
@@ -251,7 +257,7 @@ reviewer, rung and the decider:
 | Key | Type | Allowed values | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `agent` | string | an agent name (see "Validating a profile") | required in `plan`, `map`, `implement`, each reviewer and the decider | The agent dispatched for the stage. |
-| `model` | string | a full model ID the dispatch accepts, for example `claude-sonnet-5-5`; not an alias or a short name | the dispatcher's model | Passed on each dispatch. Logged as given (see the task record reference, "Log line"). |
+| `model` | string | a full model ID the dispatch accepts, for example `claude-sonnet-5-5`; not an alias or a short name | the dispatcher's model | Passed on each dispatch (a Claude dispatch passes the family alias, TS-24.8). Logged as given, the full ID (see the task record reference, "Log line"). |
 | `effort` | string | a reasoning-effort level the dispatch accepts, for example `medium`, `high` | the dispatcher's effort | Passed on each dispatch. |
 
 A version-1 `spec_check` map permits only `agent`, `model` and `effort`,
@@ -261,7 +267,7 @@ missing or invalid pins block spec-checker dispatch. Claude profiles may omit
 the map and retain their legacy checker behavior. This shape does not accept
 version-2 `execution`, and classification grants no additional capabilities.
 
-Pass the resulting `model` and `effort` on every dispatch of the agent.
+Pass the resulting `model` and `effort` on every dispatch of the agent (on Claude as the Agent tool's `model` alias and `effort` parameters).
 
 ### Ladder
 
@@ -378,4 +384,5 @@ profile ships (LAY-7.3 is withdrawn).
 
 Write the profile's `name` to each task record. Each log line carries the
 model and effort the orchestrating actor dispatched with, so runs under
-different profiles can be compared.
+different profiles can be compared. The result field of a dispatched step
+carries the host's dispatch qualifiers (TS-24.8; the host reference gives them).

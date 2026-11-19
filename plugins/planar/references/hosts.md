@@ -1,7 +1,7 @@
 # Host capability contract
 
 This reference packages the bounded evidence and intended host contract for
-PRD-R39, PRD-R41 and PRD-R42, TS-24.1 to TS-24.7,
+PRD-R39, PRD-R41 and PRD-R42, TS-24.1 to TS-24.8, TS-7.6 and TS-7.7,
 and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
@@ -84,15 +84,68 @@ available at creation; add later evidence to the result or record. Preserve the
 six-field log and qualify configured and observed sources as TS-24.4 requires.
 Driver actor values use observations or `unavailable`; an explicitly
 established driver selection is configured provenance, not an observation.
-Missing observations alone do not block work. An exposed mismatch is retained,
-sets the task to `question` and escalates before further task dispatch or
-approval; a mismatched spec review does not satisfy its requested configuration.
+Missing observations alone do not block work. An exposed mismatch is retained
+and sets the task to `question` from any in-progress state (TS-7.7); the
+decision is the operator's whatever the autonomy allowance, never the
+decider's, and it comes before further task dispatch or approval; a mismatched
+spec review does not satisfy its requested configuration.
 
 An authored model-binding amendment creates a new configured profile identity.
 Historical packets, results and observations keep the old requested pins and
 outcomes. Neither a diagnostic nor a newer binding retroactively satisfies an
 old dispatch, and a diagnostic role comparison is labelled separately from the
 pinned acceptance scenario.
+
+## Claude dispatch identity (TS-24.8)
+
+Profiles keep full model IDs. The Claude Agent tool takes only a family alias
+as its `model` parameter and the effort as its `effort` parameter. A Claude
+dispatch passes both explicitly on every dispatch: the alias of the configured
+ID's family (`claude-sonnet-5-5` as `sonnet`, `claude-opus-5-5` as `opus` and
+`claude-haiku-5-5` as `haiku`) and the profile's effort. It does so even though
+the tool's own description says to set `effort` only when asked; the profile is
+that instruction. A full ID with no accepted family alias makes the profile
+incompatible, and it is refused before the run. An alias-only dispatch surface
+does not. A dispatching tool other than the Claude Agent tool that has no
+effort parameter does not either.
+
+The dispatched step's log line keeps the configured full ID and effort as its
+actor model and effort. Its result field records
+`configured-model=<full ID>`, `dispatched-as=<alias>`,
+`dispatched-effort=<effort>` (the effort passed as the `effort` parameter, or
+`unavailable`, with a reason, only when the dispatching surface has no effort
+parameter, in which case the effort is never recorded or reported as applied)
+and `observed-model=` the host-reported model with its source, or
+`unavailable`. Neither the alias nor the configured ID is ever recorded as the
+observed model. An Agent-tool return counts as an observed completion, with
+that return as its source, not as an observed model. A value the surface does
+not expose is `unavailable` with a reason (TS-7.5), and that standing host
+limitation is not a new gap for each dispatch.
+
+A family alias dispatches whatever model the host currently resolves it to, so
+a configured ID that is not that model is not enforced on Claude: the record
+shows the configured ID and the alias, and the observed model only when the
+host reports one. A reported model of the configured ID's family is recorded
+with its source and is not a mismatch. A reported model outside that family,
+or a reported effort that contradicts the configured one where the host
+reports one, is a host model mismatch: the task goes to `question` and the
+loop follows its step 15 (TS-7.7,
+`${CLAUDE_PLUGIN_ROOT}/references/loop.md`).
+
+In workflow mode the script maps each configured ID to its family alias for
+`agent()` as for the Agent tool, and the orchestrator records the same
+qualifiers. That `agent()` needs the alias is an assumption the T-034 worker
+verifies by a spike; the script follows the result: if `agent()` takes only the
+alias, it passes the alias and records it as `dispatched-as`; if it takes a
+full ID, it passes the full ID and records it as `dispatched-as`. These qualifiers are
+spelled differently from the Codex fields of TS-24.4 and Claude records carry
+no observed effort; the two are not unified, each host's records are read by
+its own rule, and the comparison of two runs leaves out the observed values,
+`dispatched-as` and `dispatched-effort` (TS-9.4).
+
+Each implementation, review and check dispatch also gets its own start record,
+whose path the dispatch gives beside the packet path (TS-7.6, TS-23.4); the
+task record reference says what it holds and how the receiver checks it.
 
 ## Resources and handoff
 
@@ -177,7 +230,11 @@ cannot be honoured. The native fresh-dispatch probe did not exercise the
 actual Planar role files; this contract does not claim it did.
 
 A profile is compatible only when the host can resolve its roles and honour
-its model and effort requirements. Refuse an incompatible profile before the
+its model and effort requirements; on Claude, "honour" means the family-alias
+rule above (a full ID with no accepted alias is refused; an alias-only surface
+is not a reason to refuse). Effort is passed as the Agent tool's `effort`
+parameter, and a surface that lacks one is recorded `unavailable`, not
+refused. Refuse an incompatible profile before the
 run; do not substitute a role or model. The existing references remain the
 sole definitions of loop state, packets and approval. The root portable
 manifest packages the skills; it does not itself establish role dispatch or
