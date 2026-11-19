@@ -83,6 +83,8 @@ work there (TS-19.7). Besides that path, give:
 | worker | the path of its worker packet |
 | check-runner | the path of the attempt's worker packet; for the final check ("After the last task"), the path of the project directory |
 | reviewer | the path of the reviewer packet, and its focus |
+| decider | the path of the project directory, the path of the task record, the cited sections and the question (TS-20.2); dispatched on the profile's `decider` binding |
+| spec-checker | for a decider amendment's check, the path of the project directory and the report number (TS-21.6); dispatched on the profile's `spec_check` binding |
 
 Give nothing else. The wording for the worker and the reviewers is in
 `${CLAUDE_PLUGIN_ROOT}/references/packets.md`, "Dispatch". These paths are
@@ -695,8 +697,14 @@ This step is reached with a reviewer's open question (result
      other answer or decision stays in the task record only ("At the start
      of every run"). Under `driver: session` the two are one actor.
    - From the decider: it writes its `D-<n>` entry; the driver appends
-     `answered` naming that entry and, when the entry amends a spec, seals
-     the amendment at once.
+     `answered` naming that entry. An answer that cites a spec section is
+     sealed by the driver at once, in this run, before the next digest
+     comparison, applying "At the start of every run", item 3, to that
+     answer; it does not wait for the next driver start. A task-entry
+     amendment is applied, checked and sealed, or left unsealed with the
+     task `blocked`, as the escalation reference's "Autonomy on" says
+     (TS-21.6); the `blocked` line's result names the failed
+     `reviews/spec-check-<n>.md`.
 5. The task joins a later round through step 2. The packets of its next
    attempt carry the question and its answer as the packets reference says
    (TS-8.7).

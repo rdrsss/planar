@@ -179,7 +179,10 @@ gate" and "Digests".
 
 1. If `spec_set.status` in `project.yaml` is not `approved`, stop. Say:
    "The spec set of project `<project>` is not approved (its status is
-   `<status>`). Nothing was run."
+   `<status>`). Nothing was run." Approving the spec set is the operator's,
+   and autonomy does not change that: the reply says the spec set needs the
+   operator's approval. Write no run heading; section 4 writes it only after
+   the opening checks pass (TEST-S39).
 2. Recompute the digest of each of the five spec files, with the commands
    of "Digests", run from the project directory. `tasks.md` is hashed with
    every checkbox read as unticked.
@@ -404,9 +407,17 @@ driver dispatches the profile's decider for each eligible escalation within
 the allowance, passing the project directory, task record, cited sections and
 question. Use its configured model and effort. If the profile names no
 decider, stop for the operator. The driver records the answer and seals any
-amendment as the loop and escalation references say. A decision to stop, an
+amendment as the loop and escalation references say; a decider answer that
+cites a spec section is sealed in this run at once, not at a later driver
+start. A decision to stop, an
 exhausted allowance, a second stall, or a never-delegated decision goes to the
-operator. Never delegate approval of the spec set.
+operator. A return to the operator for an escalation does not end the run
+when you, in the same reply in which you record the operator's answer,
+dispatch a fresh driver or, under `driver: session`, continue the loop
+yourself: that continues the same run, under the same heading, start time and
+allowance. A new invocation of `run` by the operator is a new run. Never
+delegate approval of a spec set, a push or merge, a change of policy, profile
+or settings, or a host model mismatch.
 
 **A question or a blocked task.** First do what the loop's step 15 says:
 the `question` or `blocked` line is in the record, and every other task of
@@ -438,7 +449,8 @@ the round has finished its steps. Then:
    cites a spec section before the digests are compared again, and
    continue the rounds from step 1; write to a spec only there. Under
    `driver: orchestrator`, go to item 10 of section 4 and dispatch a fresh
-   orchestrator, which does that sealing and the rounds. If the decision is to leave a task blocked, drive
+   orchestrator, which does that sealing and the rounds, with the same run
+   start time and allowance and no new run heading. If the decision is to leave a task blocked, drive
    the other asked tasks and report this one as pending. If the operator
    allows one more attempt, it runs on the next rung of the ladder when
    there is one, and otherwise on the same rung.
@@ -466,7 +478,9 @@ When the run ends, for whatever reason, your final reply states:
   record;
 - the final check's result when it ran: every check passed, or each check
   that failed, with its task; and each gap entry recorded in this run;
-- the `D-` entries made in this run and any amendments they sealed;
+- the `D-` entries made in this run and any amendments they sealed, with the
+  `reviews/spec-check-<n>.md` report of each decider amendment checked in this
+  run;
 - each discovery or change request recorded in this run, with the task it was
   recorded on, and that the operator runs `/planar:amend` for it (TS-26.5);
 - whatever else the loop reference or the escalation reference says to

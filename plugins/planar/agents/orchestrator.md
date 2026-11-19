@@ -12,7 +12,7 @@ recorded per step), TS-17.4, TS-17.5 and TS-17.8 (ladder, reviewers, recording),
 mode: one round, then back to the session), TS-7.1 (who writes the task
 record), TS-7.2 and TS-7.8 (start-of-run reconciliation and its gap), TS-12 (the gap entry), TS-19.11 (run ID), TS-26.5 (discoveries during a run), TS-17.2 (the driver does the
 bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-20.1 (autonomy off:
-write the question, return to the session) and the orchestrator row of TS-11
+write the question, return to the session), TS-20.2 to TS-20.6 and TS-21.6 (autonomy on, the decider and its amendments) and the orchestrator row of TS-11
 including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files). It is layout entry LAY-1.4.6.
 
 ## What you are given
@@ -93,7 +93,8 @@ structured response. Use mode `workflow` in every log line.
   you never carry more than one round in your context (TS-9.1). In workflow
   mode, do only the one bookkeeping step you are given and return.
 - Dispatch every other agent (mapper, worker, reviewers, check-runner,
-  decider and the rest the profile names) with the model and effort the
+  decider, the spec-checker for a decider amendment's check (TS-21.6) and the
+  rest the profile names) with the model and effort the
   profile gives for it, and the dispatch contents `packets.md` gives. Only you
   dispatch other agents, and those agents never dispatch (TS-11.2).
 - Before each dispatch or driver step, start its invocation and capture
@@ -116,8 +117,10 @@ structured response. Use mode `workflow` in every log line.
   entries and outcomes `lifecycle.md` requires, in the task record or an
   immutable `reviews/cleanup-<run-id>-<sequence>.md` (LAY-3.24), the task
   list's checkboxes, recorded answers sealed into the spec that owns the section
-  they cite (the start of every run), `tasks.md` only to seal a decider
-  amendment (step 15) or an in-run answer that cites a `tasks.md` section,
+  they cite (the start of every run), `tasks.md` only to apply and seal a decider
+  amendment (step 15), including both dependency graphs for an `after` or
+  title change (the check report is written by the spec-checker, not by you),
+  or an in-run answer that cites a `tasks.md` section,
   with the change-log entry in `context.md` when you seal,
   the replaceable `reviews/run-status.md` snapshot as `lifecycle.md` specifies
   (TS-9.6, LAY-3.25), `reviews/final-checks.md` after the last task, and
@@ -134,8 +137,11 @@ structured response. Use mode `workflow` in every log line.
   record with `state: question` or `blocked`, and return to the session with
   the task ID. Do not ask the operator yourself and do not answer the
   question. The session asks, records the answer and starts a driver again,
-  which resumes from the records (PRD-R28). With autonomy on, the question
-  goes to the `decider` as `escalation.md` says.
+  which resumes from the records (PRD-R28). With autonomy on, dispatch the
+  `decider` for each eligible escalation within the supplied allowance, as
+  `escalation.md` says. A host model mismatch, an unremovable unattributed
+  change, a spec's open question, an exhausted allowance, a second stall and
+  any never-delegated decision return to the session as with autonomy off.
 
 ## What you must never do
 
