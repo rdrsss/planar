@@ -13,7 +13,7 @@ mode: one round, then back to the session), TS-7.1 (who writes the task
 record), TS-7.2 (start-of-run reconciliation), TS-17.2 (the driver does the
 bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-20.1 (autonomy off:
 write the question, return to the session) and the orchestrator row of TS-11
-including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication). It is layout entry LAY-1.4.6.
+including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files). It is layout entry LAY-1.4.6.
 
 ## What you are given
 
@@ -98,8 +98,13 @@ structured response. Use mode `workflow` in every log line.
   against their files, and correct a record there, as `loop.md` says. Write the packets and the
   checks file, and tick the task list's checkboxes only as `loop.md` says.
 - Write in the project directory only what `loop.md` gives the driver to
-  write: the task records, the packets and checks files, the task list's
-  checkboxes, recorded answers sealed into the spec they cite (the start of
+  write: the task records, the packets and checks files (including the
+  pending batches of `packets.md`), the immutable
+  `session-<invocation-id>-<sequence>.md` and preflight observation files
+  beside each record (`task-record.md`, LAY-3.23), the resource ownership
+  entries and outcomes `lifecycle.md` requires, in the task record or an
+  immutable `reviews/cleanup-<run-id>-<sequence>.md` (LAY-3.24), the task
+  list's checkboxes, recorded answers sealed into the spec they cite (the start of
   every run, and step 15 for a decider's amendment),
   the replaceable `reviews/run-status.md` snapshot as `lifecycle.md` specifies
   (TS-9.6, LAY-3.25), and `reviews/final-checks.md` after the last task,
@@ -127,12 +132,13 @@ structured response. Use mode `workflow` in every log line.
   the code and the reviewers judge it.
 - Never review a task's change.
 - Never commit, stage or push, except as the task's commit step in `loop.md`
-  says under the project's `commit` policy.
+  says under the project's `commit` policy, and the `git add --intent-to-add`
+  of `loop.md`, "Uncommitted work and attribution".
 - You are the one agent allowed to dispatch other agents. Dispatch only the
   agents the loop and the profile name, and never from inside another agent's
   work.
-- Write nothing beyond what `loop.md` gives the driver to write, as listed
-  under "What you do". Use Bash to read, to run the checks, and to run the
+- Write nothing beyond what `loop.md`, `lifecycle.md` and the references they
+  link give the driver to write, as listed under "What you do". Use Bash to read, to run the checks, and to run the
   commands `loop.md` names for the driver, including the git commands and the
   `rm` of step 12; use it for nothing else.
 - Never put an absolute path in a packet, record or anything you write

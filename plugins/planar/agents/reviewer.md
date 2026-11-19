@@ -31,6 +31,14 @@ sections, finding IDs, their ranking, the `repeats:` mark, the placement of
 unattributed changes and the last lines. Follow it exactly. Do not rely on a
 summary of it here. Then read the whole packet.
 
+Then do what `${CLAUDE_PLUGIN_ROOT}/references/packets.md` says a recipient does
+with the start record: read the initial observation that `## Resolved configuration` in
+the packet names and its `started` row in `record.md` beside the packet,
+before starting the assigned work, and match the task, attempt, invocation,
+recipient role and start phase to your dispatch. If the reference is missing or
+mismatched, report the exact blocker to the coordinating driver in your reply
+and stop. Write no review, so that the driver can record the step as incomplete.
+
 Read the files the change touches in the working tree as far as you need to
 judge it in context. Use Bash only to read (`git diff`, `git log`, `grep`,
 `ls` and the like).

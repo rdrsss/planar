@@ -36,7 +36,7 @@ Under `driver: orchestrator` in skill mode, an orchestrator agent drives one
 round only. It returns to the session after every round, and the session
 dispatches a fresh orchestrator agent for the next (TS-9.1). Nothing passes
 from one to the next except the task records and the session's explicit run
-context: resolved autonomy enabled value, allowance and run start time.
+context, which is the orchestrator row under "What each agent is given".
 
 Whichever it is, the driver:
 
@@ -90,7 +90,7 @@ written in the dispatch only, never in a packet, a report or a record.
 
 ### Log lines this file adds
 
-Each uses the six-field line of the task record reference. The first three
+Each uses the six-field line of the task record reference. The first four
 do not move the task: leave `state` as it is when you append one.
 
 | Step name | Appended by | Result field |
@@ -547,7 +547,8 @@ own model and effort. Each writes only `review-<n>-<focus>.md`.
 Record: as each reviewer returns with a complete review, the driver appends
 `reviewed`, actor that reviewer, file `review-<n>-<focus>.md` with its
 verdict. The step is complete when every reviewer of the attempt has
-returned.
+returned. Set `state` to `reviewed` only when you append the line of the last
+reviewer to return; an earlier `reviewed` line leaves `state` as it is.
 
 ### Step 11. Combine the verdicts
 

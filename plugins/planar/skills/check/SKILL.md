@@ -34,7 +34,8 @@ is none.
 ## 3. Dispatch the checker
 
 Resolve the profile and actual host as `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`
-says. For version 2 resolve `spec_check.execution` on that host, validate its
+says. Validate it as "Validating a profile" in that file says and, if it
+refuses the profile, report as that section says and stop. For version 2 resolve `spec_check.execution` on that host, validate its
 model and effort, and pass both explicitly. A missing Codex binding blocks
 dispatch; do not inherit another role. Record configuration and observations
 as the host reference requires. For version 1 follow its classified host contract.
@@ -77,7 +78,8 @@ backend payload or model observation.
    `date +%Y-%m-%d`, add each new ID as `live` (the report lists each with its file), set a
    section that is now a withdrawn stub to `withdrawn`, and never delete or
    reorder an existing line. If `ids.md` does not exist, create it with every
-   ID defined in the specs as `live`, using shell commands to collect them.
+   ID defined in the specs as `live`, except an ID whose definition is a
+   withdrawn stub, which is `withdrawn`, using shell commands to collect them.
 2. Set `spec_set.status` to `checked` and `spec_set.checked` to the date and
    the report path in `project.yaml`, unless the status is `approved`. An
    approved set keeps its status: a check does not change it (TS-21.3). Tell

@@ -30,13 +30,14 @@ The `review` stage requires a passing check, then dispatches the
 `spec-reviewer` agent once for each entry in the profile's
 `spec_review.reviewers` and once for each of the project's lenses (TS-22.1).
 Each is given the project directory, the focus or lens, and the round number,
-which is one more than the highest round in `reviews/`. A profile reviewer runs
+which is one more than the highest round number in `reviews/spec-review-*`. A profile reviewer runs
 on the resolved host binding its entry gives; a lens runs on the binding of the profile's first
 spec reviewer. Each reviewer reports separately (PRD-R36) and writes
 `reviews/spec-review-<n>-<focus>.md`, where `<n>` counts review rounds.
 
 The status becomes `reviewed` only when every reviewer of the round approves;
-any `request-changes` is the result. Then the operator is asked.
+any `request-changes` is the result. Only when every reviewer approves is the
+operator asked.
 
 ## Standard focuses
 

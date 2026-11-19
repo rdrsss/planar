@@ -136,8 +136,8 @@ rules where needed. Stop and report a blocked or incomplete required packet
 read. Preserve completed checks that apply to the same candidate.
 
 Resume by the task record and loop references. A complete worker report goes
-to checks, while a partial worker step is rerun with its existing packet and
-a partial-change note. Reconcile a completed file whose log is stale. Rerun
+to checks, while a partial worker step is rerun with its selected
+(authoritative) packet and a partial-change note. Reconcile a completed file whose log is stale. Rerun
 an incomplete check or review, preserving completed independent results that
 still apply to the same candidate. Finish interrupted approval and commit
 bookkeeping without duplicate approvals or commits. Preserve numbered evidence,

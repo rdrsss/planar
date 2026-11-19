@@ -207,6 +207,7 @@ Example (attempt 2, with a map and an earlier review):
 - Selected bindings and source paths: `<frozen bindings and paths>`
 - configured_model: `<requested model>`; configured_effort: `<requested effort>`
 - observed_model: unavailable; observed_effort: unavailable; observation_source: unavailable
+- Invocation: `<invocation ID>`; initial observation: `tasks/T-007/session-<invocation ID>-1.md`
 
 ## Task
 
@@ -283,6 +284,11 @@ status: complete
 status: complete
 `````
 
+On Claude the `## Resolved configuration` section has no `configured_`,
+`observed_` or `observation_source` fields. Its lines are the profile source,
+digest and schema version, `Host: claude`, the selected bindings and source
+paths, and the invocation line above.
+
 ## Worker
 
 The worker implements the task from its packet and does nothing else.
@@ -337,7 +343,7 @@ status: done
 On resume, the task record reference determines completeness and the host
 reference governs interrupted handoff (PRD-R41, TS-7.3, TS-24.5). A complete
 worker report leads to checks; an incomplete worker is dispatched again with
-the existing packet and a note that the tree may contain a partial change.
+the selected (authoritative) packet and a note that the tree may contain a partial change.
 An incomplete review is rerun from its start. Keep completed independent
 check and review results that still apply to the same candidate. Never rewrite
 a completed numbered artifact or invent a missing packet or result from chat.
@@ -483,6 +489,7 @@ Example (attempt 2, with a map):
 - Selected bindings and source paths: `<frozen bindings and paths>`
 - configured_model: `<requested model>`; configured_effort: `<requested effort>`
 - observed_model: unavailable; observed_effort: unavailable; observation_source: unavailable
+- Invocation: `<invocation ID>`; initial observation: `tasks/T-007/session-<invocation ID>-1.md`
 
 ## Task
 

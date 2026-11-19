@@ -30,6 +30,14 @@ sections, the last line and the rule against absolute paths. Then read
 symbol map and the rule that the map binds you. Follow both exactly; do not
 rely on a summary of them here. Then read the whole packet.
 
+Then do what `${CLAUDE_PLUGIN_ROOT}/references/packets.md` says a recipient does
+with the start record: read the initial observation that `## Resolved configuration` in
+the packet names and its `started` row in `record.md` beside the packet,
+before starting the assigned work, and match the task, attempt, invocation,
+recipient role and start phase to your dispatch. If the reference is missing or
+mismatched, report the exact blocker to the coordinating driver in your reply
+and stop. Write no report, so that the driver can record the step as incomplete.
+
 ## What you do
 
 - Implement the task as the packet's `## Task` and cited spec sections say, and

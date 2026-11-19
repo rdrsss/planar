@@ -32,8 +32,8 @@ Rules:
 - An ID never changes when its document is edited. Reword the text, move the
   section, renumber nothing.
 - Never reuse an ID, including one whose section was removed.
-- To remove a section, keep its ID in the ID index and mark it `withdrawn`.
-  In the spec, leave a one-line stub in place of the section, with the ID, the
+- To remove a section, keep its ID in the ID index, where `check` marks it
+  `withdrawn`. In the spec, leave a one-line stub in place of the section, with the ID, the
   word "Withdrawn" and, if another section replaces it, that section's ID, for
   example `TS-8.9 Withdrawn; see TS-19.1`. Other documents that cite the ID
   then still resolve.
@@ -41,11 +41,12 @@ Rules:
 
 ## ID index (`ids.md`)
 
-`ids.md` lists every ID ever issued, one per line, as three fields
+`ids.md` lists every ID ever issued in the five spec files, one per line, as three fields
 separated by ` | `: the ID, the file that holds it, and its status, which is
-`live` or `withdrawn`. The file starts with the heading `# IDs issued`,
+`live` or `withdrawn`. A `G-` ID is numbered in `gaps.md` and a `D-` ID in
+`decisions.md`, so neither is listed. The file starts with the heading `# IDs issued`,
 followed by a second line giving the date and the check report that wrote the
-index. When you update the index, keep both header lines and match the
+index. When the index is updated, keep both header lines and match the
 existing line form exactly. The index is the baseline for detecting an ID that
 changed or vanished: an ID in the index that is missing from its file and not
 `withdrawn` is a failure.
@@ -61,8 +62,10 @@ T-004 | tasks.md | withdrawn
 The second line has the form ``Date: <date>. Report: `<report path>`.``, with
 the report path in backticks.
 
-When you add a section, add its line to `ids.md` as `live`. When you remove
-one, change its line to `withdrawn`; never delete a line.
+Only the `check` skill writes `ids.md`, and only when a check passes. It adds
+the line of each new section as `live` and changes the line of a section that
+is now a withdrawn stub to `withdrawn`; it never deletes a line. When you write
+or edit a spec, do not edit `ids.md`.
 
 ## Citations
 

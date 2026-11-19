@@ -1,6 +1,6 @@
 // Handoff and loop rules: references/loop.md, "Workflow handoff".
 export const meta = {
-  name: 'run',
+  name: 'run-loop',
   description: 'Drive the Planar execution loop through its agents.'
 };
 

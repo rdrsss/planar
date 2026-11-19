@@ -38,6 +38,10 @@ empty log. A record made when the task is planned, before the task has
 entered a round, has no `base` yet; `base` is set when the task first enters
 a round.
 
+The example shows the state lines only. A real log also holds a `started` line
+before each dispatch or driver step and `session-observed` lines, as "Session
+audit observations" below says.
+
 ```markdown
 ---
 task: T-003
@@ -87,7 +91,7 @@ six fields separated by ` | `, in this order:
 
 1. Time: date and 24-hour time, `YYYY-MM-DD HH:MM`.
 2. Step: the name of the state the step moved the task to (see States), or
-   `started`, `session-observed`, `answered`, `unattributed` or `checks-rerun` (see "Lines that are not
+   `started`, `session-observed`, `answered`, `unattributed`, `checks-pending` or `checks-rerun` (see "Lines that are not
    states").
 3. Attempt: `attempt <n>`.
 4. Actor: the agent or driver that did the step, then its model, then its
@@ -248,11 +252,13 @@ as a general waiver or retry.
 
 ### Lines that are not states
 
-Besides the steps in the table under "States", the log has three lines that
-do not move the task: `answered`, `unattributed`, `checks-pending` and `checks-rerun`
-(TS-23.5). Each is a six-field line like any other. Leave `state` as it is
-when you append one. The loop reference says when each is appended, by whom,
-and what its result field holds
+Besides the steps in the table under "States", the log has six lines that
+do not move the task: `started`, `session-observed`, `answered`,
+`unattributed`, `checks-pending` and `checks-rerun` (TS-7.5, TS-23.5). Each is
+a six-field line like any other. Leave `state` as it is when you append one.
+"Session audit observations" above says when `started` and `session-observed`
+are appended and what their result field holds. The loop reference says the
+same for the other four
 (${CLAUDE_PLUGIN_ROOT}/references/loop.md, "Log lines this file adds").
 
 ## States
@@ -261,7 +267,8 @@ and what its result field holds
 hyphens, as in the log. A state a profile has no stage for is skipped: with no
 plan stage there is no `planned`, and with no map stage there is no `mapped`,
 so wherever the table sends a task to `mapped` it goes to `packet-rendered`
-instead. Never log a skipped state.
+instead, and a task leaves `pending` for the first of `planned`, `mapped` and
+`packet-rendered` that the profile has a stage for. Never log a skipped state.
 
 | From | To | Cause |
 | --- | --- | --- |

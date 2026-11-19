@@ -39,7 +39,7 @@ a step names a reference, read that file in full and follow it exactly.
 - **A refusal is final.** When an opening check fails, write nothing and
   create nothing. Your whole final reply is the plain statement that check
   gives, followed, only when `<home>` is not the default, by the one-line
-  notice of step 2 naming the directory in use. Do not repair the cause,
+  notice of section 2, item 1 naming the directory in use. Do not repair the cause,
   and do not go on to a later check.
 
 After the opening checks permit work, read and follow
@@ -123,7 +123,7 @@ first one that fails ends the run as "A refusal is final" says, and no
 
 ### Check 1. The profile
 
-Validate the profile file read in step 2 against
+Validate the profile file read in section 2, item 7 against
 `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Validating a profile" and
 "Keys": every key at every level, every stage name, every value, every
 required key and stage, and every `agent`.
@@ -221,7 +221,7 @@ round", items 3 to 5, and the `worktree` rule in
 ## 4. Drive the loop
 
 For workflow mode, after the opening checks, start the saved workflow
-`planar:run` with the working tree and project directory, asked tasks, stop
+`planar:run-loop` with the working tree and project directory, asked tasks, stop
 instruction, resolved autonomy and allowance, run start time, frozen profile
 configuration and `driverOptions` constructed from its selected driver binding
 as the workflow handoff specifies. Record the
@@ -287,15 +287,15 @@ paths. Pass the same frozen configuration in the workflow run context.
    line: that is an interrupted approval. Neither reset it nor log a gap;
    the loop reference's "At the start of every run" finishes it in the next
    step. Then work out
-   which tasks are in flight (step 1) and, for each asked task whose record
-   is in `question` or `blocked` with no `answered` line after it, handle it
-   as section 5 says before you drive anything else.
+   which tasks are in flight (section 1). A task in `question` or `blocked`
+   with no `answered` line after it is handled by item 4 of "At the start of
+   every run", in its order.
 3. **Follow the loop reference yourself**, from "At the start of every run"
    through the rounds, step by step, doing each step's file and log line
    before the next. It is the whole procedure, from the record to the tick
    and the commit. Do not skip, merge or reorder steps, and do not do a
    worker's or a reviewer's work yourself.
-4. **Which tasks.** Only the tasks the operator asked for (step 1) may
+4. **Which tasks.** Only the tasks the operator asked for (section 1) may
    enter a round; in the loop's step 1 read "ready tasks" as the ready
    tasks among them. A named task that is already ticked is reported, not
    run. If an asked task is not ready because a task outside those asked
@@ -350,7 +350,7 @@ paths. Pass the same frozen configuration in the workflow run context.
     them or the required pins. Give it only the prompt the loop reference gives
     under "What each agent is given": the absolute paths of
     the working tree and of the project directory, the tasks the operator
-    asked for and any stop instruction from step 1, plus the resolved autonomy
+    asked for and any stop instruction from section 1, plus the resolved autonomy
     enabled value, allowance and run start time, and the frozen run configuration
     (source profile path and digest, schema version, selected host and role
     bindings with their source paths), and nothing else. On a
@@ -396,7 +396,7 @@ operator. Never delegate approval of the spec set.
 the `question` or `blocked` line is in the record, and every other task of
 the round has finished its steps. Then:
 
-1. If the operator gave an answer in advance for this very question (step
+1. If the operator gave an answer in advance for this very question (section
    1), take it as the operator's answer, word for word, and go to item 3.
    Never use one for a different question, and never answer for the
    operator yourself.

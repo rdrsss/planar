@@ -34,8 +34,8 @@ asking a question and without looking elsewhere.
 Find the highest `reviews/spec-check-<n>.md`. Review requires a passing check
 (TS-22.1): stop and tell the operator to run `check` first if there is no
 report, if its last line is not `status: pass`, or if `spec_set.status` is
-`drafting`. If a spec file is newer than that report, say so and ask the
-operator to run `check` again.
+`drafting`. If a spec file is newer than that report, say so, tell the
+operator to run `check` again, and stop.
 
 Before accepting that pass, changing any status or dispatching reviewers,
 independently read its retained mechanical evidence in the report or its
@@ -58,7 +58,8 @@ If `spec_set.status` is `approved`, go to step 7.
 
 Resolve the profile in force as the settings and profiles references say
 (`${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Resolving a profile to a
-file"). Take `spec_review.reviewers` from it; if the profile has none, report
+file"). Validate it as "Validating a profile" in that file says and, if it
+refuses the profile, report as that section says and stop. Take `spec_review.reviewers` from it; if the profile has none, report
 that and stop. Add one lens reviewer for each lens in `spec_lenses` of the
 project in settings and in `spec_set.spec_lenses` of `project.yaml`, without
 duplicates.
@@ -121,8 +122,9 @@ change, leave the status at `reviewed` and say `draft` is next.
 
 1. Record the digests (TS-21.1) with a shell command, from the project
    directory, as "Digests" in `${CLAUDE_PLUGIN_ROOT}/references/project.md`
-   defines: `shasum -a 256` or `sha256sum` of each of the five spec files, and
-   of `tasks.md` with `sed 's/^- \[x\]/- [ ]/'` applied before hashing. Keep
+   defines: `shasum -a 256` or `sha256sum` of each of `prd.md`,
+   `tech-spec.md`, `layout.md` and `testing-spec.md`, and of `tasks.md` with
+   `sed 's/^- \[x\]/- [ ]/'` applied before hashing. Keep
    only the hex digest. Write them to `spec_set.digests`.
 2. Set `spec_set.status` to `approved` and `spec_set.approved` to the date
    from `date +%Y-%m-%d`.
