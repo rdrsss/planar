@@ -13,7 +13,7 @@ dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
 Implements PRD-R20 (ID and citation check) and PRD-R37 (traceability), with
-TS-5.3 (ID index), TS-5.5 (traceability), TS-21.3 (amending), TS-10 and
+TS-4.8 (project directory paths), TS-5.3 (ID index), TS-5.5 (traceability), TS-17.11 (version-2 keys), TS-21.3 (amending), TS-10 and
 TS-11.5; layout entry LAY-1.3.3. The formats are defined in the references
 named below, which you read and follow; they are not restated here.
 
@@ -36,12 +36,13 @@ is none.
 Resolve the profile and actual host as `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`
 says. Validate it as "Validating a profile" in that file says and, if it
 refuses the profile, report as that section says and stop. For version 2 resolve `spec_check.execution` on that host, validate its
-model and effort, and pass both explicitly. A missing Codex binding blocks
-dispatch; do not inherit another role. Record configuration and observations
+model and effort, and pass both explicitly. A missing binding for the active
+host blocks dispatch on Codex and, for a version-2 profile, on Claude too
+(TS-17.11); do not inherit another role. Record configuration and observations
 as the host reference requires. For version 1 follow its classified host contract.
 
-Dispatch the resolved `spec_check.agent` once (for a classified legacy Claude
-profile that omits `spec_check`, retain its existing `spec-checker` behavior).
+Dispatch the resolved `spec_check.agent` once (only a classified version-1 Claude
+profile that omits `spec_check` retains its existing `spec-checker` behavior).
 Freeze and record the profile source, digest, schema, host, binding and binding
 source before dispatch. Apply the host observation and mismatch rules before
 using the result. Give it the project directory and

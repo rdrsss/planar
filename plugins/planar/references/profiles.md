@@ -3,8 +3,8 @@
 The single definition of the profile format: what a profile file holds, how a
 profile name is resolved to a file, how the file is validated, and what each
 key means. Implements PRD-R27, PRD-R31 and PRD-R32, TS-17 (TS-17.1 to
-TS-17.8), TS-4.6, TS-17.9, TS-24.3 and TS-23 (TS-23.8 and TS-23.13), and the reference layout
-entry LAY-1.5.9. Follow it
+TS-17.8), TS-4.6, TS-17.9, TS-17.10, TS-17.11, TS-24.3 and TS-23 (TS-23.8 and
+TS-23.13), the reference layout entries LAY-1.5.9 and LAY-1.9.1. Follow it
 whenever you read, write or check a profile.
 
 ## What a profile is
@@ -51,7 +51,9 @@ profile, and do not start the run, when any of these holds:
 - It has a key outside the rules for its version, at any level.
 - It has a stage not listed in "Stages" below.
 - A key has a value of the wrong type or outside its allowed values.
-- A required key or stage is missing.
+- A required key or stage is missing, as the key table for the profile's
+  version says (for version 2, "Version 2 keys"), judged against the run's
+  resolved mode and whether autonomy can be enabled for the run.
 - An `agent` names no available role. For a bundled `agents/<name>.md`,
   Claude dispatches the registered plugin agent `planar:<name>`; Codex loads
   that file into a fresh context under the host contract. Otherwise an agent
@@ -86,9 +88,11 @@ each ladder rung, task and spec reviewers, `spec_check`, and decider. Each
 binding has exactly `model` and `effort`. Hosts are `claude` and `codex`.
 A ladder has bindings on rungs only. Reject scalar `model`, `effort` and
 `driver_model` in version 2, including mixed-schema profiles. A model-free
-`check: {}` stays model-free; a dispatched check-runner needs its own explicit
-host dispatch contract. `spec_check` has `agent` and `execution` and is
-required for Codex spec checking. Validate all keys and types against these
+`check: {}` stays model-free. `spec_check` has `agent` and `execution`. The
+roles bound this way are the driver, `workflow_driver_execution`, plan, map,
+implement and its rungs, `stages.check` (the check-runner), task and spec
+reviewers, `spec_check` and the decider. Which of these keys is required, and
+on which host, is in "Version 2 keys". Validate all keys and types against these
 rules and the shared topology below. Missing target-host roles or rungs block
 before the affected operation. Codex supports only the serial minimal workflow;
 structural bindings do not establish support for richer modes.
@@ -119,6 +123,53 @@ version-2 profile the same stage becomes `agent: worker` plus
 {model: gpt-6.1-terra, effort: medium}}`; the actual host selects exactly one
 binding. All other required roles and the driver must likewise be explicit.
 The shipped `minimal` file shows the complete shared workflow.
+
+## Version 2 keys
+
+This table lists every key a version-2 profile may hold, at every level, and
+says per host whether it is required. A key not in the table is refused
+(TS-17.11). "Required" for a host means the profile is refused, before the
+affected operation, when the active host is that host and the key is missing.
+A branch for the other host is validated structurally but never probed.
+
+| Key | Type and allowed values | Claude | Codex |
+| --- | --- | --- | --- |
+| `version` | integer `2` | required | required |
+| `name` | a profile name | required | required |
+| `description` | any text | optional | optional |
+| `driver` | `session` or `orchestrator` | required | required |
+| `driver_execution.<host>` | a binding | required | required |
+| `workflow_driver_execution.<host>` | a binding | required only for workflow mode with `driver: session`; unused under `driver: orchestrator` | not used: workflow mode is Claude only |
+| `parallel` | `true` or `false` | optional, default `false` | optional; only the serial minimal workflow is supported |
+| `stages` | map of the stages below | required | required |
+| `stages.plan` | map: `agent`, `execution.<host>` | optional; when present, `agent` and the binding are required | as Claude, but only the serial minimal workflow is supported |
+| `stages.map` | map: `agent`, `execution.<host>` | optional; when present, `agent` and the binding are required | as `stages.plan` |
+| `stages.implement` | map: `agent` and either `execution.<host>` or `ladder`, never both | required; the binding or every rung's binding is required | required |
+| `stages.implement.ladder[]` | list of rungs, each only `execution.<host>` | optional; when present, every rung needs the binding | as Claude |
+| `stages.check` | `{}` or a map with only `execution.<host>` (the check-runner binding) | required; `{}` is model-free; the binding is required only for workflow mode | required; workflow mode is not supported |
+| `stages.review` | map: `reviewers` | required | required |
+| `stages.review.reviewers[]` | list of at least one: `agent`, `focus`, `execution.<host>` | required, all three keys on each | required, all three keys on each |
+| `limits` | map: `revisions`, `stall` | optional | optional |
+| `limits.revisions` | whole number or `none` | optional, default `none` | optional, default `none` |
+| `limits.stall` | whole number | optional, default `2` | optional, default `2` |
+| `spec_review` | map: `reviewers` | optional | optional |
+| `spec_review.reviewers[]` | list: `agent`, `focus`, `execution.<host>` | optional; when present, all three keys on each | as Claude |
+| `spec_check` | map: `agent`, `execution.<host>` | required when a spec check is run, which then refuses a missing binding, and whenever the `decider` binding is required, since a decider amendment is checked during the run (TS-21.6); otherwise optional | required for spec checking, as TS-24.3 says |
+| `decider` | map: `agent`, `execution.<host>` | required only when autonomy can be enabled for the run (TS-20.2) | as TS-24.3 says |
+| `execution.<host>`, `driver_execution.<host>`, `workflow_driver_execution.<host>` | the binding shape: a map of exactly `model` (a full model ID, not an alias) and `effort`; `<host>` is `claude` or `codex` | see the row of the key it sits under | see the row of the key it sits under |
+
+The two keys of TS-17.10, `stages.check.execution.<host>` (the check-runner)
+and, when `driver: session`, `workflow_driver_execution.<host>` (the workflow's
+orchestrator), are required only for workflow mode. Under `driver:
+orchestrator` the workflow's orchestrator runs on `driver_execution`. A `check`
+stage with no binding stays model-free in skill mode. Workflow mode refuses,
+before any dispatch, a profile whose active host has no binding for a role it
+would dispatch, and never borrows another role's binding. These keys are not
+required on Codex, where workflow mode is not supported.
+
+`stages.check` carries no `agent`: the check-runner is a fixed role. A
+`workflow_driver_execution` key under `driver: orchestrator` is not refused
+and is unused.
 
 ## Version 1 example
 
@@ -160,6 +211,11 @@ spec_review:
 
 ## Version 1 keys and shared topology
 
+The key tables below ("Top level", "Stages" and the `agent`, `model` and
+`effort` table) are version 1 only; version 2 uses "Version 2 keys" above. The topology text below (stages, ladder,
+reviewers, limits, driver, decider and spec review) is shared and applies to
+both versions.
+
 ### Top level
 
 | Key | Type | Allowed values | Default | Meaning |
@@ -174,7 +230,7 @@ spec_review:
 | `limits` | map | `revisions`, `stall` | `revisions: none`, `stall: 2` | The caps that stop the loop; see "Limits". A missing key in it takes its default. |
 | `decider` | map | agent, model, effort | none | The agent that takes the operator's decisions in an autonomous run; see "Decider". |
 | `spec_review` | map | `reviewers` | none | How the spec set is reviewed before execution; see "Spec review". |
-| `spec_check` | map | `agent`, `model`, `effort` | none | Legacy spec-checker dispatch binding; required on classified Codex profiles and optional on Claude. |
+| `spec_check` | map | `agent`, `model`, `effort` | none | Version 1 only: legacy spec-checker dispatch binding; required on classified Codex profiles and optional on Claude. |
 
 ### Stages
 
@@ -311,7 +367,12 @@ rounds, the reports and how the verdicts combine.
 `minimal` is the shipped default; the settings reference says when it applies.
 The basic profiles are version 2 with Claude bindings only. Their explicit
 medium efforts and checker pin use the operator-selected migration defaults;
-they do not establish support for richer Codex workflows.
+they do not establish support for richer Codex workflows. The shipped profiles
+carry the TS-17.10 workflow-mode bindings, on Claude only: a `stages.check`
+binding in each, and `workflow_driver_execution` in `minimal` (the
+`orchestrator` profiles run the workflow's orchestrator on `driver_execution`).
+Codex uses the shared `minimal` profile (LAY-1.9.1); no separate Codex-only
+profile ships (LAY-7.3 is withdrawn).
 
 ## Recording
 

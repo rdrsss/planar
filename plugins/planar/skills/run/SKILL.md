@@ -13,8 +13,8 @@ dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
 Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35 and PRD-N6;
-TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-6.3, TS-7.2, TS-7.3, TS-7.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
-TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-19.1 to TS-19.4,
+TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
+TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-19.1 to TS-19.4,
 TS-11.4, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.6, TS-21.6, TS-21.1, TS-21.2, TS-21.5 and TS-23; layout
 entry LAY-1.3.5.
 
@@ -89,7 +89,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/settings.md` and
    applies. Report an unknown key or bad value as the settings reference
    says and carry on.
 3. Find the project directory, as the project reference and the settings
-   keys `projects_dir` and `projects.<project>.path` define it.
+   keys `projects_dir` and `projects.<project>.path` define it. A relative
+   `projects_dir` or `projects.<project>.path` is refused before anything is
+   read from the project, as the settings reference says (TS-4.8), and ends
+   the run as "A refusal is final" says.
    - Project named: if its directory or its `project.yaml` does not exist,
      say so and stop. Create nothing.
    - Project not named: read `project.yaml` in each directory under the
@@ -124,9 +127,17 @@ first one that fails ends the run as "A refusal is final" says, and no
 ### Check 1. The profile
 
 Validate the profile file read in section 2, item 7 against
-`${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Validating a profile" and
-"Keys": every key at every level, every stage name, every value, every
-required key and stage, and every `agent`.
+`${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Validating a profile" and the
+key table for the profile's version ("Version 2 keys", or "Version 1 keys and
+shared topology"): every key at every level, every stage name, every value,
+every required key and stage, and every `agent`. The requirement rules use the
+resolved mode (item 5) and autonomy (item 6). With autonomy possible, refuse a
+missing `decider` binding and, in a version-2 profile on Claude, a missing
+`spec_check` binding. In
+workflow mode, refuse before dispatch a missing check-runner binding
+(`stages.check.execution.<host>`) or, under `driver: session`, a missing
+`workflow_driver_execution.<host>` binding on the active host (TS-17.10,
+TS-17.11).
 
 - An `agent: <name>` exists when the bundled `agents/<name>.md` exists and
   the selected host can honour its role. Claude dispatches it as the

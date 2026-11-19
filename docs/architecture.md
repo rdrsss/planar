@@ -82,7 +82,9 @@ Codex 0.169.0 run verified explicit invocation of the installed skill and
 its bundled host and profile reference reads. The [installation results](../README.md#installation-and-status)
 record the exact supported scope. The plugin manifest,
 skills, agents, profiles and references are scoped to that directory; future
-workflows and example settings belong there too. The manifest keeps the `planar` namespace.
+workflows and example settings belong there too. The manifest keeps the `planar` namespace. The two manifests,
+`plugins/planar/plugin.json` and `plugins/planar/.claude-plugin/plugin.json`,
+carry the same name, version and description and are changed together.
 
 The repository-level `.claude-plugin/marketplace.json` points to
 `./plugins/planar`. The README, repository guidance and this documentation
@@ -153,7 +155,9 @@ optional. Without it, the defaults described in this document apply.
 
 Settings cover:
 
-- where the projects directory is, if not `~/.planar/projects/`;
+- where the projects directory is, if not `~/.planar/projects/`; a relative
+  projects directory or project path is refused, not resolved against the
+  directory a skill runs from;
 - the preferred project naming method;
 - which orchestration mode and which profile to use;
 - whether runs may be autonomous, and how many decisions an autonomous run
@@ -189,6 +193,10 @@ plugin, and an operator can add their own under `~/.planar/profiles/`.
 
 Every task record notes the profile and the model used at each step, so two
 runs can be compared afterwards.
+
+Version-2 profiles also bind the check-runner and, under a session driver, the
+workflow's orchestrator, which only workflow mode dispatches. A decider binding
+is needed only when autonomy can be enabled for the run.
 
 The repository ships an example settings file. A user profile of the same
 name replaces the shipped profile. The shared `minimal` profile contains

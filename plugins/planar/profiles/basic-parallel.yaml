@@ -1,5 +1,5 @@
-# The basic parallel profile: implements PRD-R27 and PRD-R34, TS-17.1
-# and TS-19.3, and layout entry LAY-1.9.3; parallel rounds.
+# The basic parallel profile: implements PRD-R27 and PRD-R34, TS-17.1,
+# TS-17.10 and TS-19.3, and layout entry LAY-1.9.3; parallel rounds.
 # references/profiles.md defines the format.
 version: 2
 name: basic-parallel
@@ -24,7 +24,9 @@ stages:
           claude: {model: claude-haiku-5-5, effort: high}
       - execution:
           claude: {model: claude-sonnet-5-5, effort: medium}
-  check: {}
+  check:
+    execution:
+      claude: {model: claude-sonnet-5-5, effort: medium}
   review:
     reviewers:
       - agent: reviewer

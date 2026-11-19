@@ -2,7 +2,7 @@
 
 The single definition of the Planar settings file: every key, its default, and
 how `<home>`, the policy in force and the profile in force are resolved.
-Implements PRD-R22 and PRD-R26 and TS-4 (TS-4.1 to TS-4.7).
+Implements PRD-R22 and PRD-R26 and TS-4 (TS-4.1 to TS-4.8).
 
 ## The file
 
@@ -32,7 +32,10 @@ Report an unknown key or a bad value (wrong type, or a value outside the
 allowed set) to the operator, name the key, and use that key's default. Carry
 on with the rest of the file. Do not edit the file. `worktrees_dir` is an
 exception: invalid values are refused before worktree creation, without fallback
-(TS-4.7).
+(TS-4.7). `projects_dir` and `projects.<name>.path` are the same kind of
+exception: a relative value is refused, not resolved against the directory a
+skill happens to run from, and this refusal takes precedence over the
+report-and-default rule above (TS-4.8).
 
 ## Defaults
 
@@ -64,7 +67,7 @@ projects: {}
 | Key | Type | Allowed values | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `version` | integer | `1` | `1` | Settings format version. |
-| `projects_dir` | path | any directory | `<home>/projects` | Directory under which each Planar project gets its own directory, unless the project sets its own `path`. |
+| `projects_dir` | path | absolute or `~/` path | `<home>/projects` | Directory under which each Planar project gets its own directory, unless the project sets its own `path`. |
 | `worktrees_dir` | path | absolute or `~/` path | `<project directory>/worktrees` | Parent for named managed worktrees; see resolution below. |
 | `naming.method` | string | `context`, `tracker` | `context` | Preferred way to name a new project: `context` slugs the operator's description of the work (the repository name if that gives nothing better); `tracker` uses the tracker key plus a short task slug, and applies only when the work comes from a tracker issue. A name the operator gives always wins. |
 | `orchestration.mode` | string | `skill`, `workflow` | `skill` | Whether the orchestrating loop runs as a skill or as a workflow. |
@@ -128,7 +131,7 @@ optional.
 
 | Key | Type | Allowed values | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `path` | path | any directory | `<projects_dir>/<project>` | Where this project's directory lives. `~` is expanded. |
+| `path` | path | absolute or `~/` path | `<projects_dir>/<project>` | Where this project's directory lives. `~/` is expanded to the current user's home. |
 | `worktrees_dir` | path | absolute or `~/` path | top-level `worktrees_dir`, else project `worktrees/` | Project override for the managed worktree parent. |
 | `profile` | string | name of a profile | top-level `profile` | Profile in force for this project. |
 | `policy` | string | name in `policies` | top-level `policy` | Policy in force for this project. |
@@ -163,3 +166,13 @@ mutation; never silently fall back or rewrite settings. Preserve spaces in
 paths. `worktree: none` remains in-place and creates no managed tree. Resume
 uses the verified recorded path and branch, including legacy `worktree/`,
 and reports a changed parent rather than creating or moving a tree (TS-19.10).
+
+## Project directory paths
+
+`projects_dir` and `projects.<name>.path` follow the same rule as
+`worktrees_dir` (TS-4.8, TS-4.7): a configured value is a nonempty absolute
+path or begins with `~/`, and only the current user's home is expanded. A
+relative value is refused before anything is read from or written to the
+project, not resolved against the directory a skill happens to run from, and
+the refusal takes precedence over the report-and-default rule in "Unknown keys
+and bad values" (TS-4.3). Never silently fall back or rewrite settings.

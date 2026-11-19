@@ -1,4 +1,6 @@
 # Shared minimal workflow; references/profiles.md defines the format.
+# The check and workflow_driver_execution bindings are Claude only: workflow
+# mode is Claude only (TS-17.10, TS-24.3).
 version: 2
 name: minimal
 description: The session drives one task at a time with a worker, checks and one reviewer.
@@ -6,6 +8,8 @@ driver: session
 driver_execution:
   claude: {model: claude-sonnet-5-5, effort: medium}
   codex: {model: gpt-6.1-terra, effort: medium}
+workflow_driver_execution:
+  claude: {model: claude-sonnet-5-5, effort: medium}
 parallel: false
 stages:
   implement:
@@ -13,7 +17,9 @@ stages:
     execution:
       claude: {model: claude-sonnet-5-5, effort: medium}
       codex: {model: gpt-6.1-terra, effort: medium}
-  check: {}
+  check:
+    execution:
+      claude: {model: claude-sonnet-5-5, effort: medium}
   review:
     reviewers:
       - agent: reviewer

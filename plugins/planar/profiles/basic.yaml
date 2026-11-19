@@ -1,5 +1,5 @@
 # The basic profile: implements PRD-R27 (profiles), TS-17.1 (shipped
-# profiles) and layout entry LAY-1.9.2; sequential.
+# profiles), TS-17.10 (workflow-mode bindings) and layout entry LAY-1.9.2; sequential.
 # references/profiles.md defines the format.
 version: 2
 name: basic
@@ -24,7 +24,9 @@ stages:
           claude: {model: claude-haiku-5-5, effort: high}
       - execution:
           claude: {model: claude-sonnet-5-5, effort: medium}
-  check: {}
+  check:
+    execution:
+      claude: {model: claude-sonnet-5-5, effort: medium}
   review:
     reviewers:
       - agent: reviewer
