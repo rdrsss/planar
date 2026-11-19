@@ -245,7 +245,7 @@ actually reached.
 When the profile has `driver: session`, you are the driver: the
 "orchestrating actor" of every reference. When it has
 `driver: orchestrator`, the orchestrator agent is the driver for each round
-and you are the session around it (item 9); items 1 to 8 still describe
+and you are the session around it (item 10); items 1 to 9 still describe
 what the driver does, and the orchestrator does them. After the opening checks
 succeed and before dispatching a driver, record the start time as the run
 heading in `decisions.md`. Pass that same time and the resolved autonomy enabled
@@ -265,21 +265,22 @@ paths. Pass the same frozen configuration in the workflow run context.
    `${CLAUDE_PLUGIN_ROOT}/references/escalation.md`,
    `${CLAUDE_PLUGIN_ROOT}/references/plans.md`,
    `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`.
-Before reconciliation or dispatch on a continuation, follow the interrupted
-run and host handoff protocol in `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`.
-Confirm the prior driver and children stopped, verify the durable inputs and
-explain the recovered boundary and blockers before dispatch. Do not rely on a
-previous conversation or source-host model access (PRD-R41, TS-24.5).
+
+   Before reconciliation or dispatch on a continuation, follow the interrupted
+   run and host handoff protocol in `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`.
+   Confirm the prior driver and children stopped, verify the durable inputs and
+   explain the recovered boundary and blockers before dispatch. Do not rely on a
+   previous conversation or source-host model access (PRD-R41, TS-24.5).
 
 2. **Reconcile first.** (Under `driver: orchestrator` the orchestrator does
    this and every correction of a record; the session only reads the
-   records, as item 9 says.) On every start, before any step of the loop
+   records, as item 10 says.) On every start, before any step of the loop
    reference, when the project has a `tasks/` directory: for each task
    directory there, confirm the record against the files beside it, as
    the task record reference says under "Files are the truth" and
    "Resume". Trust no `state` you have not confirmed this way. Where the
    two disagree, the files win: correct the record as that reference says
-   and record one gap for the task (item 7), giving as the step `TS-7.2`,
+   and record one gap for the task (item 8), giving as the step `TS-7.2`,
    as what happened the task ID, what the record said and what the files
    show, and nothing for the other fields. Leave alone a task whose
    `state` is `approved` or whose box is ticked but which has no `approved`
@@ -316,14 +317,14 @@ previous conversation or source-host model access (PRD-R41, TS-24.5).
    start, follow that reference’s independent verification and disclosure
    procedure before continuation; report the unrecoverable violation and gap.
 
-6. **Models in the record.** Every log line names a model by its full ID,
+7. **Models in the record.** Every log line names a model by its full ID,
    for example `claude-sonnet-5-5`, never an alias or a short name. A model
    in a profile is a full ID, written as given. For driver and dispatched-agent provenance, use the host reference; never infer an observation from a configured value.
    The mode field of every line is `skill`.
-7. **The gap skill.** Where the loop or the task record reference says to
+8. **The gap skill.** Where the loop or the task record reference says to
    record a gap, read `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md` and do
    what it says for this project (it is the skill `/planar:gap`).
-8. **Everything else is the loop's.** Each of these is defined in full at
+9. **Everything else is the loop's.** Each of these is defined in full at
    the place named; go there when you reach it and do exactly that. This
    skill adds only section 5.
 
@@ -335,37 +336,37 @@ previous conversation or source-host model access (PRD-R41, TS-24.5).
    | A task in flight, or an interrupted approval | task record reference, "Resume"; loop reference, "At the start of every run" and step 2 |
    | A stop instruction | loop reference, "Stop point" |
    | The last asked task is ticked | loop reference, step 1 once more: when every task of the project is ticked it leads to "After the last task", the final check |
-9. **Under `driver: orchestrator`.** Do not reconcile or correct any record
-   yourself: only the orchestrator writes `record.md`, apart from the
-   `answered` line of section 5. Read the task records only to find asked
-   tasks in `question` or `blocked` with no `answered` line after it, and if
-   there is one, handle any operator answer given in advance as section 5
-   says. Otherwise dispatch a fresh orchestrator on the resolved driver model
-   and effort using the selected host's contract: on Claude Code use the
-   registered subagent type `planar:orchestrator`; on Codex load and deliver
-   the complete bundled `agents/orchestrator.md` instructions to a fresh,
-   separate context as the host reference requires. Preserve the role's
-   restrictions and output ownership, and stop if the host cannot honour
-   them or the required pins. Give it only the prompt the loop reference gives
-   under "What each agent is given": the absolute paths of
-   the working tree and of the project directory, the tasks the operator
-   asked for and any stop instruction from step 1, plus the resolved autonomy
-   enabled value, allowance and run start time, and the frozen run configuration
-   (source profile path and digest, schema version, selected host and role
-   bindings with their source paths), and nothing else. On a
-   restart it handles pending escalations before forming a round, as the
-   loop reference says. It then drives one round and returns the task IDs finished and any task
-   waiting for the operator (TS-9.1). Then:
-   - if a task waits for the operator, go to section 5;
-   - otherwise, if asked tasks remain unticked and the stop instruction
-     does not end the run, dispatch a fresh orchestrator the same way, as
-     the loop reference's "Who acts" says, with the same resolved autonomy
-     values, run start time and frozen run configuration;
-   - otherwise the run has ended: go to section 6.
+10. **Under `driver: orchestrator`.** Do not reconcile or correct any record
+    yourself: only the orchestrator writes `record.md`, apart from the
+    `answered` line of section 5. Read the task records only to find asked
+    tasks in `question` or `blocked` with no `answered` line after it, and if
+    there is one, handle any operator answer given in advance as section 5
+    says. Otherwise dispatch a fresh orchestrator on the resolved driver model
+    and effort using the selected host's contract: on Claude Code use the
+    registered subagent type `planar:orchestrator`; on Codex load and deliver
+    the complete bundled `agents/orchestrator.md` instructions to a fresh,
+    separate context as the host reference requires. Preserve the role's
+    restrictions and output ownership, and stop if the host cannot honour
+    them or the required pins. Give it only the prompt the loop reference gives
+    under "What each agent is given": the absolute paths of
+    the working tree and of the project directory, the tasks the operator
+    asked for and any stop instruction from step 1, plus the resolved autonomy
+    enabled value, allowance and run start time, and the frozen run configuration
+    (source profile path and digest, schema version, selected host and role
+    bindings with their source paths), and nothing else. On a
+    restart it handles pending escalations before forming a round, as the
+    loop reference says. It then drives one round and returns the task IDs finished and any task
+    waiting for the operator (TS-9.1). Then:
+    - if a task waits for the operator, go to section 5;
+    - otherwise, if asked tasks remain unticked and the stop instruction
+      does not end the run, dispatch a fresh orchestrator the same way, as
+      the loop reference's "Who acts" says, with the same resolved autonomy
+      values, run start time and frozen run configuration;
+    - otherwise the run has ended: go to section 6.
 
-   Dispatch the orchestrator and nothing else yourself; it dispatches the
-   planner, mapper, worker and reviewers. A log line of a step the
-   orchestrator does names it as the actor, with its configured model and effort, qualified as the host reference requires.
+    Dispatch the orchestrator and nothing else yourself; it dispatches the
+    planner, mapper, worker and reviewers. A log line of a step the
+    orchestrator does names it as the actor, with its configured model and effort, qualified as the host reference requires.
 
 Follow the communication and last-observation contract in
 `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` (TS-9.6, LAY-3.25). Before
@@ -420,7 +421,7 @@ the round has finished its steps. Then:
    reference's "At the start of every run", which seals an answer that
    cites a spec section before the digests are compared again, and
    continue the rounds from step 1; write to a spec only there. Under
-   `driver: orchestrator`, go to item 9 of section 4 and dispatch a fresh
+   `driver: orchestrator`, go to item 10 of section 4 and dispatch a fresh
    orchestrator, which does that sealing and the rounds. If the decision is to leave a task blocked, drive
    the other asked tasks and report this one as pending. If the operator
    allows one more attempt, it runs on the next rung of the ladder when
