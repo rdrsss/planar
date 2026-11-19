@@ -126,8 +126,8 @@ Read legacy records without requiring these qualifications; do not rewrite them.
 Two runs are compared by their log lines without the time and mode fields.
 The comparison also leaves out the actor of a bookkeeping step and of a check
 step, which differs with the mode, and the commit hash in an `approved` line
-(TS-9.4, TS-23.5). Keep the rest of the other four fields exact and put
-exclude invocation and observation links when comparing runs. Together
+(TS-9.4, TS-23.5). Keep the rest of the other four fields exact, and leave
+invocation and observation links out of the comparison. Together
 with `profile`, the lines show the model and effort at each step, the number of
 attempts and every verdict.
 
@@ -168,8 +168,9 @@ paths, known candidate/base identity, and the resolved configuration evidence
 and model provenance required by the packets and host references. Mark unknown
 values `unavailable` with a reason. Record driver session ID, dispatched native
 session/thread ID, host agent ID and collaboration agent name as distinct
-fields, each with its evidence source. A child may supplement the driver's
-observation; do not depend on its report for dispatch evidence.
+fields, each with its evidence source; a bare model self-report is not a
+source. A child may supplement the driver's observation with its own
+tool-sourced values; do not depend on its report for dispatch evidence.
 
 For a transcript locator record its source, storage scope (host, local,
 container or remote), checked time and availability (`verified`, `missing`,

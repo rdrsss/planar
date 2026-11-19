@@ -88,6 +88,12 @@ Missing observations alone do not block work. An exposed mismatch is retained,
 sets the task to `question` and escalates before further task dispatch or
 approval; a mismatched spec review does not satisfy its requested configuration.
 
+An authored model-binding amendment creates a new configured profile identity.
+Historical packets, results and observations keep the old requested pins and
+outcomes. Neither a diagnostic nor a newer binding retroactively satisfies an
+old dispatch, and a diagnostic role comparison is labelled separately from the
+pinned acceptance scenario.
+
 ## Resources and handoff
 
 On Codex, start with the discovered installed `skills/<name>/SKILL.md`;
