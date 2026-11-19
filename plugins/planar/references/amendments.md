@@ -1,6 +1,6 @@
 # Discovery and amendment coordination
 
-Implements PRD-R49 and TS-26 (TS-26.1 to TS-26.4), layout entries LAY-9.1
+Implements PRD-R49 and TS-26 (TS-26.1 to TS-26.5), layout entries LAY-9.1
 to LAY-9.3. This is a manual, engine-free workflow; there is no watcher or
 semantic rewriting. Follow the host contract in
 `${CLAUDE_PLUGIN_ROOT}/references/hosts.md` and project resolution in
@@ -8,6 +8,11 @@ semantic rewriting. Follow the host contract in
 `${CLAUDE_PLUGIN_ROOT}/references/settings.md`.
 
 ## Capture and classify
+
+A driver never invokes this coordinator during a run: it records a mid-run
+discovery or change request in the task record and in its final report, and
+the operator runs `/planar:amend` afterwards (TS-26.5, LAY-9.3). `amend` is the
+only writer of `reviews/change-<local-id>.md`.
 
 Create `reviews/change-<local-id>.md` in the selected project. Choose a stable
 local ID unique among change records, and retain it across resumes. Before
@@ -73,7 +78,8 @@ An unrelated ready lane can continue only if its existing execution and
 approval gates pass. In this project's run the approval gate requires approved
 status and matching approved digests for all five spec files before start and
 each round. An unsealed spec edit prevents the next round for every lane.
-Record otherwise-ready gate-blocked work, its owner and next action. Once the
+Record otherwise-ready gate-blocked work, its owner and next action, taking it
+from the driver's final report and the task records. Once the
 existing amendment route restores that gate, an unaffected ready lane may
 proceed while affected prerequisites remain unresolved. A defect that makes
 no spec edit does not itself block an unrelated lane whose gate still passes.

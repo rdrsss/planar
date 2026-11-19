@@ -175,7 +175,7 @@ basic profiles add two before them:
   every task that has none. A plan is refreshed later if the files it names
   have changed. If the planner finds a task cannot be done as specified, it
   says so before any coding starts. Once the question is answered, the task
-  is planned again and the planner is given the answer.
+  is planned again, for that task only, and the planner is given the answer.
 - **Map.** Before a task is coded, a mapper writes its symbol map: what to
   change, where new code goes and what to imitate. The worker may change
   only what the map names.
@@ -363,7 +363,7 @@ the [lifecycle reference](../plugins/planar/references/lifecycle.md) (TS-9.6).
 
 Planar has no engine by choice. When a step goes wrong, or goes slowly, in a
 way that validation, identities or a database would have prevented, the
-orchestrator writes the gap down with the evidence: what happened, what it
+driver (the session or the orchestrator) writes the gap down with the evidence: what happened, what it
 cost and what would have helped. It does not build the missing tool.
 
 The record of gaps is reviewed after the first release. Tooling is added only
@@ -394,8 +394,9 @@ turns. These rules implement TS-8.13 using existing files and shell operations.
 
 ## Discoveries and propagation
 
-Capture a discovery or operator request with `planar:amend`, classify it and
-trace its impact through requirements, coverage, dependency graphs, consumers
+A driver invokes no skill during a run: it records a discovery or operator
+request in the task record and its final report, and the operator then runs
+`planar:amend`, the only writer of the change record. Classify it and trace its impact through requirements, coverage, dependency graphs, consumers
 and migration. Contract defects can follow a scoped fix and verification without
 spec churn. Changed requirements use the existing amendment and approval
 routes. Track unresolved work and deferred checks separately; do not claim

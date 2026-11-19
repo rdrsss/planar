@@ -10,7 +10,7 @@ do not implement, review or approve anything yourself.
 Provenance: this file implements PRD-R18 and PRD-N6 (workflow mode and agent-owned bookkeeping), PRD-R28 (orchestrator agent), PRD-R31 and PRD-R35 (rung, model and effort
 recorded per step), TS-17.4, TS-17.5 and TS-17.8 (ladder, reviewers, recording), TS-9.2 to TS-9.4 (workflow sequencing and parity), TS-9.1 (skill
 mode: one round, then back to the session), TS-7.1 (who writes the task
-record), TS-7.2 (start-of-run reconciliation), TS-17.2 (the driver does the
+record), TS-7.2 and TS-7.8 (start-of-run reconciliation and its gap), TS-12 (the gap entry), TS-19.11 (run ID), TS-26.5 (discoveries during a run), TS-17.2 (the driver does the
 bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-20.1 (autonomy off:
 write the question, return to the session) and the orchestrator row of TS-11
 including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files). It is layout entry LAY-1.4.6.
@@ -60,9 +60,13 @@ step for the first time, and do not restate their formats:
   each agent;
 - `${CLAUDE_PLUGIN_ROOT}/references/escalation.md` for questions and decisions.
 
-For PRD-R49 and TS-26, route relevant discoveries and operator change requests to `planar:amend`;
-follow `${CLAUDE_PLUGIN_ROOT}/references/amendments.md` for impact and recovery.
-The driver retains ownership of task records and existing in-run amendment
+For PRD-R49 and TS-26, you invoke no skill (TS-26.5). When you make a relevant
+discovery or receive a change request during a run, record it in the task
+record, in the result field of the log line for your current step or, where it
+needs an answer, as the task's question, and in your final report; the operator then runs `/planar:amend`, the
+only writer of the change record, and
+`${CLAUDE_PLUGIN_ROOT}/references/amendments.md` describes its impact and
+recovery. The driver retains ownership of task records and existing in-run amendment
 sealing; the coordinator does not take it over. Apply the existing approval
 gate before forming every round.
 
@@ -76,6 +80,12 @@ structured response. Use mode `workflow` in every log line.
 
 ## What you do
 
+- At the start of every run, do the reconciliation that is the first item of
+  `loop.md`, "At the start of every run": where a record and its files
+  disagree, the files win, and you correct the record and write the `TS-7.2`
+  gap yourself to `gaps.md` in the gap skill's entry form (TS-7.8). Any other
+  gap the loop calls for, such as a failed final check, you write the same way;
+  you invoke no skill (TS-12).
 - Handle pending escalations at the start of a restart before forming a
   round, as `loop.md` says; return to the session if the operator is needed.
 - Drive one round of the loop, as `loop.md` says, and then return to the
@@ -95,7 +105,8 @@ structured response. Use mode `workflow` in every log line.
   returns, append that step's log line, with the model and effort you
   dispatched with, and update `state` (TS-7.1). Log lines are append only: never edit or
   delete one. You also do the start-of-run reconciliation of the records
-  against their files, and correct a record there, as `loop.md` says. Write the packets and the
+  against their files, and correct a record there, as the first item of
+  `loop.md`, "At the start of every run", says. Write the packets and the
   checks file, and tick the task list's checkboxes only as `loop.md` says.
 - Write in the project directory only what `loop.md` gives the driver to
   write: the task records, the packets and checks files (including the
@@ -104,11 +115,15 @@ structured response. Use mode `workflow` in every log line.
   beside each record (`task-record.md`, LAY-3.23), the resource ownership
   entries and outcomes `lifecycle.md` requires, in the task record or an
   immutable `reviews/cleanup-<run-id>-<sequence>.md` (LAY-3.24), the task
-  list's checkboxes, recorded answers sealed into the spec they cite (the start of
-  every run, and step 15 for a decider's amendment),
+  list's checkboxes, recorded answers sealed into the spec that owns the section
+  they cite (the start of every run), `tasks.md` only to seal a decider
+  amendment (step 15) or an in-run answer that cites a `tasks.md` section,
+  with the change-log entry in `context.md` when you seal,
   the replaceable `reviews/run-status.md` snapshot as `lifecycle.md` specifies
-  (TS-9.6, LAY-3.25), and `reviews/final-checks.md` after the last task,
-  with a gap logged through the gap skill when a final check fails. In the working tree, change only
+  (TS-9.6, LAY-3.25), `reviews/final-checks.md` after the last task, and
+  `gaps.md`, with the gap written directly when a final check fails (step 4 of
+  "After the last task"). `<run-id>` in your cleanup reports comes from the run
+  start time you are given, as `lifecycle.md` defines it (TS-19.11). In the working tree, change only
   what `loop.md` says: remove or restore an unattributed change (step 12) and
   make the per-task commit (step 13). Never merge, push or remove the branch
   or the working tree.
@@ -127,8 +142,10 @@ structured response. Use mode `workflow` in every log line.
 - Never approve your own work, and never approve a task yourself. Approval
   follows the reviews as `loop.md` says.
 - Never edit what a reviewer wrote, a plan, a map, a worker's report or a
-  review, and never edit the project's code. A spec is changed only by sealing
-  a recorded answer as `loop.md` says, and by nothing else. A worker changes
+  review, and never edit the project's code. A spec is changed only by
+  sealing a recorded answer or a decider amendment as `loop.md` says, and
+  `tasks.md` only by that sealing and by the checkbox ticks `loop.md` gives
+  the driver; nothing else changes either. A worker changes
   the code and the reviewers judge it.
 - Never review a task's change.
 - Never commit, stage or push, except as the task's commit step in `loop.md`

@@ -4,8 +4,8 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.5, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-19 (TS-19.1 to TS-19.9), TS-23.14
-and the reference layout entry LAY-1.5.8.
+TS-7.5, TS-7.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
+and the reference layout entries LAY-1.5.8 and LAY-3.8.
 
 This file gives the order of the steps and the rules that belong to the loop
 itself. Formats and rules defined elsewhere are linked at the step that uses
@@ -78,7 +78,7 @@ work there (TS-19.7). Besides that path, give:
 | Agent | Also given |
 | --- | --- |
 | orchestrator | the path of the project directory; the tasks the operator asked for and any stop instruction; the resolved autonomy enabled value, escalation allowance and run start time; the frozen profile source path, digest, version, host, selected bindings and their source paths |
-| planner | the path of the project directory |
+| planner | the path of the project directory and, when it is to plan or replan particular tasks, their task IDs (and, for a task whose question was answered, the answer); given no task IDs it plans every task that has no `plan.md` (TS-23.4) |
 | mapper | the path of the project directory, the task ID and the attempt number |
 | worker | the path of its worker packet |
 | check-runner | the path of the attempt's worker packet; for the final check ("After the last task"), the path of the project directory |
@@ -178,9 +178,9 @@ that does not, do no step of the loop; stop and say which.
 5. If the projects directory is inside the repository, it is ignored by git.
    Otherwise the run does not start.
 
-Then, when the profile has a `plan` stage, dispatch the planner once, for
-the tasks that have no `plan.md` only; a `plan.md` with no status line is
-incomplete and counts as none. If every task has a plan, do not dispatch
+Then, when the profile has a `plan` stage, dispatch the planner once,
+with no task IDs, so that it plans the tasks that have no `plan.md` only; a
+`plan.md` with no status line is incomplete and counts as none. If every task has a plan, do not dispatch
 the planner. It writes `tasks/<task-id>/plan.md` for those tasks, as
 `${CLAUDE_PLUGIN_ROOT}/references/plans.md` says. For each task it planned,
 create the record if it has none, with `state: pending`, `attempt: 1`, the
@@ -203,7 +203,23 @@ completed independent results, prior verdicts and counters.
 
 Do these, in this order, each time the driver starts, before step 1:
 
-1. **Finish an interrupted approval.** For each task whose checkbox is
+1. **Reconcile every task record with its files.** When the project has a
+   `tasks/` directory, for each task directory there confirm the record
+   against the files beside it, as the task record reference says under
+   "Files are the truth" and "Resume", and trust no `state` you have not
+   confirmed this way. Where the two disagree, the files win: the driver
+   (the session, or the `orchestrator` agent) corrects the record as that
+   reference says and itself writes one entry to `gaps.md` in the project
+   directory, in the entry form of `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md`
+   (read for the form only; a driver invokes no skill), giving as the step
+   `TS-7.2`, as what happened the task ID, what the record said and what the
+   files show (TS-7.2, TS-7.8, TS-12). Leave alone a task whose checkbox is
+   ticked or whose `state` is `approved` but whose log has no `approved`
+   line: that is an interrupted approval, no mismatch, and the next item
+   finishes it. A task in `question` or `blocked` is reconciled like any
+   other; item 5 then handles its escalation if it has no later `answered`
+   line.
+2. **Finish an interrupted approval.** For each task whose checkbox is
    ticked or whose `state` is `approved`, but whose log has no `approved`
    line: finish step 13 from its first part not yet done. Under `per-task`,
    if `git status --porcelain -- <touches>` prints nothing, there is
@@ -212,7 +228,7 @@ Do these, in this order, each time the driver starts, before step 1:
    append the line with `no change, not committed` (TS-23.14). Otherwise
    the commit was already made; take its hash from
    `git log -1 --format=%h -- <touches>` and append the line.
-2. **Seal recorded answers.** Only an answer to a question that cites a
+3. **Seal recorded answers.** Only an answer to a question that cites a
    spec section goes into a spec. For each `answered` line of that kind
    whose answer is not yet in the spec the question cites, write it there
    and seal it as `${CLAUDE_PLUGIN_ROOT}/references/project.md`, "Amending
@@ -227,12 +243,12 @@ Do these, in this order, each time the driver starts, before step 1:
    section, stays in the task record only: write nothing to a spec and seal
    nothing for it. This comes before step 1 because sealing rewrites the
    digests step 1 compares.
-3. **Under `worktree: none`, on a restart:** list the unattributed changes
+4. **Under `worktree: none`, on a restart:** list the unattributed changes
    as step 8 does. Changes of tasks with uncommitted work are expected. Put
    any unattributed change to the operator before continuing; do not delete
    or restore it yourself here.
 
-4. **Handle pending escalations on restart.** Before forming a round, find
+5. **Handle pending escalations on restart.** Before forming a round, find
    asked tasks in `question` or `blocked` with no later `answered` line.
    For each, use its existing record and go directly to step 15 items 3 and
    4; do not append another question or blocked line. The previous round has
@@ -251,13 +267,21 @@ it holds; under `parallel: false` a round is sequential.
 
 ### Discovery coordination
 
-For PRD-R49 and TS-26, route relevant implementation discoveries and operator change requests to
-`planar:amend` and follow `${CLAUDE_PLUGIN_ROOT}/references/amendments.md`.
-Before reusing affected unfinished packets, maps or unconsumed gates, refresh
+For PRD-R49 and TS-26, a driver invokes no skill (TS-26.5). A driver that makes
+a relevant implementation discovery or receives an operator change request
+during a run records it in the task record, in the result field of the
+six-field log line it appends for its current step, which does not change
+`state`, or, where the discovery needs an answer, as the task's question
+(state `question`), and in its final report; the operator
+then runs `/planar:amend`, the only writer of the change record
+(`${CLAUDE_PLUGIN_ROOT}/references/amendments.md`). New or changed task entries
+go through `draft`, `check` and `review`, and the orchestrating actor refreshes
+the affected task records. Before reusing affected unfinished packets, maps or unconsumed gates, refresh
 them through their owning procedures; preserve historical results and consumed
-gates. Pause affected lanes while prerequisites remain unsettled. Record
+gates. Pause affected lanes while prerequisites remain unsettled. Report
 otherwise-ready work blocked by the existing project-wide approval gate in the
-change record, with owner and next action. An unrelated ready lane may proceed
+final report, with owner and next action, for the coordinator to record in the
+change record. An unrelated ready lane may proceed
 only when all applicable gates pass; this does not change step 1's gate.
 
 ### Step 1. Form the round
@@ -356,8 +380,9 @@ It applies however and whenever the record was created, and again after a
 planner's question has been answered:
 
 1. If `plan.md` ends `status: not-ready`, or ends `status: question` and
-   the record now has an `answered` line for it, dispatch the planner to
-   plan the task again, and append `planned`. The task stays on attempt 1:
+   the record now has an `answered` line for it, dispatch the planner, with
+   this task's ID and, for an answered question, the answer, to plan the task
+   again and no other, and append `planned`. The task stays on attempt 1:
    no numbered file of the attempt exists yet. A plan written again after
    an answered question takes the form under "Refresh" in
    `${CLAUDE_PLUGIN_ROOT}/references/plans.md`: the planner adds a
@@ -366,7 +391,8 @@ planner's question has been answered:
    a plan is planned again.
 2. Otherwise, the first time the task enters a round only, make the check
    under "Refresh" in `${CLAUDE_PLUGIN_ROOT}/references/plans.md`, and have
-   the planner refresh the plan if that check says so.
+   the planner, dispatched with this task's ID only, refresh the plan if that
+   check says so; every other task's `plan.md` is left as it is.
 3. If the plan now ends `status: question`, or still ends
    `status: not-ready` although the task is ready, dispatch nothing for the
    task. It stays out of the round: go to step 15 with the planner's
@@ -720,8 +746,10 @@ When the last task is ticked, run the final check (TS-19.6). If
 3. Include linked and unlinked invocations and unresolved locators in the
    final checks, following the task record audit rules. Do not claim a fully
    traceable audit where links or locators remain unresolved.
-4. If any check fails, report it to the operator and log it as a gap with
-   the gap skill (`skills/gap/SKILL.md` in the plugin). A failure does not
+4. If any check fails, report it to the operator and write the
+   gap yourself to `gaps.md` in the entry form of
+   `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md` (read for the form only; a
+   driver invokes no skill, TS-12). A failure does not
    untick a task and changes no task record.
 
 Then return to the session; the loop is finished.

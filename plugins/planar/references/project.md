@@ -4,7 +4,7 @@ Implements PRD-R17 (spec location) and PRD-R25 (name collisions), TS-3
 (project directory, `project.yaml`, approval gate, `context.md`, naming,
 collisions), TS-21 (approval digests and amendments) and TS-23 (TS-23.3,
 TS-23.6 and TS-23.10), and the reference
-layout entry LAY-1.5.3 and the project directory layout LAY-3, including LAY-3.26 and TS-19.10. This file is
+layout entry LAY-1.5.3 and the project directory layout LAY-3, including LAY-3.24, LAY-3.25, LAY-3.26, LAY-9.3, TS-7.8, TS-19.10 and TS-19.11. This file is
 the single definition of what a project directory holds, who writes each
 file, the `project.yaml` format, the approval gate, the digest commands and
 how an approved spec set is amended. Follow it whenever you create, read or
@@ -40,7 +40,10 @@ resolve it as the settings reference
 ├── reviews/
 │   ├── spec-check-<n>.md
 │   ├── spec-review-<n>-<focus>.md
-│   └── final-checks.md
+│   ├── final-checks.md
+│   ├── run-status.md
+│   ├── cleanup-<run-id>-<sequence>.md
+│   └── change-<local-id>.md
 ├── tasks/
 │   └── <task-id>/        one directory per task
 │       ├── record.md
@@ -68,15 +71,18 @@ Write each file only if you are its writer:
 | Path | Written by |
 | --- | --- |
 | `project.yaml` | `project` creates it; `draft`, `check` and `review` update `spec_set`; `run` updates it only to seal an amendment (see Amending) |
-| `context.md` | `project`, `draft` |
-| `prd.md`, `tech-spec.md`, `layout.md`, `testing-spec.md` | `draft` |
-| `tasks.md` | `draft`; `run` ticks checkboxes |
+| `context.md` | `project`, `draft`; the orchestrating actor appends a change-log entry when it seals an in-run amendment (LAY-3.17) |
+| `prd.md`, `tech-spec.md`, `layout.md`, `testing-spec.md` | `draft`; the orchestrating actor only to seal an in-run answer (LAY-3.2 to LAY-3.5) |
+| `tasks.md` | `draft`; `run` ticks checkboxes; the orchestrating actor only to seal an in-run answer or a decider amendment (LAY-3.6) |
 | `ids.md` | `check` |
-| `gaps.md` | `gap` |
+| `gaps.md` | `gap`, the operator's way to add an entry; during a run a driver, in the gap skill's entry form, for its own `TS-7.2` reconciliation gap and any other gap the loop calls for that it records (LAY-3.8, TS-7.8) |
 | `decisions.md` | `run`, `decider` |
 | `reviews/spec-check-<n>.md` | `spec-checker` |
 | `reviews/spec-review-<n>-<focus>.md` | `spec-reviewer` |
-| `reviews/final-checks.md` | the orchestrating actor in skill mode, `check-runner` in workflow mode |
+| `reviews/final-checks.md` | the orchestrating actor (LAY-3.19); in workflow mode from the `check-runner`'s results (TS-9.7) |
+| `reviews/run-status.md` | the orchestrating actor (LAY-3.25) |
+| `reviews/cleanup-<run-id>-<sequence>.md` | the orchestrating actor, and under `driver: orchestrator` also the session for resources it creates itself; `<run-id>` is defined in `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` (LAY-3.24, TS-19.11) |
+| `reviews/change-<local-id>.md` | `amend` only; a driver records a mid-run discovery in the task record and its final report instead (LAY-9.3) |
 | `tasks/<task-id>/record.md` | the orchestrating actor; the session that asked the operator, for `answered` lines only |
 | `tasks/<task-id>/plan.md` | `planner` |
 | `tasks/<task-id>/map-<n>.md` | `mapper` |

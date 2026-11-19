@@ -13,7 +13,7 @@ dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
 Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35 and PRD-N6;
-TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-6.3, TS-7.2, TS-7.3, TS-8.6 to TS-8.8,
+TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-6.3, TS-7.2, TS-7.3, TS-7.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
 TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-19.1 to TS-19.4,
 TS-11.4, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.6, TS-21.6, TS-21.1, TS-21.2, TS-21.5 and TS-23; layout
 entry LAY-1.3.5.
@@ -151,8 +151,13 @@ On Claude, if workflow mode was selected but the session has no Workflow tool or
 `CLAUDE_CODE_DISABLE_WORKFLOWS` is set, use skill mode for this run and
 say workflows are disabled in the final reply.
 
-For PRD-R49 and TS-26, route relevant discoveries and operator change requests to `planar:amend`;
-follow `${CLAUDE_PLUGIN_ROOT}/references/amendments.md` for durable impact,
+For PRD-R49 and TS-26, a driver invokes no skill (TS-26.5). When it makes a
+relevant discovery or receives a change request during a run, it records it in
+the task record, in the result field of the log line for its current step or,
+where it needs an answer, as the task's question, and in its final report
+(section 6); the operator then runs
+`/planar:amend`, the only writer of the change record, as
+`${CLAUDE_PLUGIN_ROOT}/references/amendments.md` describes for durable impact,
 stale artifacts and gate-blocked work. The existing approval gate still
 applies before each round.
 
@@ -225,7 +230,10 @@ For workflow mode, after the opening checks, start the saved workflow
 instruction, resolved autonomy and allowance, run start time, frozen profile
 configuration and `driverOptions` constructed from its selected driver binding
 as the workflow handoff specifies. Record the
-start time as the run heading in `decisions.md` first. The workflow follows the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,
+start time as the run heading in `decisions.md` first. Derive the run ID from
+that heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record
+the outcome", defines it, and pass the same run start time to every fresh
+driver. The workflow follows the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,
 "Workflow handoff". It sequences agents and returns when the run ends or needs the operator. Follow sections 5
 and 6 for its result; on an answer, record it as section 5 says and start the
 workflow again with the same run context. The workflow and skill modes use the
@@ -272,24 +280,14 @@ paths. Pass the same frozen configuration in the workflow run context.
    explain the recovered boundary and blockers before dispatch. Do not rely on a
    previous conversation or source-host model access (PRD-R41, TS-24.5).
 
-2. **Reconcile first.** (Under `driver: orchestrator` the orchestrator does
-   this and every correction of a record; the session only reads the
-   records, as item 10 says.) On every start, before any step of the loop
-   reference, when the project has a `tasks/` directory: for each task
-   directory there, confirm the record against the files beside it, as
-   the task record reference says under "Files are the truth" and
-   "Resume". Trust no `state` you have not confirmed this way. Where the
-   two disagree, the files win: correct the record as that reference says
-   and record one gap for the task (item 8), giving as the step `TS-7.2`,
-   as what happened the task ID, what the record said and what the files
-   show, and nothing for the other fields. Leave alone a task whose
-   `state` is `approved` or whose box is ticked but which has no `approved`
-   line: that is an interrupted approval. Neither reset it nor log a gap;
-   the loop reference's "At the start of every run" finishes it in the next
-   step. Then work out
-   which tasks are in flight (section 1). A task in `question` or `blocked`
-   with no `answered` line after it is handled by item 4 of "At the start of
-   every run", in its order.
+2. **Reconcile first.** Follow the first item of the loop reference's "At the
+   start of every run" before any step of the loop; do not restate it here.
+   Under `driver: orchestrator` the orchestrator does this and every
+   correction of a record, and writes the `TS-7.2` gap itself; the session only
+   reads the records, as item 10 says. Then work out which tasks are in
+   flight (section 1). A task in `question` or `blocked` with no `answered`
+   line after it is handled by item 5 of "At the start of every run", in its
+   order.
 3. **Follow the loop reference yourself**, from "At the start of every run"
    through the rounds, step by step, doing each step's file and log line
    before the next. It is the whole procedure, from the record to the tick
@@ -321,9 +319,11 @@ paths. Pass the same frozen configuration in the workflow run context.
    for example `claude-sonnet-5-5`, never an alias or a short name. A model
    in a profile is a full ID, written as given. For driver and dispatched-agent provenance, use the host reference; never infer an observation from a configured value.
    The mode field of every line is `skill`.
-8. **The gap skill.** Where the loop or the task record reference says to
-   record a gap, read `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md` and do
-   what it says for this project (it is the skill `/planar:gap`).
+8. **Gaps.** Where the loop or the task record reference says to record a
+   gap, write the entry yourself to `gaps.md` in the project directory, in
+   the entry form of `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md`, which you
+   read for that form only. A driver invokes no skill (TS-12, TS-26.5);
+   `/planar:gap` remains the operator's way to add an entry.
 9. **Everything else is the loop's.** Each of these is defined in full at
    the place named; go there when you reach it and do exactly that. This
    skill adds only section 5.
@@ -363,6 +363,11 @@ paths. Pass the same frozen configuration in the workflow run context.
       the loop reference's "Who acts" says, with the same resolved autonomy
       values, run start time and frozen run configuration;
     - otherwise the run has ended: go to section 6.
+
+    Before dispatching each orchestrator, write a new numbered
+    `reviews/cleanup-<run-id>-<sequence>.md` ownership entry for it, and after
+    it returns a supplement with its outcome, never an edit, as the lifecycle
+    reference's "Record the outcome" says (TS-19.11).
 
     Dispatch the orchestrator and nothing else yourself; it dispatches the
     planner, mapper, worker and reviewers. A log line of a step the
@@ -451,6 +456,8 @@ When the run ends, for whatever reason, your final reply states:
 - the final check's result when it ran: every check passed, or each check
   that failed, with its task; and each gap entry recorded in this run;
 - the `D-` entries made in this run and any amendments they sealed;
+- each discovery or change request recorded in this run, with the task it was
+  recorded on, and that the operator runs `/planar:amend` for it (TS-26.5);
 - whatever else the loop reference or the escalation reference says to
   report at the end of a run.
 

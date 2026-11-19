@@ -1,7 +1,7 @@
 # Resource lifecycle
 
 This is the canonical lifecycle rule for every run and driver. Implements
-PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-7.5 and TS-9.6; layout entries
+PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5 and TS-9.6; layout entries
 LAY-1.5.13, LAY-3.24 and LAY-3.25. Use the host contract for verified capabilities and
 `task-record.md` for the six-field log and invocation audit.
 
@@ -67,7 +67,16 @@ observations and enough exact identity and ownership evidence to support the
 outcome without secrets. For a run-wide report write an immutable
 `reviews/cleanup-<run-id>-<sequence>.md`, link it from affected task logs using
 the existing six-field grammar, and create a new numbered supplement for a
-later attempt rather than editing a completed report. Separate delivery and
+later attempt rather than editing a completed report. `<run-id>` is the run
+heading time: the run start time that `run` writes as the heading in
+`decisions.md`, whether or not that heading has been written yet, in a
+path-safe form that drops the colons, so the heading
+`## Run 2026-11-14T10:32Z` gives `2026-11-14T1032Z`. Every fresh driver of the
+run uses the same run ID (TS-19.11). Under `driver: orchestrator` the session
+records the resources it creates itself, such as the orchestrator it
+dispatches, in run cleanup reports: the ownership entry is a new numbered
+report written before creation and its outcome a later supplement, never an
+edit. Separate delivery and
 test verdicts from teardown status: a cleanup failure does not retroactively
 change the implementation or test verdict.
 

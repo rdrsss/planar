@@ -201,7 +201,8 @@ independent check and fresh reviewer sequence.
 Task records, numbered artifacts, approved specs and the working tree carry
 recovery state across sessions and hosts. The receiving session verifies the
 approval, tree, profile and attribution, reconciles complete files with their
-logs, and reports the next unfinished step before dispatch. It requires the
+logs (a record that disagrees with its files is corrected, and the driver, the
+session or the orchestrator, logs the mismatch as a gap itself), and reports the next unfinished step before dispatch. It requires the
 previous driver and children to have stopped, but no old chat or source-vendor
 model call. Partial work is retained; a partial worker, check or review is
 restarted according to its boundary, while completed applicable evidence and
@@ -419,7 +420,10 @@ turns. These rules implement TS-8.13 using existing files and shell operations.
 
 ## Discovery and amendment coordination
 
-`planar:amend` keeps a project-local change record and traces affected
+A driver invokes no skill during a run: it records a discovery or change
+request in the task record and its final report, and the operator then runs
+`planar:amend`, the only writer of the change record. `planar:amend` keeps a
+project-local change record and traces affected
 contracts, consumers, tasks, gates and migration. It routes spec changes
 through the existing draft, check and review owners; it does not seal approvals
 or replace task records. The run driver refreshes affected unfinished artifacts
