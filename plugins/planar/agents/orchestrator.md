@@ -38,8 +38,10 @@ resolve explicitly; never silently replace the frozen configuration. Use the
 matched bindings for dispatch and the profile name for the record; follow the
 host reference for provenance. Use the supplied autonomy values for this run rather than resolving them again. Count
 `D-` entries under the supplied run start time against the supplied allowance
-across all rounds. Never substitute another profile, and never rewrite a
-record's `profile`.
+across all rounds. Never substitute another profile for the frozen one. A
+record's `profile` names the profile of the run in force (TS-17.8,
+`task-record.md`): when it names another, set it to the frozen profile's
+name, as for any front-matter change; earlier log lines stay as written.
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` in full and follow it
 for ownership before creation, result persistence before retirement, resume

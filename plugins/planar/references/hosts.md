@@ -106,8 +106,8 @@ ID's family (`claude-sonnet-5-5` as `sonnet`, `claude-opus-5-5` as `opus` and
 the tool's own description says to set `effort` only when asked; the profile is
 that instruction. A full ID with no accepted family alias makes the profile
 incompatible, and it is refused before the run. An alias-only dispatch surface
-does not. A dispatching tool other than the Claude Agent tool that has no
-effort parameter does not either.
+does not. Nor does a dispatching tool that has no effort parameter; the
+Claude Agent tool has one, so this exemption never covers it.
 
 The dispatched step's log line keeps the configured full ID and effort as its
 actor model and effort. Its result field records

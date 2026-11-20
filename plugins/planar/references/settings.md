@@ -23,7 +23,9 @@ Resolve `<home>` before reading anything else:
 2. Otherwise `<home>` is `~/.planar/`.
 
 `PLANAR_HOME` replaces `<home>` as a whole: the settings file, the profiles
-directory and the default `projects_dir` all move with it. When `<home>` is not
+directory and the default `projects_dir` all move with it. With `PLANAR_HOME`
+set, never read `~/.planar/settings.yaml` or any other settings file, even one
+in a parent directory of `<home>` (TS-4.2). When `<home>` is not
 `~/.planar/`, tell the operator which directory you are using.
 
 ## Unknown keys and bad values
