@@ -65,8 +65,8 @@ The skills are the commands the operator runs:
   its propagation through the existing routes.
 
 There is no engine binary, no database and no compiled format. Planar ships
-no scripts, apart from one workflow script that holds the order of the
-steps and writes nothing. Every step is done by a skill or an agent, and that choice is reviewed once
+no scripts, apart from one workflow script that makes the dispatches the
+orchestrator names and writes nothing. Every step is done by a skill or an agent, and that choice is reviewed once
 there is experience to judge it by. An agent may still write a throwaway
 script to get a step done.
 
@@ -395,7 +395,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | --- | --- | --- |
 | Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. | Judge the content. |
 | Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency, or feasibility; or through a lens such as API, security or data. The profile says which run. | Rewrite the specs. |
-| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it drives one round and returns, and the session starts a fresh one for the next round; in workflow mode it performs each bookkeeping step the script calls for. | Keep any state outside the records. |
+| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it drives one round and returns, and the session starts a fresh one for the next round; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
 | Decider | In an autonomous run, takes a decision that would otherwise go to the operator and records its reasoning. | Approve specs, push, merge, or change settings. |
@@ -406,8 +406,8 @@ context is a sign the packet, or the specs behind it, are incomplete.
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
 profiles it hands that to the orchestrator agent and steps in only when the
-operator is needed. In workflow mode the workflow sequences the loop whatever
-the driver.
+operator is needed. In workflow mode the orchestrator decides each step and the
+workflow makes the dispatches it names, whatever the driver.
 
 ### Symbol maps and plans
 
@@ -432,21 +432,21 @@ The execution loop can be driven in two ways:
 - **Skill mode.** Planar's own orchestration skill drives the loop using only
   skills and subagents. Whoever drives the loop runs the checks, including
   the final check after the last task.
-- **Workflow mode.** A Claude Code dynamic workflow sequences the same loop.
+- **Workflow mode.** A Claude Code dynamic workflow drives the same loop.
   The run skill starts the saved workflow `planar:run-loop`
   (`plugins/planar/workflows/run.js`) with the run context as the workflow's
-  arguments. The script holds only the order of the steps, dispatches the
-  planner, mapper, worker, check runner and reviewers in waves, and writes
-  nothing.
+  arguments. The script asks the orchestrator for the next step, makes the
+  dispatches it names (in parallel when there are several), hands their
+  results back, holds no order of steps, and writes nothing.
 
-In workflow mode every bookkeeping step is one call to the orchestrator agent,
-whatever the profile's driver. The orchestrator prepares each dispatch,
-records each result, and is the only writer of task records, packets and
+In workflow mode the orchestrator decides each step and does every bookkeeping
+step, whatever the profile's driver. It prepares each dispatch, names it in
+its reply, records each result, and is the only writer of task records, packets and
 checkboxes. The check runner writes only a task's checks file and its rerun
 and pending files; for the final checks it returns its results and the
-orchestrator writes the final-checks report. Under autonomy the orchestrator's
-settle call dispatches the decider and the in-run spec check; the script never
-does. A stop instruction ends the run at the call that completes the named
+orchestrator writes the final-checks report. Under autonomy the orchestrator
+dispatches the decider and the in-run spec check itself; the script never
+does. A stop instruction ends the run at the reply that completes the named
 step, and a failed or malformed call is an incomplete step that is resumed
 from the records. The workflow's orchestrator runs on its own profile binding
 (`workflow_driver_execution` under a session driver, `driver_execution` under

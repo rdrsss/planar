@@ -245,8 +245,8 @@ orchestrator binding as the workflow handoff specifies, passed as the Workflow t
 value, not a string. Record the start time as the run heading in `decisions.md` first. Derive the
 run ID from that heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record the
 outcome", defines it, and pass the same run start time to every fresh driver. The workflow follows
-the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "Workflow handoff". It sequences agents
-and returns when the run ends or needs the operator. Follow sections 5 and 6 for its result; on an
+the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "Workflow handoff". It asks the orchestrator for each next
+step, makes the dispatches named, and returns when the run ends or needs the operator. Follow sections 5 and 6 for its result; on an
 answer, record it as section 5 says and start the workflow again with the same run context. The
 workflow and skill modes use the same loop and task records, so a later run can resume in either
 mode (TS-9.2 to TS-9.4).

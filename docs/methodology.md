@@ -352,12 +352,13 @@ instructions specify the same steps, packets, agents and records in both, and
 both read the same profile. Skill mode is the default.
 
 In workflow mode the run skill starts the saved workflow `planar:run-loop`,
-whose script holds only the order of the steps, dispatches the planner,
-mapper, worker, check runner and reviewers in waves, and writes nothing. Every
-bookkeeping step is one call to the orchestrator agent, which is the only
-writer of task records, packets and checkboxes. Under autonomy its settle call
-dispatches the decider and the in-run spec check. A stop instruction ends the
-run at the call that completes the named step, and a failed call is an
+whose script asks the orchestrator agent for the next step, makes the
+dispatches it names (in parallel when there are several), hands their results
+back, holds no order of steps and writes nothing. The orchestrator decides each
+step from the loop reference, does every bookkeeping step and is the only
+writer of task records, packets and checkboxes. Under autonomy it dispatches
+the decider and the in-run spec check itself. A stop instruction ends the run
+at the reply that completes the named step, and a failed call is an
 incomplete step that is resumed from the records. Workflow mode is used only
 when the session has the Workflow tool and `CLAUDE_CODE_DISABLE_WORKFLOWS` is
 not set; otherwise the run uses skill mode and says so.
