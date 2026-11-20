@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install uninstall install-codex uninstall-codex install-claude uninstall-claude evals-setup evals-test evals-plan evals-run evals-evidence-test evals
+.PHONY: help install uninstall install-codex uninstall-codex install-claude uninstall-claude evals-setup evals-test evals-plan evals-run evals-evidence-test evals-claude-token evals
 
 CASE ?= fresh-interrupted-review
 # Export values so shell expansion preserves literal paths.
@@ -15,7 +15,7 @@ PLANAR_REPO_ROOT := $(CURDIR)
 export PLANAR_REPO_ROOT EVALS_OUTPUT_ROOT EVALS_PROJECT_DIR CASE AUTH_FILE REVIEW_FILE HOST
 
 help:
-	@printf '%s\n' 'Planar developer commands:' '  install / uninstall HOST=codex|claude  Select one host' '  install-codex / uninstall-codex  Install/remove the local plugin in Codex' '  install-claude / uninstall-claude Install/remove the local plugin in Claude Code' '  evals-setup  Install locked evaluation dependencies' '  evals-test   Run adapter, case and experiment tests without a model' '  evals-evidence-test  Check explicitly selected retained evidence' '  evals-plan   Preflight CASE (default: fresh-interrupted-review)' '  evals-run    Execute reviewed CASE (requires AUTH_FILE and REVIEW_FILE)' '  evals        Run no-model evaluation tests'
+	@printf '%s\n' 'Planar developer commands:' '  install / uninstall HOST=codex|claude  Select one host' '  install-codex / uninstall-codex  Install/remove the local plugin in Codex' '  install-claude / uninstall-claude Install/remove the local plugin in Claude Code' '  evals-setup  Install locked evaluation dependencies' '  evals-test   Run adapter, case and experiment tests without a model' '  evals-evidence-test  Check explicitly selected retained evidence' '  evals-plan   Preflight CASE (default: fresh-interrupted-review)' '  evals-run    Execute reviewed CASE (requires AUTH_FILE and REVIEW_FILE)' '  evals-claude-token  Create the private Claude token file for AUTH_FILE (interactive)' '  evals        Run no-model evaluation tests'
 
 install uninstall:
 	@case "$$HOST" in codex|claude) $(MAKE) "$@-$$HOST" ;; *) printf '%s\n' 'HOST must be codex or claude' >&2; exit 2 ;; esac
@@ -51,4 +51,6 @@ evals-plan:
 evals-run:
 	@test -n "$$AUTH_FILE" && test -n "$$REVIEW_FILE" || { printf '%s\n' 'AUTH_FILE and REVIEW_FILE are required' >&2; exit 2; }
 	@PLANAR_EVALS_PROJECT_DIR="$$EVALS_PROJECT_DIR" PLANAR_EVALS_OUTPUT_ROOT="$$EVALS_OUTPUT_ROOT" uv run --project evals --locked python evals/planar/adapters/launch.py --execute --case "$$CASE" --auth-file "$$AUTH_FILE" --review-file "$$REVIEW_FILE"
+evals-claude-token:
+	@sh evals/scripts/claude-token.sh
 evals: evals-test
