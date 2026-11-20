@@ -63,7 +63,7 @@ The decider writes one entry to `decisions.md`. The driver appends an
 sealed by the driver during this run, at once after it appends the `answered`
 line and before the next digest comparison, applying
 `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "At the start of every run",
-item 3, for that answer ("A decider amendment" form, no ID added). It does
+item 3, for that answer (the loop's one entry form, no ID added). It does
 not wait for a later start of the driver. Under `driver: session` the session
 does this itself and then continues the rounds from step 1. A task-entry amendment (TS-21.6) goes in this order:
 
@@ -74,8 +74,9 @@ does this itself and then continues the rounds from step 1. A task-entry amendme
    highest `reviews/spec-check-<n>.md`.
 3. On `pass` it seals the change as an amendment with `who: decider D-<n>`
    (`${CLAUDE_PLUGIN_ROOT}/references/project.md`, "Amending an approved spec
-   set"), rewrites the digests and appends the change-log entry to
-   `context.md`.
+   set"), rewrites the digests, appends the change-log entry to `context.md`
+   (with the time, as that reference's "`context.md`" says) and, when
+   replication is on, replicates.
 4. On `fail` it leaves the change unsealed and sets the task `blocked`, so the
    run stops at the next digest comparison.
 

@@ -251,7 +251,8 @@ For a project where the specs should travel with the code, replication can be
 turned on in settings. Planar then copies that project's whole directory
 into the repository, by default under `docs/planar/<project>/`. The first
 copy is made when the operator approves the spec set. After that, the copy is
-refreshed as tasks complete and update the files. Replication is:
+refreshed after a sign-off, after a sealed in-run amendment and as tasks
+complete and update the files. Replication is:
 
 - **off by default**, and turned on per project;
 - **one way**: the files under `~/.planar/` remain the source of truth;
@@ -262,9 +263,10 @@ refreshed as tasks complete and update the files. Replication is:
   worktrees, and will not overwrite a directory that is
   not already a Planar copy.
 
-The first copy is committed by itself when the spec set is approved. After
-that the copied files are committed together with the task that changed
-them.
+The first copy is committed by itself when the spec set is approved, as is
+one made after a sign-off. After that the copied files are committed together
+with the task that changed them, and a copy made after a sealed in-run
+amendment goes with the next task's commit.
 
 ## The files
 

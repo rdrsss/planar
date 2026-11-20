@@ -1,6 +1,6 @@
 ---
 name: replicate
-description: "Planar plugin: copy a project's Planar files into its repository as regular files, excluding local configuration, scratch and worktrees, writing a .planar-replica marker and replacing machine paths with placeholders. Used by the run and review steps when replication is on for the project, at approval of the spec set and when a task is approved; not called by the operator directly. Never copies back."
+description: "Planar plugin: copy a project's Planar files into its repository as regular files, excluding local configuration, scratch and worktrees, writing a .planar-replica marker and replacing machine paths with placeholders. Used by the run and review steps when replication is on for the project, at approval of the spec set, after the operator signs off an amendment, after a sealed in-run amendment and when a task is approved; not called by the operator directly. Never copies back."
 ---
 
 # Replicate a project into its repository
@@ -15,7 +15,8 @@ it before the affected action.
 Implements PRD-R23 (replication) and PRD-Q23 (what is copied and committed),
 with TS-11.4 (the replicate step), TS-19.2 and TS-19.10 (working trees and exclusions)
 and TS-10; layout entry LAY-1.3.6. It is followed by the orchestrating actor
-(the `run` skill), or by `review` at approval. The settings and the project
+(the `run` skill, at a task's approval and at a sealed in-run amendment), or by
+`review` at approval and at a sign-off. The settings and the project
 directory are defined in the references named below, which you read and
 follow; they are not restated here.
 
@@ -33,7 +34,12 @@ It runs:
 - when the operator approves the spec set, after the working tree is prepared
   (TS-19.2); `review` calls it at "On approval";
 - when each task is approved, after the task is ticked
-  (`${CLAUDE_PLUGIN_ROOT}/references/loop.md`, step 13).
+  (`${CLAUDE_PLUGIN_ROOT}/references/loop.md`, step 13);
+- after the operator signs off an amendment, once the digests are rewritten;
+  `review` calls it at step 7, "Sign off" (TS-11.4);
+- after the orchestrating actor seals an in-run amendment, whether an
+  operator's answer or a decider's answer or amendment (TS-21.5, TS-21.6;
+  TS-11.4).
 
 Resolve `<project directory>` as
 `${CLAUDE_PLUGIN_ROOT}/references/project.md` says. The working tree root is
@@ -96,6 +102,11 @@ Apply the policy's `commit` rule
   - At approval of the spec set, make a commit of its own that holds only
     the target. Follow the repository's own commit rules as
     `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, step 13, says.
+  - After an operator's sign-off, commit as at approval: a commit of its own
+    that holds only the target.
+  - After a sealed in-run amendment, do not commit here: the copy goes with
+    the next task's commit. *Assumption:* TS-11.4 marks this commit
+    placement as an assumption.
   - When a task is approved, do not commit here: the task's commit holds the
     copy together with the task's `touches` paths (step 13 of the loop). If
     the copy changed nothing, there is nothing to stage.

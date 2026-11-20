@@ -47,13 +47,13 @@ operator to create one first and stop). Read `project.yaml` and `context.md`.
 
 If `spec_set.status` is `approved`, the set is amended, not drafted: "Amending
 an approved spec set" in `${CLAUDE_PLUGIN_ROOT}/references/project.md` defines
-the two choices, sign off or full review. Say which choice the operator must
-make, and make no edit to a spec before the operator has chosen; if the
-operator does not say which, it is a full review (PRD-Q21, TS-21.3). For an
-amendment you make only the spec edit and its change-log entry in
-`context.md` (step 3), and you tell the operator that the `check` skill must
-re-run the ID check, then the `review` skill takes the chosen path. Writing the amendment entry and digests, and the
-sign-off or full-review step, belong to the `review` skill.
+the two choices, sign off or full review. Do not ask the operator to choose
+before the edit: make the edit and its change-log entry in `context.md`
+(step 3) without asking first, then tell the operator that the `check` skill
+must re-run the ID check and that the `review` skill asks, after that check,
+for sign-off or full review; no answer is a full review (PRD-Q21, TS-21.3).
+Writing the amendment entry and digests, and the sign-off or full-review step,
+belong to the `review` skill.
 
 ## 2. Gather context (PRD-R1)
 
@@ -106,7 +106,7 @@ the order above, and do not stop between them unless a question needs the
 operator.
 
 After each spec is written, append one change-log entry to `context.md`: the
-date, the section IDs you added or changed, and one line saying why, citing
+date and time (from `date -u +%Y-%m-%dT%H:%MZ`), the section IDs you added or changed, and one line saying why, citing
 the decision number where there is one (TS-3.3, TS-22.5).
 
 ## 4. Record answers

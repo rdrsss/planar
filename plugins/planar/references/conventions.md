@@ -36,7 +36,8 @@ Rules:
   `withdrawn`. In the spec, leave a one-line stub in place of the section, with the ID, the
   word "Withdrawn" and, if another section replaces it, that section's ID, for
   example `TS-8.9 Withdrawn; see TS-19.1`. Other documents that cite the ID
-  then still resolve.
+  then still resolve. A withdrawn ID always keeps its stub: `check` reports a
+  withdrawn ID with no stub as a failure.
 - Add new sections with new IDs; do not insert between and renumber.
 
 ## ID index (`ids.md`)
@@ -49,7 +50,8 @@ followed by a second line giving the date and the check report that wrote the
 index. When the index is updated, keep both header lines and match the
 existing line form exactly. The index is the baseline for detecting an ID that
 changed or vanished: an ID in the index that is missing from its file and not
-`withdrawn` is a failure.
+`withdrawn` is a failure, and so is an ID marked `withdrawn` that has no stub
+in its file.
 
 ```
 # IDs issued
@@ -95,13 +97,16 @@ Every spec ends with two sections, in this order: "Open questions" and
 with the spec's own prefix, for example `PRD-Q1`) and one line stating what
 must be decided.
 
-The operator answers questions. In an autonomous run the decider may answer
-them in the operator's place. No other agent answers a question: a worker,
-reviewer or planner that needs an answer leaves the question open and reports
-it. When a question is answered, move the question from "Open questions" to "Answered questions" and
+Only the operator answers a spec's open questions; the decider never does
+(PRD-R6, TS-20.6) and stops for the operator instead. No other agent answers a
+question: a worker, reviewer or planner that needs an answer leaves the
+question open and reports it. An answer to a question raised during a run is
+sealed in the single entry form of `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,
+"At the start of every run", item 3, which adds no question ID (TS-5.4,
+TS-21.5). When a question is answered, move the question from "Open questions" to "Answered questions" and
 record, on the same entry:
 
-- the answer (and, if the decider answered, that it did, with its `D-` ID);
+- the answer;
 - the date of the answer;
 - the ID of the section that implements the answer.
 

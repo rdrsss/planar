@@ -107,10 +107,14 @@ spike that a task depends on are blockers.
 
 ## Later rounds
 
-From round 2, each reviewer is given the earlier reports for its focus and
-first says, for each earlier finding, whether it is closed. It then reviews
-only what changed since, which `review` lists for it from the change log in
-`context.md` (TS-22.5).
+From round 2, a reviewer whose focus or lens has an earlier report is given
+those reports and first says, for each earlier finding, whether it is closed.
+It then reviews only what changed since, which `review` lists for it from the
+change log in `context.md`: the entries timed at or after the earliest of the
+previous round's reports, by time and not by date, including entries for amendments sealed
+during a run (TS-22.5). A reviewer whose focus or lens has no earlier report
+reviews the whole set, whatever the round. An earlier `all` report counts as
+the earlier report for each standard focus.
 
 ## Report format
 
@@ -118,7 +122,7 @@ The report is `reviews/spec-review-<n>-<focus>.md`, with sections in this
 order:
 
 1. `# Spec review: <project>, round <n>, <focus>`.
-2. From round 2 only, `## Earlier findings`: one bullet per earlier finding,
+2. When the reviewer was given earlier reports, `## Earlier findings`: one bullet per earlier finding,
    with `closed` or `open` and a line of reason.
 3. For `intent` (and `all`), `## Intent table`: a table with the columns
    `Entry`, `Item`, `Sections`; the last column names the sections that carry

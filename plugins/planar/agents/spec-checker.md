@@ -49,8 +49,9 @@ it names.
 2. **Index baseline (PRD-R20, TS-5.3).** Compare with `ids.md`. An ID in
    `ids.md` that is `live` and is not defined in its file, is defined in a
    different file, or has been renamed, fails. An ID marked `withdrawn` must
-   still resolve to a withdrawn stub in its file, or be absent; it is never
-   reused as a live section. If `ids.md` does not exist, there is no baseline
+   resolve to a withdrawn stub in its file; an ID marked `withdrawn` with no
+   stub fails, and the report names it as a withdrawn ID with no stub. It is
+   never reused as a live section. If `ids.md` does not exist, there is no baseline
    and this check passes. IDs defined in the specs and not in `ids.md` are new,
    not a failure; list each in the report with the file that defines it.
 3. **Citations resolve (PRD-R20).** Every ID cited in a spec, in a task's
@@ -103,7 +104,8 @@ Write `reviews/spec-check-<n>.md` in the project directory, creating
    `## Task dependency graph`:
    each says `Pass.` or lists every failure, one bullet each, naming the ID
    (for example the task and the requirement it fails to cite) and the file
-   and what is wrong. `## Index baseline` also lists new IDs, each with its file.
+   and what is wrong. `## Index baseline` also lists new IDs, each with its file, and names each
+   withdrawn ID with no stub.
 4. `## Mechanical evidence` (TS-11.5): include the actual ID-counting and
    graph-check commands or script and observed outputs. Show ID counts and
    the entry and complete-graph node and edge set comparisons, including

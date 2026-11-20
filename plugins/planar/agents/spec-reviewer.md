@@ -23,9 +23,10 @@ The dispatch gives you the project directory, one focus (`intent`,
 `data`), and the round number `<n>`. You have not seen the conversation.
 Everything you judge is in the project directory: `prd.md`, `tech-spec.md`,
 `layout.md`, `testing-spec.md`, `tasks.md`, `context.md` and `ids.md`.
-`decisions.md` and `gaps.md` may exist. From round 2 you are also given the
-earlier reports for your focus and the list of what changed since, taken from
-the change log in `context.md`.
+`decisions.md` and `gaps.md` may exist. When your focus or lens has an earlier
+report (an earlier `all` report counts for each standard focus), you are also
+given those reports and the list of what changed since, taken from the change
+log in `context.md`. When it has none, you are given neither.
 
 ## Before anything else
 
@@ -42,10 +43,11 @@ like). Do your counting with shell commands, not by eye.
 
 ## Later rounds
 
-From round 2, read the earlier reports for your focus first. Start your report
-with `## Earlier findings`: for each earlier finding, `closed` or `open` and a
-line of reason. Then review only what the change list says changed since
-(TS-22.5); do not re-review the rest.
+When you are given earlier reports, read them first. Start your report with
+`## Earlier findings`: for each earlier finding, `closed` or `open` and a line
+of reason. Then review only what the change list says changed since (TS-22.5);
+do not re-review the rest. When you are given none, whatever the round, review
+the whole set and write no `## Earlier findings`.
 
 ## Focus: intent
 

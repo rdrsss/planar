@@ -135,7 +135,8 @@ Before review, a check confirms that:
 - every requirement is built by a task and tested by a check, or says why
   not; every task cites what it implements; every check is used.
 
-A spec set that fails this check does not go to review.
+A withdrawn ID keeps a one-line stub in its file; a withdrawn ID with no stub
+fails the check. A spec set that fails this check does not go to review.
 
 ### 5. Spec review
 
@@ -155,8 +156,9 @@ interfaces, security, and stored data and migration.
 
 Each reviewer writes its own report and returns approve or request changes.
 If any asks for changes, the set goes back to drafting. No reviewer
-rewrites the specs. On later rounds a reviewer first says which of its
-earlier findings are closed, then looks only at what changed.
+rewrites the specs. On later rounds a reviewer that has an earlier report
+first says which of its earlier findings are closed, then looks only at what
+changed since, by time; a reviewer new to the set reviews all of it.
 
 ### 6. Operator approval
 
@@ -302,14 +304,17 @@ remains to be verified.
 ## Changing a spec after approval
 
 Approval is of the exact text, apart from ticking tasks off. If any spec
-changes afterwards, the run stops. A change goes back through the ID and
-citation check, and the operator then either signs off a small amendment,
-such as a typo, or sends a changed requirement back through spec review.
+changes afterwards, the run stops. The edit comes first, then the ID and
+citation check, and the operator is then asked to either sign off a small
+amendment, such as a typo, or send a changed requirement back through spec
+review.
 
 An answer the operator gives to a question during a run is its own
 sign-off: it is written into the spec and the task record, and the run
-continues. In an autonomous run the decider can answer questions and adjust
-task entries, never requirements, and the operator is shown each one.
+continues. In an autonomous run the decider can answer questions raised
+during the run and adjust task entries, which are checked before they are
+sealed, but never answers a spec's open question or changes requirements, and
+the operator is shown each one.
 
 ## Autonomous runs
 
@@ -333,7 +338,8 @@ is specified but remains subject to scenario verification.
 
 If replication is turned on for the project, its Planar files are copied into
 the repository: first when the operator approves the spec set, then again
-each time a task completes. It is off unless the operator turns it on.
+after a sign-off, after a sealed in-run amendment and each time a task
+completes. It is off unless the operator turns it on.
 
 ## Resource lifecycle
 

@@ -15,7 +15,7 @@ it before the affected action.
 Implements PRD-Q21 (amendments), PRD-R16 (spec review), PRD-R36 (focuses and lenses) and PRD-R38
 (gap analysis), with TS-3.2 (approval gate), TS-17.1 (shipped profiles),
 TS-11.4 (replicate step), PRD-R23 (replication), TS-21 (TS-21.1 digests, TS-21.3 amending, TS-21.4 status after a failed review), TS-22 (spec
-review), TS-11.5 (mechanical evidence) and TS-10; layout entry LAY-1.3.4. The formats are defined in the
+review, including TS-22.5 later rounds), TS-11.5 (mechanical evidence) and TS-10; layout entry LAY-1.3.4. The formats are defined in the
 references named below, which you read and follow; they are not restated here.
 
 Use only file reads and writes, shell commands and subagent dispatch.
@@ -81,9 +81,15 @@ the resolved host model and effort its entry gives; a lens uses the first spec r
 reviewer writes `reviews/spec-review-<n>-<focus>.md` itself; do not write or
 edit a report.
 
-From round 2, also give each reviewer its earlier reports and the list of what
-changed since: the change-log entries in `context.md` dated after the previous
-round's reports (TS-22.5).
+From round 2, give a reviewer its earlier reports and the list of what changed
+since only when its focus or lens has an earlier report; an earlier `all`
+report counts as the earlier report for each standard focus. The previous
+round's reports are timed by their file modification time, read with a shell
+command, for example `date -u -r <file> +%Y-%m-%dT%H:%MZ`; when it wrote
+several reports, take the oldest. List the change-log entries in `context.md`
+timed at or after it, by time and not by date, including entries for amendments sealed during a run (TS-22.5). A reviewer
+whose focus or lens has no earlier report is given neither and reviews the
+whole set.
 
 Read every report. Its last two lines are a verdict, `verdict: approve` or
 `verdict: request-changes`, then `status: complete`. A report that is missing
@@ -150,9 +156,12 @@ two choices; ask the operator which, and treat no answer as a full review.
 
 - **Sign off.** Add an entry to `spec_set.amendments` with the date, the files
   changed, a one-line reason and `who: operator`; recompute and rewrite the
-  digests as in step 6; leave the status `approved`.
+  digests as in step 6; leave the status `approved`. If replication is on for
+  the project, then replicate as `${CLAUDE_PLUGIN_ROOT}/skills/replicate/SKILL.md`
+  says (TS-11.4); the copy is committed on its own under `per-task`.
 - **Full review.** Set `spec_set.status` to `checked`, set
   `spec_set.approved` to `null`, and go to step 2. Digests are rewritten only
   when the operator approves again (step 6).
 
-Write nothing else: no spec, `context.md`, `ids.md` or reviewer report.
+Write nothing else: no spec, `context.md`, `ids.md` or reviewer report; the
+replicate step writes only the replica.

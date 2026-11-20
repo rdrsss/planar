@@ -4,7 +4,7 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.5 to TS-7.8, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
+TS-7.5 to TS-7.8, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
 and the reference layout entries LAY-1.5.8 and LAY-3.8.
 
 This file gives the order of the steps and the rules that belong to the loop
@@ -253,7 +253,12 @@ Do these, in this order, each time the driver starts, before step 1:
    questions" of the spec that defines the cited section, in place of a
    "None." there, as `- <task-id>, attempt <n>, on <cited ID>: <the
    question>` and, on the next line, indented two spaces,
-   `Answered <YYYY-MM-DD>: <the answer>`. An operator's
+   `Answered <YYYY-MM-DD>: <the answer>`. This is the one entry form for
+   every answer sealed during a run, the operator's or the decider's, and it
+   adds no question ID (TS-5.4, TS-21.5). After sealing, append a
+   change-log entry to `context.md` in the form of
+   `${CLAUDE_PLUGIN_ROOT}/references/project.md`, "`context.md`", and, when
+   replication is on, replicate as the replicate skill says (step 13, item 3). An operator's
    decision on a `blocked` task, and any answer that concerns no spec
    section, stays in the task record only: write nothing to a spec and seal
    nothing for it. This comes before step 1 because sealing rewrites the
@@ -719,7 +724,9 @@ acts"), or a blocked task (steps 6, 12 and 14).
      `answered` naming that entry. An answer that cites a spec section is
      sealed by the driver at once, in this run, before the next digest
      comparison, applying "At the start of every run", item 3, to that
-     answer; it does not wait for the next driver start. A task-entry
+     answer; it does not wait for the next driver start. A sealed decider
+     answer or amendment also gets its change-log entry, and the replicate
+     step runs when replication is on (TS-21.5, TS-21.6). A task-entry
      amendment is applied, checked and sealed, or left unsealed with the
      task `blocked`, as the escalation reference's "Autonomy on" says
      (TS-21.6); the `blocked` line's result names the failed
