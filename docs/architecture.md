@@ -5,11 +5,21 @@ and is kept in step with the system: when the system changes, this document
 changes with it.
 
 > **Status.** The plugin contains the skills, agents, profiles, references and
-> workflow described here. Claude end-to-end scenarios remain to be verified;
-> bounded Codex installation, explicit installed skill use and one tracked
-> minimal task loop are verified. A fresh Codex session resumed a task at its
-> first check after worker completion. A separate read-only session verified
-> the selected packet and completed check. Cross-vendor recovery remains pending.
+> workflow described here. The Claude scenarios have passed in the checks of
+> the tasks that own them: the skill-mode loop under `minimal`; the planner,
+> mapper, worker ladder, two reviewers and the hand-back to the operator under
+> `basic`; autonomy with the decider; parallel rounds, including tasks held
+> back for overlapping files and a stray change that is recorded and removed;
+> workflow mode producing the same files as skill mode, under `minimal` and
+> `basic`; a workflow-mode run stopped after a step and continued in skill
+> mode; and the fall-back to skill mode when workflows are disabled. Bounded
+> Codex installation, explicit installed skill use and one tracked minimal
+> task loop are verified. A fresh Codex session resumed a task at its first
+> check after worker completion. A separate read-only session verified the
+> selected packet and completed check. Still pending: cross-host handoff in
+> both directions, automatic Codex skill activation and complete plaintext
+> role-prompt delivery, the evaluation experiments, and an acceptance run of
+> the final checks over all tasks.
 
 For how the pieces are used, see [methodology.md](methodology.md).
 
@@ -35,9 +45,28 @@ Codex loop. The plugin has five kinds of parts:
 - **Markdown files** hold everything that must outlast a session: specs,
   the task list, and a record for each task.
 
+The skills are the commands the operator runs:
+
+- **`/planar:project`** starts a project, or reports the policy, profile and
+  next task of an existing one.
+- **`/planar:draft`** drafts or revises the specs, one at a time, and records
+  answers to open questions.
+- **`/planar:check`** runs the ID, citation and traceability check on the
+  spec set.
+- **`/planar:review`** has the spec set reviewed and takes the operator's
+  approval, including for amendments.
+- **`/planar:run`** executes an approved project's tasks in rounds and resumes
+  an interrupted run.
+- **`/planar:gap`** records a step that would have been safer, faster or
+  simpler with an engine, a database or a compiled format.
+- **`/planar:replicate`** copies a project's files into its repository when
+  replication is on; the run and review skills call it.
+- **`/planar:amend`** captures a discovery or change request and coordinates
+  its propagation through the existing routes.
+
 There is no engine binary, no database and no compiled format. Planar ships
-no scripts, apart from one workflow script that only puts agents in order.
-Every step is done by a skill or an agent, and that choice is reviewed once
+no scripts, apart from one workflow script that holds the order of the
+steps and writes nothing. Every step is done by a skill or an agent, and that choice is reviewed once
 there is experience to judge it by. An agent may still write a throwaway
 script to get a step done.
 
@@ -150,8 +179,10 @@ decide for the operator.
 
 ### Settings
 
-Settings are read from one user file, `~/.planar/settings.yaml`. The file is
-optional. Without it, the defaults described in this document apply.
+Settings are read from one user file, `settings.yaml` in the Planar home:
+`~/.planar/` by default, or the directory `PLANAR_HOME` names, in which case no
+other settings file is read. The file is optional. Without it, the defaults
+described in this document apply.
 
 Settings cover:
 
@@ -329,8 +360,10 @@ Each implementation, review and check dispatch of a task gets its own start
 record, and the dispatch gives its path beside the packet path. Packets carry
 no invocation: one reviewer packet serves every reviewer of an attempt, and a
 retry gets the same packet with a fresh start record naming its predecessor. On
-Claude the log keeps the full model ID and the result records the family alias
-dispatched and the effort passed as the Agent tool's `effort` parameter. An exposed host observation that contradicts the configured model
+Claude the log keeps the full model ID either way. The Agent tool is given the
+family alias, so skill mode records the alias as dispatched, while the
+workflow's `agent()` takes the full model ID, so workflow mode records the full
+ID. The effort is passed as the Agent tool's `effort` parameter. An exposed host observation that contradicts the configured model
 or effort sends the task to the operator, and the answer resumes the same
 attempt from its first unfinished step.
 
@@ -362,18 +395,19 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | --- | --- | --- |
 | Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. | Judge the content. |
 | Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency, or feasibility; or through a lens such as API, security or data. The profile says which run. | Rewrite the specs. |
-| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. | Keep any state outside the records. |
+| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it drives one round and returns, and the session starts a fresh one for the next round; in workflow mode it performs each bookkeeping step the script calls for. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
 | Decider | In an autonomous run, takes a decision that would otherwise go to the operator and records its reasoning. | Approve specs, push, merge, or change settings. |
 | Worker | Implements one task from its packet and returns the change. | Approve its own work. |
-| Check runner | Runs a task's checks, and the final check after the last task, in workflow mode and records the full output. | Change anything. |
+| Check runner | In workflow mode, runs a task's checks and records the full output in the task's checks file; for the final checks it returns its results without writing a file. | Change anything else. |
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
 
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
 profiles it hands that to the orchestrator agent and steps in only when the
-operator is needed.
+operator is needed. In workflow mode the workflow sequences the loop whatever
+the driver.
 
 ### Symbol maps and plans
 
@@ -398,14 +432,34 @@ The execution loop can be driven in two ways:
 - **Skill mode.** Planar's own orchestration skill drives the loop using only
   skills and subagents. Whoever drives the loop runs the checks, including
   the final check after the last task.
-- **Workflow mode.** A Claude Code dynamic workflow drives the same loop. A
-  workflow can only dispatch agents, so the check runner runs the checks,
-  the final check included.
+- **Workflow mode.** A Claude Code dynamic workflow sequences the same loop.
+  The run skill starts the saved workflow `planar:run-loop`
+  (`plugins/planar/workflows/run.js`) with the run context as the workflow's
+  arguments. The script holds only the order of the steps, dispatches the
+  planner, mapper, worker, check runner and reviewers in waves, and writes
+  nothing.
 
-The instructions specify the same packets, agents and task records for both
-modes and permit continuation between them. Workflow mode is Claude-only;
-Codex is limited to the intended minimal skill-mode profile. The Claude
-scenarios needed to verify these paths remain pending.
+In workflow mode every bookkeeping step is one call to the orchestrator agent,
+whatever the profile's driver. The orchestrator prepares each dispatch,
+records each result, and is the only writer of task records, packets and
+checkboxes. The check runner writes only a task's checks file and its rerun
+and pending files; for the final checks it returns its results and the
+orchestrator writes the final-checks report. Under autonomy the orchestrator's
+settle call dispatches the decider and the in-run spec check; the script never
+does. A stop instruction ends the run at the call that completes the named
+step, and a failed or malformed call is an incomplete step that is resumed
+from the records. The workflow's orchestrator runs on its own profile binding
+(`workflow_driver_execution` under a session driver, `driver_execution` under
+an orchestrator driver), and the check runner on the check stage's binding.
+
+Workflow mode is used only when the session has the Workflow tool and
+`CLAUDE_CODE_DISABLE_WORKFLOWS` is not set; otherwise the run uses skill mode
+and says so. The instructions specify the same packets, agents and task
+records for both modes, and a run begun in one mode can be continued in the
+other from the records. Workflow mode is Claude-only; Codex is limited to the
+intended minimal skill-mode profile. The Claude scenarios for both modes, the
+continuation between them and the fall-back have passed in the checks of the
+tasks that own them.
 
 ## What is deliberately missing
 
@@ -420,7 +474,7 @@ scenarios needed to verify these paths remain pending.
   [installation and status](../README.md#installation-and-status). Other
   harnesses are not supported yet.
 
-### Packet preflight and complete evidence
+## Packet preflight and complete evidence
 
 The driver checks each packet against the current canonical packet reference
 before dispatch, records its outcome and packet/candidate hashes, and rechecks

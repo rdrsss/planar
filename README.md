@@ -39,6 +39,11 @@ This repository keeps the ideas that worked and drops the engine:
 Where an engine would clearly have helped, that gap is recorded rather than
 patched over, so that any future tooling has to show it is needed first.
 
+Discovery and operator change requests can be coordinated with
+`/planar:amend`. It records the evidence and impact, routes changes through
+existing draft, check and review procedures, and tracks downstream work and
+remaining verification. Existing execution and approval gates still apply.
+
 ## Repository layout
 
 The installable plugin lives in [`plugins/planar/`](plugins/planar/). Its
@@ -67,8 +72,14 @@ registered to another source; resolve that in the host CLI before installation.
 
 Restart Claude Code to load it. For local development, run
 `claude --plugin-dir ./plugins/planar` from the repository root. The plugin
-contains the workflow instructions and components, but the Claude end-to-end
-scenarios are still pending verification.
+contains the workflow instructions and components. The Claude scenarios have passed in the checks of the tasks that own them: the
+skill-mode loop under `minimal`; the planner, mapper, worker ladder, two
+reviewers and the hand-back to the operator under `basic`; autonomy with the
+decider; parallel rounds, including tasks held back for overlapping files and
+a stray change that is recorded and removed; workflow mode producing the same
+files as skill mode, under `minimal` and `basic`; a workflow-mode run stopped
+after a step and continued in skill mode; and the fall-back to skill mode when
+workflows are disabled.
 
 For Codex, `plugins/planar/plugin.json` is the portable root manifest alongside
 the Claude manifest; both package the same skills, agents, profiles and
@@ -99,9 +110,10 @@ and preserved the change, worker history and approval state. A separate
 read-only session read the complete selected packet, confirmed the retained
 check applied and identified review as the next stage.
 
-Automatic skill activation, complete plaintext role-prompt delivery, both
-cross-vendor directions and Claude end-to-end checks remain pending. Richer
-Codex profiles, autonomy and workflow mode remain deferred. See
+Automatic Codex skill activation, complete plaintext role-prompt delivery, both
+cross-host handoff directions, the evaluation experiments and an acceptance run
+of the final checks over all tasks remain pending. Richer Codex profiles,
+autonomy and workflow mode remain deferred for Codex. See
 the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
 and [host contract](plugins/planar/references/hosts.md) for scope and limits.
 
@@ -149,8 +161,3 @@ specifications, is preserved read-only at
 what is here was learned there. Its
 [acknowledgements](https://github.com/rdrsss/planar-archive#acknowledgements)
 thank the people who shaped it.
-
-Discovery and operator change requests can be coordinated with
-`/planar:amend`. It records the evidence and impact, routes changes through
-existing draft, check and review procedures, and tracks downstream work and
-remaining verification. Existing execution and approval gates still apply.

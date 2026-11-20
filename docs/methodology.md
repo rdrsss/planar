@@ -4,12 +4,22 @@ This document describes how work is done with Planar. It is written for
 people and is kept in step with the system: when the method changes, this
 document changes with it.
 
-> **Status.** The plugin contains instructions for this method. Claude
-> end-to-end scenarios remain pending. Codex installation and explicit skill
-> invocation and one tracked minimal task loop have bounded verification.
-> A fresh installed Codex session resumed a task at its first check after
-> worker completion. A separate read-only session verified the selected
-> packet and completed check. Vendor handoff verification remains pending.
+> **Status.** The plugin contains instructions for this method. The Claude
+> scenarios have passed in the checks of the tasks that own them: the
+> skill-mode loop under `minimal`; the planner, mapper, worker ladder, two
+> reviewers and the hand-back to the operator under `basic`; autonomy with the
+> decider; parallel rounds, including tasks held back for overlapping files
+> and a stray change that is recorded and removed; workflow mode producing the
+> same files as skill mode, under `minimal` and `basic`; a workflow-mode run
+> stopped after a step and continued in skill mode; and the fall-back to skill
+> mode when workflows are disabled. Codex installation and explicit skill
+> invocation and one tracked minimal task loop have bounded verification. A
+> fresh installed Codex session resumed a task at its first check after worker
+> completion. A separate read-only session verified the selected packet and
+> completed check. Still pending: cross-host handoff in both directions,
+> automatic Codex skill activation and complete plaintext role-prompt
+> delivery, the evaluation experiments, and an acceptance run of the final
+> checks over all tasks.
 
 For the parts the method uses, see [architecture.md](architecture.md).
 
@@ -104,9 +114,10 @@ already taken.
 
 ### 2. Gather context
 
-Before drafting, the orchestrator collects what the specs will cite: the
-relevant code, existing documents and what the operator has said. Specs make
-claims, and claims need sources.
+Before drafting, the draft skill, in the operator's session, collects what
+the specs will cite: the relevant code, existing documents and what the
+operator has said, and writes it to `context.md`. Specs make claims, and
+claims need sources.
 
 ### 3. Draft the five specs
 
@@ -184,7 +195,11 @@ basic profiles add two before them:
 
 Tasks are taken from the task list in order. Under a parallel profile, all
 the tasks that are ready and touch different files are coded at the same
-time, then checked and reviewed. For each task:
+time, then checked and reviewed. A changed path outside the `touches` of
+every task with uncommitted work is an unattributed change. The driver shows
+it to the reviewers, records it in each task of the round and removes or
+restores it, and the round's tasks are then judged as usual; only if it cannot
+be removed does the round go to the operator. For each task:
 
 ### 1. Render the worker packet
 
@@ -203,7 +218,8 @@ The checks named in the testing spec for this task are run by someone other
 than the worker: whoever drives the loop in skill mode, a check-runner agent
 in workflow mode. The worker's own report of the results is not used. When
 the last task is approved, the same runner runs every task's command checks
-once more on the finished work.
+once more on the finished work; in workflow mode the check runner returns
+those results and the orchestrator writes the report.
 
 When a required check is unavailable, the runner preserves obtained results
 and pending entries in an immutable batch. The task stays at the checks
@@ -279,7 +295,10 @@ immutable sourced observations for acceptance, completion or interruption and
 later locator discoveries. Each implementation, review and check dispatch gets
 its own start record, whose path the dispatch gives; packets carry no
 invocation and are shared by reviewers and retries. On Claude the log keeps the
-full model ID and records the family alias dispatched and the effort passed as the Agent tool's `effort` parameter, and a contradicting host
+full model ID either way. The Agent tool is given the family alias, so skill
+mode records the alias as dispatched, while the workflow's `agent()` takes the
+full model ID, so workflow mode records the full ID. The effort is passed as
+the Agent tool's `effort` parameter, and a contradicting host
 observation goes to the operator, whose answer resumes the same attempt. Native IDs and collaboration names are distinct;
 unavailable or unverifiable locators remain audit gaps. Final checks report
 linked and unlinked invocations and unresolved locators. Recovery uses durable
@@ -330,9 +349,22 @@ The execution loop can be run by Planar's own orchestration skill or by a
 Claude Code dynamic workflow. Codex is scoped to the minimal skill-mode
 profile; workflow mode, richer profiles and autonomy are deferred there. The
 instructions specify the same steps, packets, agents and records in both, and
-both read the same profile. Skill mode is the default; workflow mode
-requires an available and permitted host workflow. Continuation between modes
-is specified but remains subject to scenario verification.
+both read the same profile. Skill mode is the default.
+
+In workflow mode the run skill starts the saved workflow `planar:run-loop`,
+whose script holds only the order of the steps, dispatches the planner,
+mapper, worker, check runner and reviewers in waves, and writes nothing. Every
+bookkeeping step is one call to the orchestrator agent, which is the only
+writer of task records, packets and checkboxes. Under autonomy its settle call
+dispatches the decider and the in-run spec check. A stop instruction ends the
+run at the call that completes the named step, and a failed call is an
+incomplete step that is resumed from the records. Workflow mode is used only
+when the session has the Workflow tool and `CLAUDE_CODE_DISABLE_WORKFLOWS` is
+not set; otherwise the run uses skill mode and says so.
+
+The Claude scenarios have passed for both modes: the same files under
+`minimal` and `basic`, a workflow-mode run stopped after a step and continued
+in skill mode, and the fall-back when workflows are disabled.
 
 ## Replication
 
@@ -379,13 +411,7 @@ cost and what would have helped. It does not build the missing tool.
 The record of gaps is reviewed after the first release. Tooling is added only
 where that record shows it is needed.
 
-## Keeping these documents true
-
-`architecture.md` and `methodology.md` describe the system as it is. A change
-to how Planar works is not finished until these two documents say the same
-thing.
-
-### Packet preflight and complete evidence
+## Packet preflight and complete evidence
 
 The driver checks each packet against the current canonical packet reference
 before dispatch, records its outcome and packet/candidate hashes, and rechecks
@@ -414,3 +440,9 @@ propagation complete until its applicable work and verification are resolved.
 An unsealed spec edit blocks the next round under the existing approval gate;
 once restored, unaffected ready work can proceed independently of an affected
 lane that still has unresolved prerequisites.
+
+## Keeping these documents true
+
+`architecture.md` and `methodology.md` describe the system as it is. A change
+to how Planar works is not finished until these two documents say the same
+thing.
