@@ -4,7 +4,7 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.5 to TS-7.8, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
+TS-7.5 to TS-7.8, TS-7.6, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
 and the reference layout entries LAY-1.5.8 and LAY-3.8.
 
 This file gives the order of the steps and the rules that belong to the loop
@@ -30,7 +30,17 @@ bookkeeping. "You" in this file is the driver.
 | --- | --- | --- | --- |
 | skill | `session` | the session the operator is talking to | the driver |
 | skill | `orchestrator` | the orchestrator agent, dispatched by the session | the driver |
-| workflow | | the workflow script, which orders the steps and calls the orchestrator agent for each bookkeeping step | the check-runner agent |
+| workflow | | the `orchestrator` agent, one call for each bookkeeping step the script names; the script holds the order of steps, makes the task-step dispatches and writes nothing | the check-runner agent |
+
+In workflow mode every rule this file gives the driver is the orchestrator's
+(TS-9.7). Where a step says the driver dispatches the planner, mapper, worker,
+check-runner or reviewers, the orchestrator prepares the dispatch and the
+script makes it. The orchestrator itself dispatches only the `decider` and the
+in-run `spec_check`, in the escalation step. The check-runner runs on
+`stages.check.execution.<host>`. The workflow's orchestrator runs on
+`workflow_driver_execution.<host>` under `driver: session` and on
+`driver_execution` under `driver: orchestrator` (TS-17.10). No role borrows
+another's binding.
 
 Under `driver: orchestrator` in skill mode, an orchestrator agent drives one
 round only. It returns to the session after every round, and the session
@@ -450,7 +460,11 @@ full, and its `checks-<n>-rerun.md` if there is one (TS-8.11).
 
 Preflight against the current packets reference before its final status line,
 record the packet and candidate hashes and result before dispatch, and use the replacement
-procedure in the packets reference if a completed packet is malformed.
+procedure in the packets reference if a completed packet is malformed. Write the
+preflight result and hashes as an immutable observation named
+`session-<invocation-id>-<sequence>.md` (LAY-3.23, the next free sequence for
+the driver's invocation), linked from the record; never a `preflight-*` or any
+other name, in either mode.
 Record: the driver appends `packet-rendered`, file `worker-packet-<n>.md`
 or the selected replacement. A replacement selection leaves `state` unchanged.
 
@@ -489,7 +503,9 @@ Read the last line of the worker's report.
 ### Step 7. Run the checks
 
 Who: the driver in skill mode; in workflow mode the check-runner agent,
-dispatched by the driver. The worker's report is never a source for a check
+dispatched by the script from the orchestrator's prepared entry; it writes
+`checks-<n>.md` (and the pending files the packets reference names) for the
+task and nothing else (TS-9.7). The worker's report is never a source for a check
 result (TS-8.3).
 
 Which checks: the task's `checks` and the common checks that apply to its
@@ -583,7 +599,10 @@ After a second run (step 16), `## Checks` holds `checks-<n>.md` and then
 
 Preflight against the current packets reference before its final status line,
 record the packet and candidate hashes and result before dispatch, and use the replacement
-procedure if a completed packet is malformed. Record: the driver appends
+procedure if a completed packet is malformed. Write the `review-packet-rendered`
+preflight observation, and the recheck before review dispatch, each as a new
+immutable `session-<invocation-id>-<sequence>.md` file (LAY-3.23), earlier ones
+kept, never a `preflight-*` or any other name. Record: the driver appends
 `review-packet-rendered`, file `reviewer-packet-<n>.md` or the selected
 replacement. A replacement selection leaves `state` unchanged.
 
@@ -749,7 +768,8 @@ What: run each failed check of each waiting task once more. If several
 tasks are waiting, run all their failed checks together in one pass, in
 task-list order. Each result stands; there is no third run. Who runs them
 is as in step 7; a check-runner's start record says that this is the second
-run (TS-7.6). Write `checks-<n>-rerun.md` for each task, in the checks
+run (TS-7.6). In workflow mode the check-runner writes the rerun and its
+pending files. Write `checks-<n>-rerun.md` for each task, in the checks
 file format, holding only the checks run again; `checks-<n>.md` is not
 changed. If any rerun is unavailable, preserve a pending batch and stop this
 task at the rerun boundary; resume only outstanding reruns before recording
@@ -773,8 +793,11 @@ When the last task is ticked, run the final check (TS-19.6). If
 
 1. Run every command check of every task once more, on the final tree. Who
    runs them is as in step 7: the driver in skill mode; in workflow mode
-   the check-runner agent, dispatched by the driver.
-2. Write the result to `reviews/final-checks.md` in the project directory,
+   the check-runner agent, dispatched by the script. In workflow mode it
+   writes no file and returns its results in the checks file format
+   (TS-9.7, TS-23.10).
+2. Write the result to `reviews/final-checks.md` in the project directory
+   (in workflow mode the orchestrator writes it from the returned results)
    in the checks file format of
    `${CLAUDE_PLUGIN_ROOT}/references/packets.md`, "Checks file": the
    heading `# Final checks`, one `## <task-id> <check ID>` section for each
@@ -797,82 +820,102 @@ The run skill accepts an instruction to stop after a named step of a named
 task, or after one round, and passes it to the driver. Complete that step
 in full, with its file and its log line, or that round, then stop and
 return. Nothing else is saved: the next run resumes from the task records.
-It is used to hand work over between sessions.
+It is used to hand work over between sessions. In workflow mode "Workflow
+handoff" says which call replies `stopped`.
 
 ## Workflow handoff
 
-This is the structured handoff between `workflows/run.js` and the
-orchestrator (PRD-R18, PRD-N6, TS-9.2 to TS-9.4). The script sequences
-calls; the orchestrator owns profile resolution, selection, bookkeeping and
-the loop's decisions. The supplied run context is the working tree, project
-directory, asked tasks, stop instruction, autonomy and allowance, run
-start time, and frozen profile source path, digest, version, host, selected
-bindings and their source paths. It also carries `driverOptions`, the
-resolved driver invocation options described below. No handoff replaces the
-records as durable state.
+The handoff between `workflows/run.js` and the orchestrator (PRD-R18, PRD-N6,
+TS-9.2 to TS-9.4, TS-9.7). The script holds the order of steps, makes the
+task-step dispatches and writes nothing. The `orchestrator` agent does every
+bookkeeping step the script names and is the only writer of the task records,
+packets and checkboxes; the check-runner writes only `tasks/<task-id>/checks-<n>.md`
+and its rerun and pending files. No handoff replaces the records as durable
+state. Formats are in the packets, task-record, hosts and escalation
+references.
 
-Before starting the workflow, the run skill constructs `driverOptions` from
-the frozen selected driver binding for the actual host: include `model` and
-`effort` when configured, or omit each when absent. For version 1 use the
-resolved `driver_model` when applicable. This object contains invocation
-options, not observations; unavailable observed model or effort must not be
-substituted for configured values. The script applies these options, with
-`agentType: "planar:orchestrator"`, to bootstrap, selection, and every named
-bookkeeping call. The bootstrap compares the supplied options with the frozen
-binding as well as the current resolution before proceeding.
+**Run context.** The run skill passes it as the Workflow `args` JSON value:
+working tree, project directory, asked tasks, stop instruction, autonomy and
+allowance, run start time, the frozen profile source path, digest, version,
+host, selected bindings and binding sources, and `driverOptions`: `model` (the
+configured full ID) and `effort` of the workflow's orchestrator binding
+(TS-17.10; `workflow_driver_execution` under `driver: session`,
+`driver_execution` under `driver: orchestrator`; for version 1 the resolved
+`driver_model`), each omitted when not configured. These are invocation options,
+not observations.
 
-The first orchestrator call carries that context and `step: "workflow
-bootstrap"`. Reconcile a restart and compare the current resolution with the
-supplied frozen configuration before selecting the round's tasks. Stop before
-dispatch on any source path, digest, version, host, binding or binding source
-mismatch and resolve it explicitly. Return JSON with `status: "ready"`,
-`profile` containing the resolved profile, and `tasks` containing the
-round's task IDs, including an empty list when no round can be formed. If a
-refusal, stop or operator question prevents proceeding, return the terminal
-response below instead. The script passes the bootstrap response to each
-subsequent call; the orchestrator remains responsible for determining later
-rounds from the records and the resolved profile.
+**Calls, in the script's order.** Each is one orchestrator call naming its
+`step` and its `task` (`run` for run-wide steps). Calls are serialised.
 
-After bootstrap, a selection call carries the run context, `step: "next
-workflow step"`, `bootstrap`, and `previous`, an array initially empty and
-thereafter holding `{task, step, result}` for every dispatch in the last
-wave. Selection is read-only: it chooses the next operation without writing
-records or log lines. If bookkeeping is next, return JSON with
-`status: "bookkeeping"`, `step` naming exactly one bookkeeping operation,
-and `task` naming its task ID (use `"run"` for run-wide operations). The
-script calls the orchestrator again with that named `step`, `task`, the run
-context, `bootstrap`, and `previous`. This call performs only that operation,
-serially, and returns `status: "complete"` and `previous`, containing any
-wave results still requiring recording. The script passes that array to the
-next selection call. This continuation permits consecutive bookkeeping calls,
-including separate recording and log actions, without dispatching another agent.
-Each recording operation consumes only the result it records; preserve other
-results until their own named recording calls complete. Before choosing new
-work, record each completed result and its log line. A missing or empty wave
-result is an incomplete step, never a success: first record all other completed
-results, then return an incomplete response identifying the affected task and
-step. Resume from the records on a later run.
+| Call | Loop steps it performs |
+| --- | --- |
+| `bootstrap` | "At the start of every run" and "Before the first round": reconcile, compare the current resolution with the frozen configuration, refuse on a mismatch or a missing binding; reply with `profile` and the first round's `tasks` |
+| `prepare-plan`, `record-plan` | the planner wave before the first round |
+| `form-round` | step 1; `done` when every task is ticked |
+| `start-tasks` | step 2 |
+| `prepare-replan`, `record-replan` | step 2's plan block |
+| `prepare-map`, `record-map` | step 3 |
+| `prepare-worker`, `record-worker` | steps 4 to 6 |
+| `prepare-checks`, `record-checks` | step 7 |
+| `find-unattributed` | step 8 |
+| `prepare-review`, `record-review` | steps 9 and 10 |
+| `settle-unattributed` | step 12 |
+| `settle` (one per task) | steps 11 and 13 to 15 |
+| `prepare-rerun`, `record-rerun` | step 16; `prepare-rerun` always returns `tasks`, the tasks waiting for a second run, and an empty list or a missing `tasks` means none; the script runs the rerun review and settle only for those tasks |
+| `prepare-final`, `record-final`, `finish` | "After the last task" |
 
-Return JSON with `status: "dispatch"` and a nonempty `dispatches` array.
-Each entry has `task`, `step`, `prompt`, and `options` with `agentType` and
-any model and effort required by the profile. Supply each agent's required
-inputs. The workflow starts all entries of the wave together and waits for
-all of them before returning their results. Choose waves according to "Order
-within a round": dispatch all workers together in a parallel round, after
-all their packets are rendered, and do not start checks until every worker
-has returned. Preserve every other stage barrier and each task's bookkeeping;
-a wave may contain a single dispatch. Dispatch checks, reruns and final
-checks to the check-runner. All bookkeeping, including round formation,
-packet rendering, recording, limits, approval, tick, commit and replication,
-is performed by an orchestrator call regardless of the profile's driver.
-Each named bookkeeping call performs one step for its named task; serialize
-bookkeeping that shares state. Do not put bookkeeping in a dispatch wave.
+A `prepare-` call renders the packets and, before each implementation, review
+or check dispatch of a task, writes that invocation's start record and its
+`started` line (one for each reviewer sharing the packet) (TS-7.6); it returns
+`dispatches`. A `record-` call is made once for each returned result, in
+task-list order, and records that result and its log line, with
+`configured-model`, `dispatched-as`, `dispatched-effort` and
+`observed-model=unavailable` unless the host reports a model (TS-24.8).
+`record-final` writes `reviews/final-checks.md` from the check-runner's results.
 
-For completion return `status: "done"` and the run outcome. For an operator
-question return `status: "question"`, the task ID and the full question or
-blocked reason, after the other tasks of the round finish. Return a refusal
-or incomplete step explicitly. A call returning nothing is incomplete.
-Every workflow log line uses mode `workflow`.
+**One reply shape.** Every call is made with a JSON schema and returns
+`status` from the closed set `ok`, `done`, `question`, `stopped`, `refused`,
+`incomplete`, and as the call requires `tasks` (the tasks that go on),
+`profile` (bootstrap), `dispatches`, `task`, `step`, `question` and `reason`.
+Each dispatch entry holds `task`, `role`, `focus` (reviewers), `agentType` (the
+registered Claude subagent type `planar:<agent>`, never the bare name; `hosts.md`,
+"Claude dispatch identity"),
+`model` (the configured full ID), `effort`, `packet`, `startRecord` (null for
+the planner, the mapper and the final check, which get none) and `prompt`, the
+wording of `packets.md`, "Dispatch", with the packet path and the start record
+path (TS-23.4). A reply whose `dispatches` is not an array, or whose entry lacks
+`task`, `role`, `agentType` or `prompt`, does not match the schema and is an
+incomplete step. Any status but `ok` ends the run and goes to the run skill.
+
+**Stop point in workflow mode.** The call that completes the step or round
+the stop instruction names (see "Stop point") replies `stopped` instead of
+`ok`, after its file and log line are written; the script ends and returns that
+reply. For a step of a task this is the call that performs it: `worker-done`
+is `record-worker`, `checks-done` is `record-checks`, `reviewed` is
+`record-review`, `approved` is `settle`. For one round, or a stop after a
+task, it is the last `settle` of that round, and of the rerun branch when one
+runs. A call never replies `stopped` before the named step is complete, and the
+script runs no step past it.
+
+**The script's dispatches.** Each wave goes through `parallel()`: all entries
+start together and all return before any is recorded; stage barriers follow
+"Order within a round". The script passes the prompt unchanged, with
+`agentType` unchanged (its guard that prefixes a bare name with `planar:` is a
+fallback only), `effort` and `model`. `agent()` takes the configured full model ID
+and rejects an unknown one (spike, 2026-11-20), so the script passes the full
+ID and the record's `dispatched-as` is that ID (TS-24.8).
+
+**Incomplete steps.** A null return, a thrown error and a reply that does not
+match the schema are each an incomplete step (TS-7.3). After a wave the script
+first makes the record calls for the other results and then returns
+`incomplete` naming the task and step. Resume is from the records.
+
+**Autonomy.** Under autonomy the `settle` call is the driver of TS-20.2 and
+TS-21.6: it dispatches the `decider` and, before sealing a decider amendment,
+the in-run `spec_check`. The script makes neither dispatch.
+
+Every workflow log line uses mode `workflow`. A `question` waits until the
+round's other tasks have settled.
 
 ## Parity between the modes
 

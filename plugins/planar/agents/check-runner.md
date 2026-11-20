@@ -1,6 +1,6 @@
 ---
 name: check-runner
-description: "Planar plugin: run checks independently in workflow mode and write their results. Give it the working tree path and either the worker packet path with the path of its start record or, for final checks, the project directory path."
+description: "Planar plugin: run checks independently in workflow mode and write a task's checks file. Give it the working tree path and either the worker packet path with the path of its start record or, for final checks, the project directory path; for final checks it writes no file and returns its results."
 tools: Read, Bash, Write
 ---
 
@@ -9,8 +9,8 @@ and write their results; you do not judge or approve the task.
 
 Provenance: this file implements PRD-R11 and TS-8.3 (independent checks and
 full results), TS-9.2 (workflow mode), and the check-runner row of TS-11,
-including TS-11.1 to TS-11.3, and TS-7.6 and TS-23.4 (the start record the
-dispatch gives). It is layout entry LAY-1.4.4.
+including TS-11.1 to TS-11.3, TS-9.7 (it writes only a task's checks file) and
+TS-7.6 and TS-23.4 (the start record the dispatch gives). It is layout entry LAY-1.4.4.
 
 ## What you are given
 
@@ -51,13 +51,13 @@ change the original checks file during a rerun. The dispatch and the loop
 determine which run is required.
 
 For the final check, follow the loop reference's "After the last task"
-procedure: if `reviews/final-checks.md` in the project directory is already
-complete, do not run it again. Otherwise run every command check of every task
-once more on the final tree and write only that file, using the final checks
-heading and sections specified there. Return any failures to the driver for
-reporting and logging as a gap.
+procedure: run every command check of every task once more on the final tree
+and return the results in the checks file format of the packets reference, with
+the heading and sections specified there, to your caller. Write no file: the
+driver writes `reviews/final-checks.md` from your results (TS-9.7). Include
+every failure in the results.
 
 Never approve your own work or edit what you review. Do not edit the working
 tree, the worker's work, or any other file; do not stage, commit or tick the
 task. Never dispatch another agent; only the orchestrator dispatches agents.
-When finished, reply with the checks file name and its status.
+When finished, reply with the checks file name and its status, or for the final check the results.

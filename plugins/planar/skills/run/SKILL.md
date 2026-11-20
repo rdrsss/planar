@@ -14,7 +14,7 @@ it before the affected action.
 
 Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35 and PRD-N6;
 TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.6, TS-7.7, TS-7.8, TS-24.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
-TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-19.1 to TS-19.4,
+TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-9.7, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-19.1 to TS-19.4,
 TS-11.4, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.6, TS-21.6, TS-21.1, TS-21.2, TS-21.5 and TS-23; layout
 entry LAY-1.3.5.
 
@@ -82,12 +82,14 @@ From the operator's words take:
 Read `${CLAUDE_PLUGIN_ROOT}/references/settings.md` and
 `${CLAUDE_PLUGIN_ROOT}/references/project.md`, then:
 
-1. Resolve `<home>` as "Resolving `<home>`" says (`printenv PLANAR_HOME`).
-   If it is not the default, tell the operator which directory you are
-   using, in one line, once, in whichever reply ends this run.
-2. Read `<home>/settings.yaml` if it exists, and no other (TS-4.2). With no file, every default
-   applies. Report an unknown key or bad value as the settings reference
-   says and carry on.
+1. Resolve `<home>` first, as its own command run alone: `printenv PLANAR_HOME`,
+   before any command or message naming a settings file or `~/.planar`. With it
+   set, `~/.planar/settings.yaml` is never displayed, listed, tested or read
+   (settings.md, TS-4.2). If it is not the default, say which directory you
+   use, in one line, once, in the final reply.
+2. Only after item 1, read `<home>/settings.yaml` if it exists, in no combined
+   command touching the default location. With no file, every default applies.
+   Report an unknown key or bad value as settings.md says; carry on.
 3. Find the project directory, as the project reference and the settings
    keys `projects_dir` and `projects.<project>.path` define it. A relative
    `projects_dir` or `projects.<project>.path` is refused before anything is
@@ -103,9 +105,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/settings.md` and
      only when the project has no remote. If there is not exactly one, list
      the projects and ask which.
 4. Read `project.yaml`. The repository is its `repository.path`.
-5. Resolve the policy in force and its rules `commit` and `worktree`
-   ("Policy in force"), the mode (`orchestration.mode`, unless the operator
-   asked for one), and the project's `replication` setting. Never assume a
+5. Resolve the policy in force and its rules `commit` and `worktree` ("Policy in force"), the mode
+   (`orchestration.mode`, unless the operator asked for one; on Claude, workflow mode with no
+   Workflow tool or with `CLAUDE_CODE_DISABLE_WORKFLOWS` set becomes skill mode, and the final reply
+   says workflows are disabled; TS-9.3), and the project's `replication` setting. Never assume a
    rule's value; use the one resolved here wherever the loop names the rule.
 6. Resolve autonomy from the operator's request for this run or
    `autonomy.enabled`, and the `autonomy.escalations` allowance from settings.
@@ -157,10 +160,6 @@ TS-17.11).
 Codex supports only the serial minimal skill-mode loop; reject workflow mode,
 autonomy, ladders and richer profiles before dispatch. Do not use a fallback
 to make an unsupported Codex request appear supported.
-
-On Claude, if workflow mode was selected but the session has no Workflow tool or
-`CLAUDE_CODE_DISABLE_WORKFLOWS` is set, use skill mode for this run and
-say workflows are disabled in the final reply.
 
 For PRD-R49 and TS-26, a driver invokes no skill (TS-26.5). When it makes a
 relevant discovery or receives a change request during a run, it records it in
@@ -239,20 +238,18 @@ round", items 3 to 5, and the `worktree` rule in
 
 ## 4. Drive the loop
 
-For workflow mode, after the opening checks, start the saved workflow
-`planar:run-loop` with the working tree and project directory, asked tasks, stop
-instruction, resolved autonomy and allowance, run start time, frozen profile
-configuration and `driverOptions` constructed from its selected driver binding
-as the workflow handoff specifies. Record the
-start time as the run heading in `decisions.md` first. Derive the run ID from
-that heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record
-the outcome", defines it, and pass the same run start time to every fresh
-driver. The workflow follows the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,
-"Workflow handoff". It sequences agents and returns when the run ends or needs the operator. Follow sections 5
-and 6 for its result; on an answer, record it as section 5 says and start the
-workflow again with the same run context. The workflow and skill modes use the
-same loop and task records, so a later run can resume in either mode (TS-9.2
-to TS-9.4).
+For workflow mode, after the opening checks, start the saved workflow `planar:run-loop` with the
+working tree and project directory, asked tasks, stop instruction, resolved autonomy and allowance,
+run start time, frozen profile configuration and `driverOptions` from the TS-17.10 workflow
+orchestrator binding as the workflow handoff specifies, passed as the Workflow tool's `args` JSON
+value, not a string. Record the start time as the run heading in `decisions.md` first. Derive the
+run ID from that heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record the
+outcome", defines it, and pass the same run start time to every fresh driver. The workflow follows
+the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "Workflow handoff". It sequences agents
+and returns when the run ends or needs the operator. Follow sections 5 and 6 for its result; on an
+answer, record it as section 5 says and start the workflow again with the same run context. The
+workflow and skill modes use the same loop and task records, so a later run can resume in either
+mode (TS-9.2 to TS-9.4).
 
 For skill mode, follow the remainder of this section. After the opening checks
 pass, execute the next required loop step; finishing the whole run or obtaining
@@ -264,16 +261,17 @@ completion, an operator stop point, a required question, an actual capability
 blocker or interruption. Report an interruption from the durable boundary
 actually reached.
 
-When the profile has `driver: session`, you are the driver: the
-"orchestrating actor" of every reference. When it has
-`driver: orchestrator`, the orchestrator agent is the driver for each round
-and you are the session around it (item 10); items 1 to 9 still describe
-what the driver does, and the orchestrator does them. After the opening checks
-succeed and before dispatching a driver, record the start time as the run
-heading in `decisions.md`. Pass that same time and the resolved autonomy enabled
-value and allowance to each fresh orchestrator, together with the frozen
-profile source path, digest, version, host, selected bindings and their source
-paths. Pass the same frozen configuration in the workflow run context.
+When the profile has `driver: session`, you are the driver: the "orchestrating actor" of every
+reference. When it has `driver: orchestrator`, the orchestrator agent is the driver for each round
+and you are the session around it (item 10); items 1 to 9 still describe what the driver does, and
+the orchestrator does them. The session confirms driver model and effort only as driver and in skill
+mode as run (after item 5's TS-9.3 fallback); in `workflow` mode the orchestrator gets them through
+`driverOptions`, so the session asks no effort question. Take them from host configuration or the
+session's start; ask once, only when neither shows them, after the home and settings reads. After
+the opening checks succeed and before dispatching a driver, record the start time as the run heading
+in `decisions.md`. Pass that same time and the resolved autonomy enabled value and allowance to each
+fresh orchestrator, together with the frozen profile source path, digest, version, host, selected
+bindings and their source paths. Pass the same frozen configuration in the workflow run context.
 
 1. **Read once.** Read `${CLAUDE_PLUGIN_ROOT}/references/loop.md` in full,
    and the references it needs for the bookkeeping:
@@ -496,4 +494,5 @@ including immutable evidence and immediate review-candidate freshness checks.
 Read oversized required evidence in sequential bounded ranges with version/hash
 coverage; recover truncated ranges and preserve full earlier reviews. Unread
 ranges remain work. Preserve durable progress across turns and report a stop
-through the loop's communication rules.
+through the loop's communication rules. Write each preflight observation as a
+`session-<invocation-id>-<sequence>.md` file (LAY-3.23), no other name.
