@@ -302,6 +302,38 @@ this shape and stop, naming the first unrecognised file, when it differs.
   lines carry `timestamp` and `message.content`, a string or a list of
   objects with a string `type`.
 
-Codex session logs are not supported yet; T-064 adds them. On Codex the skill
-says so and stops.
+The Codex layout was observed with codex-cli 0.171.0 on 2026-11-21, from file
+names, key names and value types only. On Codex:
+
+- The roots are `~/.codex/sessions/<YYYY>/<MM>/<DD>/`, whose date directories
+  use local time, and `~/.codex/archived_sessions/`, one flat directory.
+- A log is `rollout-<YYYY-MM-DDTHH-MM-SS>-<thread-id>.jsonl`, the thread ID
+  being a 36-character UUID. Older logs are compressed as `.jsonl.zst`, which
+  the helper reads with Python 3.14 or later.
+- There is one file per thread: one for the root session and one for each
+  subagent. Each line is a JSON object with a string `type` and `timestamp`
+  and an object `payload`; a thread that has `subagent_history_start_ordinal`
+  also gives every line an integer `ordinal`.
+- A resumed thread appends to its original file, which stays in the date
+  directory of the day the thread was created, so a thread with lines in a
+  span can lie in an earlier directory.
+- Line 1 is `session_meta`, the thread's own identity: its `payload.id` is the
+  thread ID in the file name, and it has `cwd`.
+- Lineage comes only from `parent_thread_id` in `session_meta`, never from
+  file names, the time or `CODEX_SESSION_ID` ("Session audit capture"). A
+  spawn call in the parent is matched to its child by the last `/` segment of
+  the child's `agent_path` and the call's `task_name`.
+- A forked subagent has `subagent_history_start_ordinal`. Its lines with a
+  lower `ordinal` are the parent's history copied in, and are skipped.
+- These lines become digest lines: `message` of role `user` or `assistant`,
+  `agent_message`, `function_call`, `custom_tool_call`, their outputs, and the
+  `event_msg` kinds `turn_aborted` and `task_complete` with an error. A
+  `turn_context` gives the model. Other lines are counted and not digested.
+- An output has no error flag. The output of an `exec` starts with
+  `Script failed` when it failed, and the helper marks that as a tool error.
+
+The project's threads are chosen from the bounded first line only: its `cwd`,
+and its parent links, so that unrelated sessions are not read further. Only
+rollout files are read. `~/.codex/auth.json` and the other files under
+`~/.codex/` are never read.
 

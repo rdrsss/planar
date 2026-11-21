@@ -12,8 +12,14 @@ every string that matches a credential pattern with [REDACTED] before it
 writes. The patterns are the single definition in
 references/conventions.md, "Credential patterns", read at run time.
 
-  digest --out DIR [--since ISO] [--until ISO] [--group-bytes N] INPUT...
+  digest --out DIR [--host claude|codex] [--cwd PATH]... [--since ISO]
+         [--until ISO] [--group-bytes N] INPUT...
   scan PATH...
+
+Both host layouts are those of references/hosts.md, "Session logs for process
+introspection" (TS-27.2). --host defaults to claude; --cwd is for codex only
+and, repeated, picks the threads whose first line names one of those working
+directories (and every subagent of such a thread).
 
 Exit 0 on success; 1 from `scan` when a credential pattern matches; 2 on a
 refusal or an unrecognised log, with a one-line message on stderr and nothing
@@ -122,6 +128,12 @@ def write_text(path, text):
 
 
 def open_log(path):
+    if str(path).endswith('.zst'):
+        try:
+            from compression import zstd
+        except ImportError:
+            die(f'unrecognised: {path}: compressed log needs Python 3.14 or later')
+        return zstd.open(path, 'rt', encoding='utf-8', errors='replace')
     return open(path, 'r', encoding='utf-8', errors='replace')
 
 
@@ -153,6 +165,173 @@ def collect_sessions(inputs):
                 subs.append((sub, meta if meta.is_file() else None))
         sessions.append((main.stem, main, subs))
     return sessions
+
+
+ROLLOUT = re.compile(r'rollout-.+-([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\.jsonl(?:\.zst)?')
+SPAWN_ROLES = ('orchestrator', 'planner', 'decider', 'worker', 'mapper')
+
+
+def rollout_id(path):
+    match = ROLLOUT.fullmatch(Path(path).name)
+    return match.group(1) if match else None
+
+
+def is_obj_list(value):
+    return isinstance(value, list) and all(isinstance(x, dict) for x in value)
+
+
+def codex_first_line(path, thread_id):
+    """Check line 1 of a rollout file and return its session_meta payload."""
+    with open_log(path) as handle:
+        raw = handle.readline()
+    reason = None
+    payload = None
+    try:
+        entry = json.loads(raw)
+    except ValueError:
+        entry = None
+        reason = 'not valid JSON'
+    if reason is None:
+        payload = entry.get('payload') if isinstance(entry, dict) else None
+        if not isinstance(entry, dict) or entry.get('type') != 'session_meta':
+            reason = 'line 1 is not a session_meta line'
+        elif not isinstance(entry.get('timestamp'), str) or not isinstance(payload, dict):
+            reason = 'session_meta line without a string timestamp and an object payload'
+        elif payload.get('id') != thread_id:
+            reason = 'session_meta id differs from the thread ID in the file name'
+        elif not isinstance(payload.get('cwd'), str):
+            reason = 'session_meta without a string cwd'
+        elif any(payload.get(k) is not None and not isinstance(payload.get(k), str)
+                 for k in ('parent_thread_id', 'agent_path')):
+            reason = 'session_meta parent_thread_id or agent_path is not a string'
+        else:
+            start = payload.get('subagent_history_start_ordinal')
+            if start is not None and (not isinstance(start, int) or isinstance(start, bool)):
+                reason = 'session_meta subagent_history_start_ordinal is not an integer'
+    if reason:
+        die(f'unrecognised: {path}:1: {reason}')
+    return payload
+
+
+def collect_codex_threads(inputs, cwds):
+    """Return [(thread_id, path, line-1 payload)] for the kept threads, sorted by thread ID."""
+    files = {}
+    for given in inputs:
+        path = Path(given)
+        if path.is_dir():
+            found = []
+            for root, dirs, names in os.walk(path, followlinks=False):
+                dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(root, d)))
+                for name in sorted(names):
+                    full = Path(root) / name
+                    if rollout_id(full) and full.is_file() and not full.is_symlink():
+                        found.append(full)
+            # An existing directory with no rollout file contributes no thread.
+        elif path.is_file():
+            if not rollout_id(path):
+                die(f'unrecognised: {given}: not a rollout file name')
+            found = [path]
+        else:
+            die(f'input not found: {given}')
+        for item in found:
+            files[str(item.resolve())] = item
+    if not files:
+        die('no session files in the inputs')
+    threads = {}
+    for key in sorted(files):
+        path = files[key]
+        tid = rollout_id(path)
+        payload = codex_first_line(path, tid)
+        if tid in threads:
+            die(f'duplicate agent name: {tid}')
+        threads[tid] = (tid, path, payload)
+    if not cwds:
+        kept = set(threads)
+    else:
+        wanted = {os.path.normpath(c) for c in cwds}
+        kept = {t for t, (_, _, m) in threads.items() if os.path.normpath(m['cwd']) in wanted}
+        changed = True
+        while changed:
+            changed = False
+            for t, (_, _, m) in threads.items():
+                if t not in kept and m.get('parent_thread_id') in kept:
+                    kept.add(t)
+                    changed = True
+    return [threads[t] for t in sorted(kept)]
+
+
+def validate_codex_log(path, thread_id):
+    start = None
+    with open_log(path) as handle:
+        for number, raw in enumerate(handle, 1):
+            if not raw.strip():
+                continue
+            reason = None
+            try:
+                entry = json.loads(raw)
+            except ValueError:
+                entry = None
+                reason = 'not valid JSON'
+            if reason is None:
+                reason = codex_line_problem(entry, number, start)
+            if reason is None and number == 1:
+                start = entry['payload'].get('subagent_history_start_ordinal')
+            if reason:
+                die(f'unrecognised: {path}:{number}: {reason}')
+
+
+def codex_line_problem(entry, number, start):
+    if not isinstance(entry, dict) or not isinstance(entry.get('type'), str):
+        return 'not a JSON object with a string type'
+    if not isinstance(entry.get('timestamp'), str):
+        return 'line without a string timestamp'
+    payload = entry.get('payload')
+    if not isinstance(payload, dict):
+        return 'line without an object payload'
+    if start is not None and (not isinstance(entry.get('ordinal'), int) or isinstance(entry.get('ordinal'), bool)):
+        return 'line without an integer ordinal'
+    kind = entry['type']
+    if number == 1:
+        if kind != 'session_meta' or not isinstance(payload.get('id'), str) \
+                or not isinstance(payload.get('cwd'), str):
+            return 'line 1 is not a session_meta line with a string id and cwd'
+        if payload.get('subagent_history_start_ordinal') is not None:
+            if not isinstance(entry.get('ordinal'), int) or isinstance(entry.get('ordinal'), bool):
+                return 'line without an integer ordinal'
+        return None
+    if kind == 'turn_context':
+        for key in ('model', 'effort'):
+            if payload.get(key) is not None and not isinstance(payload.get(key), str):
+                return f'turn_context {key} is not a string'
+    elif kind == 'response_item':
+        ptype = payload.get('type')
+        if not isinstance(ptype, str):
+            return 'response_item payload without a string type'
+        if ptype == 'message':
+            content = payload.get('content')
+            if not isinstance(payload.get('role'), str):
+                return 'message without a string role'
+            if not isinstance(content, list) or not all(
+                    isinstance(x, dict) and isinstance(x.get('type'), str) for x in content):
+                return 'message content is not a list of objects with a string type'
+        elif ptype == 'agent_message':
+            content = payload.get('content')
+            if not isinstance(content, list) or not all(
+                    isinstance(x, dict) and isinstance(x.get('type'), str) for x in content):
+                return 'agent_message content is not a list of objects with a string type'
+        elif ptype == 'function_call':
+            if not all(isinstance(payload.get(k), str) for k in ('name', 'call_id', 'arguments')):
+                return 'function_call without string name, call_id and arguments'
+        elif ptype == 'custom_tool_call':
+            if not all(isinstance(payload.get(k), str) for k in ('name', 'call_id', 'input')):
+                return 'custom_tool_call without string name, call_id and input'
+        elif ptype in ('function_call_output', 'custom_tool_call_output'):
+            output = payload.get('output')
+            if not isinstance(payload.get('call_id'), str):
+                return f'{ptype} without a string call_id'
+            if not (isinstance(output, str) or is_obj_list(output)):
+                return f'{ptype} output is neither a string nor a list of objects'
+    return None
 
 
 def validate_log(path):
@@ -318,13 +497,149 @@ class Digester:
         marked = [text for label, text in lines if label == 'ERR' or MARKER.search(text)]
         return header, [text for _, text in lines], marked
 
+    def codex_agent(self, path, name, first_meta):
+        """Digest one Codex thread's own lines. Returns (header, lines, marked) or None."""
+        lines, skipped, calls, errors = [], 0, 0, 0
+        first = last = model = None
+        kept = False
+        start = first_meta.get('subagent_history_start_ordinal')
+        thread_id = first_meta['id']
+        number = 0
+        with open_log(path) as handle:
+            for raw in handle:
+                if not raw.strip():
+                    continue
+                number += 1
+                if number == 1:
+                    continue
+                entry = json.loads(raw)
+                if start is not None and entry['ordinal'] < start:
+                    skipped += 1
+                    continue
+                kind = entry['type']
+                payload = entry['payload']
+                ptype = payload.get('type')
+                if kind == 'turn_context':
+                    if model is None and isinstance(payload.get('model'), str):
+                        model = payload['model']
+                    skipped += 1
+                    continue
+                if kind == 'response_item' and ptype == 'function_call' \
+                        and payload['name'] == 'spawn_agent':
+                    self.record_spawn(thread_id, name, payload['arguments'])
+                label, text = None, None
+                if kind == 'response_item':
+                    if ptype == 'message' and payload['role'] in ('user', 'assistant'):
+                        label = 'USER' if payload['role'] == 'user' else 'SAY'
+                        text = self.joined(payload['content'])
+                    elif ptype == 'agent_message':
+                        label = 'USER'
+                        text = f"{as_text(payload.get('author'))}: {self.joined(payload['content'])}"
+                    elif ptype == 'function_call':
+                        label = 'CALL'
+                        tool, text = self.codex_call(payload)
+                    elif ptype == 'custom_tool_call':
+                        label = 'CALL'
+                        tool, text = payload['name'], payload['input']
+                    elif ptype in ('function_call_output', 'custom_tool_call_output'):
+                        result = payload['output']
+                        if isinstance(result, list):
+                            result = ' '.join(as_text(x.get('text', '')) for x in result)
+                        result = as_text(self.scrub(result))
+                        failed = result.startswith('Script failed')
+                        label = 'ERR' if failed or FAILURE.search(result[:400]) else 'RES'
+                        text = result
+                        entry['_failed'] = failed
+                elif kind == 'event_msg' and ptype == 'turn_aborted':
+                    label, text = 'ERR', f"turn aborted: {as_text(payload.get('reason'))}"
+                elif kind == 'event_msg' and ptype == 'task_complete' and payload.get('error'):
+                    error = payload['error']
+                    label = 'ERR'
+                    text = as_text(error.get('message') if isinstance(error, dict) else error)
+                if label is None:
+                    skipped += 1
+                    continue
+                when = parse_ts(entry.get('timestamp'))
+                if not self.in_window(when):
+                    continue
+                kept = True
+                stamp = entry.get('timestamp')
+                first = first or stamp
+                last = stamp
+                tag = self.redact(as_text(stamp))
+                if label == 'CALL':
+                    calls += 1
+                    lines.append((label, f'[{tag}] CALL {self.clip(tool, 80)}: {self.clip(text, CLIPS["CALL"])}'))
+                    continue
+                if entry.get('_failed'):
+                    errors += 1
+                lines.append((label, f'[{tag}] {label}: {self.clip(text, CLIPS[label])}'))
+        if not kept:
+            return None
+        header = {
+            'agent': name,
+            'agentType': None,
+            'description': None,
+            'end': last,
+            'model': None if model is None else self.redact(model),
+            'skipped_lines': skipped,
+            'start': first,
+            'tool_calls': calls,
+            'tool_errors': errors,
+        }
+        marked = [text for label, text in lines if label == 'ERR' or MARKER.search(text)]
+        return header, [text for _, text in lines], marked
+
+    def joined(self, content):
+        return '\n'.join(x['text'] for x in content if isinstance(x.get('text'), str))
+
+    def parse_args(self, raw):
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
+
+    def codex_call(self, payload):
+        namespace = payload.get('namespace')
+        name = payload['name']
+        tool = f'{as_text(namespace)}.{name}' if isinstance(namespace, str) and namespace else name
+        if name == 'spawn_agent':
+            args = self.parse_args(payload['arguments'])
+            if args is not None:
+                return tool, (f"{as_text(args.get('task_name'))} agent_type={as_text(args.get('agent_type'))} "
+                              f"model={as_text(args.get('model'))} "
+                              f"effort={as_text(args.get('reasoning_effort'))} "
+                              f"fork_turns={as_text(args.get('fork_turns'))} "
+                              f":: {as_text(args.get('message', ''))}")
+        return tool, payload['arguments']
+
+    def record_spawn(self, thread_id, name, raw):
+        args = self.parse_args(raw)
+        if args is None or not isinstance(args.get('task_name'), str):
+            return
+        key = (thread_id, args['task_name'])
+        if key in self.agent_calls:
+            self.agent_calls[key] = None
+        else:
+            self.agent_calls[key] = (name, args.get('model'), args.get('reasoning_effort'),
+                                     args.get('agent_type'))
+
     def field(self, meta, key):
         value = meta.get(key) if meta else None
         return None if value is None else self.redact(as_text(value))
 
 
-def group_name(entry):
+def role_of(entry):
     role = (entry['agentType'] or '').split(':')[-1]
+    if entry.get('_codex') and role not in SPAWN_ROLES:
+        words = set(re.split(r'[^a-z]+', (entry['description'] or '').lower()))
+        role = next((r for r in SPAWN_ROLES if r in words), role)
+    return role
+
+
+def group_name(entry):
+    role = role_of(entry)
     if entry.get('_main'):
         return 'main'
     if role in ('planner', 'decider'):
@@ -332,6 +647,14 @@ def group_name(entry):
     if role in ('worker', 'mapper'):
         return 'workers'
     return 'others'
+
+
+def codex_key(meta):
+    parent = meta.get('parent_thread_id')
+    path = meta.get('agent_path')
+    if isinstance(parent, str) and isinstance(path, str):
+        return (parent, path.split('/')[-1])
+    return None
 
 
 def run_digest(args):
@@ -356,13 +679,21 @@ def run_digest(args):
                 since = value
             else:
                 until = value
-    sessions = collect_sessions(args.inputs)
+    codex = args.host == 'codex'
+    if codex:
+        threads = collect_codex_threads(args.inputs, args.cwd)
+        sessions = []
+    else:
+        sessions = collect_sessions(args.inputs)
     for given in args.inputs:
         root = Path(given).resolve()
         for guard in (root, root.parent / root.stem):
             if out == guard or guard in out.parents:
                 die('--out must not be inside an input')
     names = {}
+    if codex:
+        for tid, path, first_meta in threads:
+            validate_codex_log(path, tid)
     for sid, main, subs in sessions:
         for path, name in [(main, f'main-{sid[:8]}')] + [(p, p.stem) for p, _ in subs]:
             if name in names:
@@ -379,6 +710,35 @@ def run_digest(args):
     out.mkdir(parents=True, exist_ok=True)
     digester = Digester(make_redactor(patterns), since, until)
     records = []
+    if codex:
+        by_id = {tid: meta for tid, _, meta in threads}
+        done = []
+        for tid, path, meta in threads:
+            sub = isinstance(meta.get('parent_thread_id'), str)
+            name = f'agent-{tid}' if sub else f'main-{tid}'
+            result = digester.codex_agent(path, name, meta)
+            if result is not None:
+                done.append((tid, name, sub, meta, result))
+        for tid, name, sub, meta, (header, lines, marked) in done:
+            top = tid
+            while isinstance(by_id[top].get('parent_thread_id'), str) \
+                    and by_id[top]['parent_thread_id'] in by_id:
+                top = by_id[top]['parent_thread_id']
+            header['session'] = digester.redact(top)
+            if sub:
+                call = digester.agent_calls.get(codex_key(meta))
+                path_text = meta.get('agent_path')
+                last_seg = path_text.split('/')[-1] if isinstance(path_text, str) else None
+                header['description'] = None if last_seg is None else digester.redact(last_seg)
+                if call and call[3] is not None:
+                    header['agentType'] = digester.redact(as_text(call[3]))
+            else:
+                header['agentType'] = 'main'
+                header['description'] = 'main session'
+            text = dumps(header) + '\n' + ''.join(line + '\n' for line in lines)
+            write_text(out / f'{name}.txt', text)
+            records.append({'header': header, 'marked': marked, 'meta': meta, 'main': not sub,
+                            'file': f'{name}.txt', 'bytes': len(text.encode('utf-8'))})
     for sid, main, subs in sessions:
         items = [(main, f'main-{sid[:8]}', None, True)]
         for sub, meta in subs:
@@ -409,7 +769,10 @@ def run_digest(args):
     index = []
     for record in records:
         header = record['header']
-        call = digester.agent_calls.get((record['meta'] or {}).get('toolUseId'))
+        if codex:
+            call = digester.agent_calls.get(codex_key(record['meta']))
+        else:
+            call = digester.agent_calls.get((record['meta'] or {}).get('toolUseId'))
         entry = dict(header)
         entry.update({
             'digest_bytes': record['bytes'],
@@ -419,12 +782,13 @@ def run_digest(args):
             'marked_lines': len(record['marked']),
             'parent': call[0] if call else None,
             '_main': record['main'],
+            '_codex': codex,
         })
         index.append(entry)
 
     groups, orch, orch_bytes = {}, 0, 0
     for entry in index:
-        role = (entry['agentType'] or '').split(':')[-1]
+        role = role_of(entry)
         if entry['_main'] or role != 'orchestrator':
             name = group_name(entry)
         else:
@@ -436,9 +800,11 @@ def run_digest(args):
         groups.setdefault(name, []).append(entry)
     for entry in index:
         del entry['_main']
+        del entry['_codex']
     for name in sorted(groups):
         for entry in groups[name]:
             entry.pop('_main', None)
+            entry.pop('_codex', None)
         write_text(out / f'group-{name}.jsonl', ''.join(dumps(e) + '\n' for e in groups[name]))
     write_text(out / 'INDEX.jsonl', ''.join(dumps(e) + '\n' for e in index))
     write_text(out / 'MARKED.txt', ''.join(
@@ -481,6 +847,8 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='command', required=True)
     dig = sub.add_parser('digest', help='write digests, an index and group files')
     dig.add_argument('--out', required=True)
+    dig.add_argument('--host', choices=('claude', 'codex'), default='claude')
+    dig.add_argument('--cwd', action='append', default=[])
     dig.add_argument('--since')
     dig.add_argument('--until')
     dig.add_argument('--group-bytes', type=int, default=1000000)
@@ -488,6 +856,8 @@ def main(argv=None):
     scn = sub.add_parser('scan', help='list file:line of credential-pattern matches')
     scn.add_argument('paths', nargs='+', metavar='PATH')
     args = parser.parse_args(argv)
+    if args.command == 'digest' and args.cwd and args.host != 'codex':
+        die('--cwd is for --host codex only')
     return run_digest(args) if args.command == 'digest' else run_scan(args)
 
 

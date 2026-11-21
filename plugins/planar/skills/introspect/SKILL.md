@@ -42,8 +42,6 @@ report as that section says and stop.
   profile source path and digest, the schema version, the host, and the
   `introspect` binding (model and effort) with its source path. Use it for
   every dispatch of this run.
-- On Codex, say that Codex session logs are not supported yet (TS-27.2), and
-  stop.
 
 ## 3. Pick the number
 
@@ -69,9 +67,21 @@ Locate the session logs as the "Session logs for process introspection"
 section of `${CLAUDE_PLUGIN_ROOT}/references/hosts.md` says.
 
 - If the operator names a session file or a log directory, use it as given.
-- Otherwise use the host's log directories for the project repository's path
-  (`repository.path` in `project.yaml`), for the resolved working tree and for
-  this session's working directory, those that exist.
+- Otherwise, on Claude, use the host's log directories for the project
+  repository's path (`repository.path` in `project.yaml`), for the resolved
+  working tree and for this session's working directory, those that exist.
+- Otherwise, on Codex, use these as inputs (TS-27.2): every date directory
+  under `~/.codex/sessions/` from the earliest to one local day after the
+  span's end, those that exist, because a thread's file stays in the directory
+  of the day it was created and keeps receiving lines when the thread is
+  resumed, and the directories use local dates while the line times are UTC;
+  and `~/.codex/archived_sessions/`, if it exists (the helper accepts a root
+  with no rollout file). Pass one `--cwd` for each of `repository.path`, the
+  resolved working tree and this session's working directory. The helper reads
+  only the first line of the other projects' logs. Under `~/.codex/` only
+  rollout files are read, never `auth.json`. If the directories cannot be
+  listed, say what could not be covered and stop; do not present a partial
+  span as complete.
 - If none is found, say where you looked and stop.
 - Never read a credential file (TS-27.6).
 
@@ -80,8 +90,10 @@ section of `${CLAUDE_PLUGIN_ROOT}/references/hosts.md` says.
 Run:
 
 ```sh
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/introspect-digest.py digest --out <project>/scratch/scratch-introspect-<n> --since <start> --until <end> <inputs>
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/introspect-digest.py digest --host <host> --out <project>/scratch/scratch-introspect-<n> --since <start> --until <end> [--cwd <path> ...] <inputs>
 ```
+
+`--cwd` is for Codex only: one for each directory of step 5.
 
 - On exit 2, report its message, which names the first unrecognised file or
   the refusal, and stop. Do not guess at a log shape (TS-27.2).
@@ -95,7 +107,11 @@ The helper writes `<agent>.txt` digests, `INDEX.jsonl`, `MARKED.txt` and the
 Dispatch the `process-auditor` agent (TS-27.4) on the model and effort of the
 `introspect` binding from step 2, passed as the host reference says; on Claude
 that is `planar:process-auditor` with the family alias and the `effort`
-parameter (TS-24.8). Record nothing in any task record.
+parameter (TS-24.8). On Codex, read `agents/process-auditor.md` under the
+package root and deliver it to a fresh, separate context with the binding's
+model and effort, as "Host selection and compatibility" in
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md` says; refuse before dispatch if
+that cannot be honoured. Record nothing in any task record.
 
 - `quick`: one auditor, group `quick`, given `INDEX.jsonl` and `MARKED.txt`.
 - `full`: one auditor for each `group-<name>.jsonl`, all dispatched in one
