@@ -1,10 +1,11 @@
 # Project directory and `project.yaml`
 
-Implements PRD-R17 (spec location) and PRD-R25 (name collisions), TS-3
+Implements PRD-R17 (spec location), PRD-R25 (name collisions) and PRD-R50
+(introspection reports), TS-27, TS-3
 (project directory, `project.yaml`, approval gate, `context.md` (TS-3.3), naming,
 collisions), TS-21 (approval digests and amendments) and TS-23 (TS-23.3,
 TS-23.6 and TS-23.10), and the reference
-layout entry LAY-1.5.3 and the project directory layout LAY-3, including LAY-3.17, LAY-3.24, LAY-3.25, LAY-3.26, LAY-9.3, TS-7.8, TS-19.10 and TS-19.11. This file is
+layout entry LAY-1.5.3 and the project directory layout LAY-3, including LAY-3.17, LAY-3.24, LAY-3.25, LAY-3.26, LAY-9.3, LAY-10.4, LAY-10.5, TS-7.8, TS-19.10 and TS-19.11. This file is
 the single definition of what a project directory holds, who writes each
 file, the `project.yaml` format, the approval gate, the digest commands and
 how an approved spec set is amended. Follow it whenever you create, read or
@@ -43,6 +44,7 @@ resolve it as the settings reference
 │   ├── final-checks.md
 │   ├── run-status.md
 │   ├── cleanup-<run-id>-<sequence>.md
+│   ├── introspect-<n>.md
 │   └── change-<local-id>.md
 ├── tasks/
 │   └── <task-id>/        one directory per task
@@ -58,7 +60,8 @@ resolve it as the settings reference
 │       ├── reviewer-packet-<n>.md
 │       └── review-<n>-<focus>.md
 ├── scratch/
-│   └── scratch-<purpose>/  project-local scratch
+│   ├── scratch-<purpose>/  project-local scratch
+│   └── scratch-introspect-<n>/  introspection digests, never replicated
 └── worktrees/
     └── wt-<project>/     default named git worktree
 ```
@@ -82,6 +85,7 @@ Write each file only if you are its writer:
 | `reviews/final-checks.md` | the orchestrating actor (LAY-3.19); in workflow mode from the `check-runner`'s results (TS-9.7) |
 | `reviews/run-status.md` | the orchestrating actor (LAY-3.25) |
 | `reviews/cleanup-<run-id>-<sequence>.md` | the orchestrating actor, and under `driver: orchestrator` also the session for resources it creates itself; `<run-id>` is defined in `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` (LAY-3.24, TS-19.11) |
+| `reviews/introspect-<n>.md` | `introspect` (LAY-10.4) |
 | `reviews/change-<local-id>.md` | `amend` only; a driver records a mid-run discovery in the task record and its final report instead (LAY-9.3) |
 | `tasks/<task-id>/record.md` | the orchestrating actor; the session that asked the operator, for `answered` lines only |
 | `tasks/<task-id>/plan.md` | `planner` |
@@ -92,6 +96,7 @@ Write each file only if you are its writer:
 | `tasks/<task-id>/review-<n>-<focus>.md` | `reviewer` |
 | `worktrees/wt-<project>/` (default) | `review` at approval, or `run` |
 | `scratch/scratch-<purpose>/` | creating actor with recorded lifecycle owner |
+| `scratch/scratch-introspect-<n>/` | `introspect`, through its digest helper (digests, `INDEX.jsonl`, `MARKED.txt` and the group files), and each `process-auditor` for its one `report-<group>.md`; never replicated (LAY-10.5, TS-11.4) |
 
 The formats of `ids.md`, the spec files, `tasks.md`, task records, gaps and
 the other reports are defined in their own references; this file defines only

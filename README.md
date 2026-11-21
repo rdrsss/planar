@@ -44,6 +44,12 @@ Discovery and operator change requests can be coordinated with
 existing draft, check and review procedures, and tracks downstream work and
 remaining verification. Existing execution and approval gates still apply.
 
+`/planar:introspect` audits a span of a project's agent session logs against
+the plugin's own contracts, not the work product. It reports each finding with
+its evidence, cost and a proposed route, and changes nothing; the operator
+chooses what to act on. One reviewed digest helper ships for it, the recorded,
+scoped exception to the no-engine rule. Digests stay local and redacted.
+
 ## Repository layout
 
 The installable plugin lives in [`plugins/planar/`](plugins/planar/). Its

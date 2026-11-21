@@ -1,11 +1,12 @@
 # Host capability contract
 
 This reference packages the bounded evidence and intended host contract for
-PRD-R39, PRD-R41 and PRD-R42, TS-24.1 to TS-24.8, TS-7.6 and TS-7.7,
-and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
+PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7
+and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
-engine, database, MCP service or shipped runner is introduced.
+engine, database, MCP service or shipped runner is introduced, except the
+one scoped digest helper of process introspection (TS-27.3).
 
 ## Resource capabilities
 
@@ -280,3 +281,27 @@ guarantee. Claude hook documentation describes identifiers and transcript
 paths, but does not establish visibility here or authorize installing hooks;
 live proof remains separate. Do not advertise either surface as audit-linked
 without the proof required by the task-record reference.
+
+## Session logs for process introspection (TS-27.2)
+
+This section is observed host behaviour, not a documented contract. It was
+observed on Claude Code 2.1.330 on 2026-11-21: the layout from a directory
+listing, and the line shape from the first lines of logs read at implementation
+time. The `introspect` skill and its digest helper check
+this shape and stop, naming the first unrecognised file, when it differs.
+
+- The log root is `~/.claude/projects/<dir>/`, where `<dir>` is the session's
+  absolute working directory with every character other than a letter, a digit
+  or `-` replaced by `-`.
+- The main session is `<session-id>.jsonl` in the log root.
+- Its subagents are `<session-id>/subagents/agent-<id>.jsonl`, each with a
+  sibling `agent-<id>.meta.json` whose keys include `agentType`,
+  `description`, `model` and `toolUseId`.
+- `<session-id>/tool-results/` is not read.
+- Each log line is a JSON object with a string `type`. `user` and `assistant`
+  lines carry `timestamp` and `message.content`, a string or a list of
+  objects with a string `type`.
+
+Codex session logs are not supported yet; T-064 adds them. On Codex the skill
+says so and stops.
+

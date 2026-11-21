@@ -1,9 +1,10 @@
 # Spec conventions
 
 Implements PRD-R3 (stable section IDs), PRD-R4 (evidence), PRD-R6 (open
-questions), TS-5 (spec conventions, except traceability) and TS-23.12. This
+questions), PRD-R50 (process introspection), TS-5 (spec conventions, except
+traceability), TS-23.12 and TS-27.3. This
 file is the single definition of ID prefixes, citation forms, assumptions,
-question sections and the ID index. Follow it whenever you write, edit or check
+question sections, the ID index and credential patterns. Follow it whenever you write, edit or check
 a spec.
 The traceability rules (every requirement is built and tested, every task
 cites something) are defined in the spec review reference, not here.
@@ -116,3 +117,31 @@ record, on the same entry:
 ```
 
 If a spec has none, keep both sections and write "None." in each.
+
+## Credential patterns
+
+Process introspection (TS-27.3) replaces every string that matches one of
+these patterns with `[REDACTED]` before it writes anything. The patterns, one
+Python `re` pattern per line:
+
+```text
+sk-ant-[A-Za-z0-9_-]{8,}
+sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}
+gh[pousr]_[A-Za-z0-9]{20,}
+github_pat_[A-Za-z0-9_]{20,}
+glpat-[A-Za-z0-9_-]{20,}
+xox[abposr]-[A-Za-z0-9-]{10,}
+AKIA[0-9A-Z]{16}
+AIza[0-9A-Za-z_-]{35}
+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}
+-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)
+(?i)bearer\s+[A-Za-z0-9._~+/-]{20,}=*
+(?i)(?:api[_-]?key|secret|password|passwd|token)[A-Za-z0-9_.-]*\\?["']?\s*[:=]\s*\\?["']?[^\s"']{8,}
+```
+
+The block above is the single definition. The digest helper
+(`scripts/introspect-digest.py`) reads the first fenced block after this
+heading at run time and refuses to run when it is missing, empty or holds a
+pattern that does not compile. Over-redaction is acceptable; a missed
+credential is not. Keep every line of this block a pattern, never a
+credential-shaped literal.

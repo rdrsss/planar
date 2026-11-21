@@ -63,10 +63,14 @@ The skills are the commands the operator runs:
   replication is on; the run and review skills call it.
 - **`/planar:amend`** captures a discovery or change request and coordinates
   its propagation through the existing routes.
+- **`/planar:introspect`** audits a span of session logs against the plugin's
+  contracts with process auditors and reports findings with proposed routes;
+  it changes nothing.
 
 There is no engine binary, no database and no compiled format. Planar ships
-no scripts, apart from one workflow script that makes the dispatches the
-orchestrator names and writes nothing. Every step is done by a skill or an agent, and that choice is reviewed once
+no scripts, apart from two: one workflow script that makes the dispatches the
+orchestrator names and writes nothing, and the digest helper of process
+introspection, which condenses and redacts session logs into project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
 there is experience to judge it by. An agent may still write a throwaway
 script to get a step done.
 
@@ -143,7 +147,7 @@ project path.
         ├── ids.md           every section ID ever issued
         ├── gaps.md          the gap log
         ├── decisions.md     decisions taken for the operator in autonomous runs
-        ├── reviews/         spec check and spec review reports
+        ├── reviews/         spec check and spec review reports, introspection reports
         ├── tasks/
         │   └── <task>/      one directory per task
         │       ├── record.md
@@ -402,6 +406,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | Worker | Implements one task from its packet and returns the change. | Approve its own work. |
 | Check runner | In workflow mode, runs a task's checks and records the full output in the task's checks file; for the final checks it returns its results without writing a file. | Change anything else. |
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
+| Process auditor | When the operator runs an introspection, audits a group of redacted session-log digests against the plugin's contracts and writes one report of findings with evidence. | Change anything but its report. |
 
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
@@ -466,6 +471,9 @@ tasks that own them.
 - **No engine, database or compiled format.** When a step would have been
   safer, faster or simpler with one, the gap is written down with the
   evidence for it. Nothing is built until that record justifies it.
+- **One scoped exception.** The digest helper of process introspection is the
+  one shipped script besides the workflow script. It is recorded as a gap with
+  its reason, and it only reads logs and writes redacted digests to scratch.
 - **No claims or leases.** One run works a project at a time, though that
   run may code several tasks in parallel.
 - **No issue tracker sync.** A tracker key can name a project, and that is

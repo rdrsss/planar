@@ -1,6 +1,7 @@
 # Shared minimal workflow; references/profiles.md defines the format.
 # The check and workflow_driver_execution bindings are Claude only: workflow
-# mode is Claude only (TS-17.10, TS-24.3).
+# mode is Claude only (TS-17.10, TS-24.3). introspect binds the process-auditor
+# (TS-27.6).
 version: 2
 name: minimal
 description: The session drives one task at a time with a worker, checks and one reviewer.
@@ -42,3 +43,7 @@ spec_check:
   execution:
     claude: {model: claude-sonnet-5-5, effort: medium}
     codex: {model: gpt-6.1-terra, effort: medium}
+introspect:
+  execution:
+    claude: {model: claude-opus-5-5, effort: medium}
+    codex: {model: gpt-6.1-sol, effort: medium}

@@ -2,8 +2,8 @@
 
 The single definition of the profile format: what a profile file holds, how a
 profile name is resolved to a file, how the file is validated, and what each
-key means. Implements PRD-R27, PRD-R31 and PRD-R32, TS-17 (TS-17.1 to
-TS-17.8), TS-4.6, TS-17.9, TS-17.10, TS-17.11, TS-24.3, TS-24.8 and TS-23 (TS-23.8 and
+key means. Implements PRD-R27, PRD-R31, PRD-R32 and PRD-R50, TS-17 (TS-17.1 to
+TS-17.8), TS-4.6, TS-17.9, TS-17.10, TS-17.11, TS-24.3, TS-24.8, TS-27.6 and TS-23 (TS-23.8 and
 TS-23.13), the reference layout entries LAY-1.5.9 and LAY-1.9.1. Follow it
 whenever you read, write or check a profile.
 
@@ -97,7 +97,7 @@ A ladder has bindings on rungs only. Reject scalar `model`, `effort` and
 `check: {}` stays model-free. `spec_check` has `agent` and `execution`. The
 roles bound this way are the driver, `workflow_driver_execution`, plan, map,
 implement and its rungs, `stages.check` (the check-runner), task and spec
-reviewers, `spec_check` and the decider. Which of these keys is required, and
+reviewers, `spec_check`, the decider and `introspect` (the process-auditor). Which of these keys is required, and
 on which host, is in "Version 2 keys". Validate all keys and types against these
 rules and the shared topology below. Missing target-host roles or rungs block
 before the affected operation. Codex supports only the serial minimal workflow;
@@ -162,6 +162,7 @@ A branch for the other host is validated structurally but never probed.
 | `spec_review.reviewers[]` | list: `agent`, `focus`, `execution.<host>` | optional; when present, all three keys on each | as Claude |
 | `spec_check` | map: `agent`, `execution.<host>` | required when a spec check is run, which then refuses a missing binding, and whenever the `decider` binding is required, since a decider amendment is checked during the run (TS-21.6); otherwise optional | required for spec checking, as TS-24.3 says |
 | `decider` | map: `agent`, `execution.<host>` | required only when autonomy can be enabled for the run (TS-20.2) | as TS-24.3 says |
+| `introspect` | a map with only `execution.<host>` (the process-auditor binding); no `agent`, the auditor is a fixed role | optional for every operation except `introspect`, which refuses before dispatch when the active host has no binding (TS-27.6) | as Claude |
 | `execution.<host>`, `driver_execution.<host>`, `workflow_driver_execution.<host>` | the binding shape: a map of exactly `model` (a full model ID, not an alias; a Claude dispatch passes its family alias and the effort as is, and the log keeps the full ID) and `effort`; `<host>` is `claude` or `codex` | see the row of the key it sits under | see the row of the key it sits under |
 
 The two keys of TS-17.10, `stages.check.execution.<host>` (the check-runner)
@@ -173,6 +174,8 @@ before any dispatch, a profile whose active host has no binding for a role it
 would dispatch, and never borrows another role's binding. These keys are not
 required on Codex, where workflow mode is not supported.
 
+`introspect` carries no `agent` either: the process-auditor is a fixed role.
+Version 1 has no `introspect` key, so `introspect` refuses a version-1 profile.
 `stages.check` carries no `agent`: the check-runner is a fixed role. A
 `workflow_driver_execution` key under `driver: orchestrator` is not refused
 and is unused.
@@ -377,8 +380,10 @@ they do not establish support for richer Codex workflows. The shipped profiles
 carry the TS-17.10 workflow-mode bindings, on Claude only: a `stages.check`
 binding in each, and `workflow_driver_execution` in `minimal` (the
 `orchestrator` profiles run the workflow's orchestrator on `driver_execution`).
-Codex uses the shared `minimal` profile (LAY-1.9.1); no separate Codex-only
-profile ships (LAY-7.3 is withdrawn).
+Each shipped profile also binds `introspect` (TS-27.6); `minimal` binds it on
+both hosts, the basic profiles on Claude only. Codex uses the shared `minimal`
+profile (LAY-1.9.1); no separate Codex-only profile ships (LAY-7.3 is
+withdrawn).
 
 ## Recording
 

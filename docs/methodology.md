@@ -97,6 +97,9 @@ flowchart TD
   map, under the basic profiles.
 - **Worker.** An agent that implements one task.
 - **Reviewer.** An agent that judges one task's result.
+- **Process auditor.** An agent that, when the operator asks for a process
+  introspection, audits a span of session logs against the plugin's contracts
+  and reports findings. It changes nothing but its report.
 - **Decider.** An agent that takes the operator's decisions in an
   autonomous run, within limits.
 
@@ -401,6 +404,27 @@ checks the host and task records. Unknown observations stay unknown. The host
 may not deliver an unsolicited update after the turn ends, and an unexpected
 termination may prevent a final report. No background watcher is implied. See
 the [lifecycle reference](../plugins/planar/references/lifecycle.md) (TS-9.6).
+
+## Process introspection
+
+The operator can ask for a process introspection of a run, a date range or the
+time since the last one. It audits how the run went against the plugin's own
+contracts, not the work product: briefing, contract adherence, waits, rework,
+escalation, cost, test isolation and safety. Nothing starts it automatically;
+the run may only suggest it.
+
+A quick introspection sends one process auditor the digest index and the lines
+marked as errors, refusals, stops or deviations. A full one splits the agents
+into groups and sends one auditor to each, in parallel. The session merges
+their reports into one, costliest finding first. Each finding carries its
+evidence, impact, whether it was already captured, whether it recurred from
+the last introspection, and a proposed route: an amendment, a gap, a practice
+or nothing. The operator chooses; the introspection changes no spec, record,
+gap or setting.
+
+A small helper condenses the logs into digests and replaces every
+credential-shaped string with `[REDACTED]` before writing. The digests live in
+project scratch, stay local and are never replicated.
 
 ## When the method falls short
 
