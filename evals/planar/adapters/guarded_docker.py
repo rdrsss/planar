@@ -17,7 +17,15 @@ from harbor.models.task.config import NetworkMode
 
 from harbor.environments.docker.docker import DockerEnvironment, _sanitize_docker_compose_project_name
 
+from installed_role_export import select_claude_logs
 from safe_export import MAX_ARCHIVE, select_archive, select_flat_archive, select_native_logs, select_recovery_home, write_tree
+
+
+def noauth_keys(host):
+    if host == 'claude':
+        from smoke_claude import NOAUTH_REFUSED
+        return NOAUTH_REFUSED
+    return ('CODEX_AUTH_JSON_PATH', 'CODEX_FORCE_AUTH_JSON', 'OPENAI_API_KEY', 'CODEX_API_KEY')
 
 
 class GuardedDocker(DockerEnvironment):
@@ -29,6 +37,9 @@ class GuardedDocker(DockerEnvironment):
         case_name = os.environ.get('PLANAR_T044_CASE', 'plugin-smoke')
         if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
             raise ValueError('unsupported diagnostic case')
+        host = os.environ.get('PLANAR_T044_HOST', 'codex')
+        if host not in ('codex', 'claude') or (host == 'claude' and case_name != 'installed-role-smoke-v2'):
+            raise ValueError('unsupported diagnostic host')
         if case_name in ('retained-a-fresh-b','clean-retained-a-continuation'):
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
                 if any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH','CODEX_FORCE_AUTH_JSON','OPENAI_API_KEY','CODEX_API_KEY')):
@@ -43,12 +54,13 @@ class GuardedDocker(DockerEnvironment):
                 verify_runtime(evidence,os.environ['PLANAR_T044_CASE_SNAPSHOT'],os.environ['PLANAR_T045_SOURCE_PACKET'],os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         if case_name == 'installed-role-smoke-v2':
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
-                if any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH', 'CODEX_FORCE_AUTH_JSON', 'OPENAI_API_KEY', 'CODEX_API_KEY')): raise ValueError('no-auth control cannot carry credentials')
+                if any(os.environ.get(key) for key in noauth_keys(host)): raise ValueError('no-auth control cannot carry credentials')
             else:
                 from installed_role_gate import verify_runtime
                 if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('installed-role frozen admission missing')
                 verify_runtime(evidence, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         self._case_name = case_name
+        self._host = host
         self._evidence_root = evidence
         raw_session = kwargs.get('session_id')
         if not isinstance(raw_session, str):
@@ -76,9 +88,9 @@ class GuardedDocker(DockerEnvironment):
                     record.get('prerequisites', {}).get('case_read_root') != str(root) or
                     case_inventory(root) != digest):
                     raise ValueError('case snapshot identity mismatch')
-                expected = root / 'tests'
+                expected = root / ('claude/tests' if host == 'claude' else 'tests')
             else:
-                expected = Path(__file__).resolve().parents[1] / 'cases' / case_name / 'tests'
+                expected = Path(__file__).resolve().parents[1] / 'cases' / case_name / ('claude/tests' if host == 'claude' else 'tests')
             directory = Path(kwargs['environment_dir'])
             if directory != expected or directory != directory.resolve(strict=True):
                 raise ValueError('unexpected verifier environment directory')
@@ -135,7 +147,7 @@ class GuardedDocker(DockerEnvironment):
             if self._case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
                 expected = os.environ.get('PLANAR_T045_VERIFIER_IMAGE_ID')
                 noauth = os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1'
-                if noauth and any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH','CODEX_FORCE_AUTH_JSON','OPENAI_API_KEY','CODEX_API_KEY')):
+                if noauth and any(os.environ.get(key) for key in (noauth_keys(self._host) if self._case_name == 'installed-role-smoke-v2' else ('CODEX_AUTH_JSON_PATH','CODEX_FORCE_AUTH_JSON','OPENAI_API_KEY','CODEX_API_KEY'))):
                     raise ValueError('no-auth control cannot carry authentication')
                 if not expected and not noauth: raise ValueError('reviewed verifier image identity missing')
                 actual = subprocess.run(['docker','inspect','--format','{{.Image}}',cid], capture_output=True, text=True, check=True, timeout=15).stdout.strip()
@@ -198,8 +210,11 @@ class GuardedDocker(DockerEnvironment):
 
     async def download_dir(self, source_dir, target_dir):
         if source_dir == '/logs/agent' and not self._static_verifier:
-            archive = await self._archive(source_dir + '/.')
-            logs = select_native_logs(archive)
+            if getattr(self, '_host', 'codex') == 'claude':
+                logs = select_claude_logs(await self._archive(source_dir + '/sessions/projects/.'))
+            else:
+                archive = await self._archive(source_dir + '/.')
+                logs = select_native_logs(archive)
             write_tree(Path(target_dir), logs)
             if self._case_name == 'installed-role-smoke-v2':
                 destination = self._evidence_root / 'installed-role' / 'logs'
@@ -243,7 +258,7 @@ class GuardedDocker(DockerEnvironment):
             shutil.copyfile(receipt, host / 'initial-receipt.json')
             from candidate import inventory
             candidate = Path(os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT') or Path(__file__).resolve().parents[3] / 'plugins/planar')
-            if inventory(candidate) != json.loads((case / 'candidate.json').read_text()): raise ValueError('candidate identity changed')
+            if inventory(candidate) != json.loads(((case / 'claude' if getattr(self, '_host', 'codex') == 'claude' else case) / 'candidate.json').read_text()): raise ValueError('candidate identity changed')
             shutil.copytree(candidate, host / 'candidate', symlinks=False)
             cid = await self._platform._resolve_service_container('main')
             for name, args in (('git-head.txt', ['rev-parse', 'HEAD']), ('git-status.txt', ['status', '--porcelain=v1', '--untracked-files=all'])):

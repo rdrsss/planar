@@ -43,6 +43,47 @@ def select_task(data):
     return files
 
 
+CLAUDE_SLUG = r'-[A-Za-z0-9-]+'
+CLAUDE_ID = r'[A-Za-z0-9_-]+'
+CLAUDE_DIRECTORY = re.compile(CLAUDE_SLUG + '(?:/' + CLAUDE_ID + r'(?:/(?:subagents|tool-results))?)?\Z')
+CLAUDE_FILE = re.compile(CLAUDE_SLUG + '/(?:' + CLAUDE_ID + r'\.jsonl|' + CLAUDE_ID + r'/subagents/agent-' + CLAUDE_ID + r'\.jsonl|' + CLAUDE_ID + r'/subagents/agent-' + CLAUDE_ID + r'\.meta\.json|' + CLAUDE_ID + r'/tool-results/' + CLAUDE_ID + r'\.txt)\Z')
+
+
+def select_claude_logs(data):
+    """Select only the session tree of /logs/agent/sessions/projects.
+
+    Names come back under sessions/projects/. Configuration, plugin caches,
+    credentials, links, special files and anything unlisted are refused.
+    """
+    if len(data) > MAX_ARCHIVE: raise ValueError('log archive exceeds bound')
+    files = {}
+    total = 0
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:*') as archive:
+        for member in archive:
+            name = member.name
+            while name.startswith('./'): name = name[2:]
+            name = name.rstrip('/') if member.isdir() else name
+            if name in ('', '.') and member.isdir(): continue
+            shown = repr(name)
+            if any(part in ('', '.', '..') for part in name.split('/')): raise ValueError('unsafe log path: ' + shown)
+            if member.isdir():
+                if not CLAUDE_DIRECTORY.fullmatch(name): raise ValueError('unexpected Claude log directory: ' + shown)
+                continue
+            if not member.isfile(): raise ValueError('Claude log entry is not a regular file: ' + shown)
+            if not CLAUDE_FILE.fullmatch(name): raise ValueError('unlisted Claude log name: ' + shown)
+            if 'sessions/projects/' + name in files: raise ValueError('duplicate Claude log entry: ' + shown)
+            if member.size > MAX_FILE: raise ValueError('Claude log entry exceeds the size bound: ' + shown)
+            if len(files) >= MAX_FILES: raise ValueError('Claude log entry count bound reached at: ' + shown)
+            total += member.size
+            if total > MAX_ARCHIVE: raise ValueError('expanded log archive exceeds bound at: ' + shown)
+            reader = archive.extractfile(member)
+            if reader is None: raise ValueError('unreadable Claude log: ' + shown)
+            content = reader.read(MAX_FILE + 1)
+            if len(content) != member.size: raise ValueError('invalid Claude log length: ' + shown)
+            files['sessions/projects/' + name] = content
+    return files
+
+
 async def collect(environment, target):
     task = select_task(await environment._archive(TASK + '/.'))
     result = select_archive(await environment._archive(RESULT), {'RESULT.txt'})

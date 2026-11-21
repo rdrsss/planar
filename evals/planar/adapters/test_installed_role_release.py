@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from unittest import TestCase
@@ -113,6 +114,24 @@ class ReleaseControls(TestCase):
                 review_path=root/'release-review.json'; review_path.write_bytes(release.canonical(review))
                 release.publish(evidence,review_path)
                 with codex_run.admission_scope() as records: self.assertEqual(codex_run.shared_pending(records),[])
+                # A published release stays released across a later source change;
+                # the default strict derivation still checks the current state.
+                with patch.object(launch,'source_digest',return_value='f'*64):
+                    with codex_run.admission_scope() as records: self.assertEqual(codex_run.shared_pending(records),[])
+                    with self.assertRaises(ValueError): release.derive(evidence,start)
+                # Tampered recorded identities stay pending (fail closed).
+                launcher_path=evidence/'launcher.json'; launcher_raw=launcher_path.read_bytes()
+                with patch.object(launch,'source_digest',return_value='f'*64):
+                    for key,value in (('implementation_sha256','e'*64),('case_sha256','e'*64),('candidate_sha256','e'*64)):
+                        with self.subTest(tamper=key):
+                            launcher_path.write_bytes(release.canonical({**json.loads(launcher_raw),key:value}))
+                            with self.assertRaises(ValueError): release.derive(evidence,start,published=True)
+                            with codex_run.admission_scope() as records: self.assertEqual(len(codex_run.shared_pending(records)),1)
+                    launcher_path.write_bytes(launcher_raw)
+                    gate_raw=gate_path.read_bytes(); gate_path.write_bytes(release.canonical({**gate,'implementation_sha256':'e'*64}))
+                    with codex_run.admission_scope() as records: self.assertEqual(len(codex_run.shared_pending(records)),1)
+                    gate_path.write_bytes(gate_raw)
+                    with codex_run.admission_scope() as records: self.assertEqual(codex_run.shared_pending(records),[])
                 self.assertGreaterEqual(cleanup_mock.call_count,3)
                 (artifacts/'observed.txt').write_text('changed')
                 with codex_run.admission_scope() as records: self.assertEqual(len(codex_run.shared_pending(records)),1)
@@ -151,6 +170,21 @@ class ReleaseControls(TestCase):
                     (records/(eid+'.resolved.json')).unlink()
                     release.publish(evidence,review_path)
                     with codex_run.admission_scope() as held: self.assertEqual(codex_run.shared_pending(held),[])
+                    # Historical path: a changed current selection context no longer
+                    # fails a published re-derivation, but a mismatch between the
+                    # launcher's recorded context and the gate's still does.
+                    from types import SimpleNamespace
+                    other=SimpleNamespace(identity=lambda: 'other-context')
+                    kwargs={'historical_source':'/synthetic/freeze','variant':'incomplete-export-v1'}
+                    with patch.object(launch,'context',return_value=other):
+                        with self.assertRaises(ValueError): release.derive(evidence,start,**kwargs)
+                        self.assertEqual(release.derive(evidence,start,published=True,**kwargs)['schema'],'installed-role-incomplete-export-release-evidence-v1')
+                    launcher_path=evidence/'launcher.json'; launcher_raw=launcher_path.read_bytes(); tampered=json.loads(launcher_raw)
+                    tampered['prerequisites']['selection_context']=other.identity()
+                    launcher_path.write_bytes(release.canonical(tampered))
+                    with patch.object(launch,'context',return_value=other):
+                        with self.assertRaises(ValueError): release.derive(evidence,start,published=True,**kwargs)
+                    launcher_path.write_bytes(launcher_raw)
                     (artifacts/'unexpected').write_text('mixed')
                     with codex_run.admission_scope() as held: self.assertEqual(len(codex_run.shared_pending(held)),1)
                     (artifacts/'unexpected').unlink()
@@ -278,3 +312,155 @@ class ReleaseControls(TestCase):
                 (adapters/'extra').write_text('extra')
                 self.assertNotEqual(before,release.historical_digest(source))
                 with self.assertRaises(ValueError): release.historical_digest(project)
+
+
+class ClaudeSetupErrorDisposition(TestCase):
+    """The Claude-only `claude-setup-error-v1` disposition: a trial that failed in agent setup."""
+
+    TRACE=('Traceback (most recent call last):\n  File "/synthetic/harbor/trial/trial.py", line 1911, in _setup_agent\n    await x\n'
+           '  File "/synthetic/adapters/smoke_claude.py", line 167, in setup\n    await self._install_installed_role_fixture(environment)\n'
+           '  File "/synthetic/adapters/smoke_claude.py", line 179, in _install_installed_role_fixture\n    result = await self.exec_as_agent()\n'
+           'harbor.agents.installed.base.NonZeroAgentExitCodeError: Command failed\n')
+    MESSAGE=('Command failed (exit 1): python3 -c \'import sys,json; sys.path.insert(0,"/tmp/planar-installed-role/case"); from install_fixture import install; print(json.dumps(install("/workspace")))\' \n'
+             "stdout: Traceback\n  File \"/tmp/planar-installed-role/case/install_fixture.py\", line 31, in install\n    git('init', '-q')\n"
+             "subprocess.CalledProcessError: Command '['git', '-C', '/workspace/repository', 'init', '-q']' returned non-zero exit status 1.\n\nstderr: None")
+
+    def synthetic(self):
+        path=Path(__file__).parent/'fixtures/retained-clean-disposition/native-v5-redacted.json'
+        data=json.loads(json.dumps(json.loads(path.read_text())['data']).replace('clean-retained-a-continuation','installed-role-smoke-v2'))
+        job,trial,config=data['job'],data['trial'],data['config']
+        start={'job_id':job['id'],'trial_id':trial['id'],'trial_name':trial['trial_name'],'job_dir':'/fixture/job'}
+        job['stats'].update(n_errored_trials=1,evals={'synthetic':{'n_trials':0,'n_errors':1,'metrics':[],'pass_at_k':{},'reward_stats':{},
+            'exception_stats':{'NonZeroAgentExitCodeError':[trial['trial_name']]}}})
+        trial.update(step_results=None,verifier_result=None,verifier=None,agent_result=None,agent_execution=None,reward_valid=False,
+            verifier_environment_mode='separate',started_at='2026-01-01T00:00:00Z',finished_at='2026-01-01T00:00:06Z',
+            agent_setup={'started_at':'2026-01-01T00:00:01Z','finished_at':'2026-01-01T00:00:02Z'},
+            exception_info={'exception_type':'NonZeroAgentExitCodeError','exception_message':self.MESSAGE,'exception_traceback':self.TRACE,
+                'occurred_at':'2026-01-01T00:00:03Z','policy':{'should_retry':False,'should_grade':True,'has_valid_reward':True}})
+        return job,trial,config,start
+
+    def test_native_shape_accepts_only_the_ungraded_setup_error(self):
+        import copy
+        job,trial,config,start=self.synthetic()
+        self.assertIsNone(release.native_shape(job,trial,config,start,setup_error=True))
+        with self.assertRaisesRegex(ValueError,'native terminal state ambiguous'): release.native_shape(job,trial,config,start)
+        with self.assertRaises(ValueError): release.native_shape(job,trial,config,start,pregrade=True,setup_error=True)
+        for key,value in (('reward_valid',True),('verifier_result',{'rewards':{'reward':0}}),('step_results',[]),('verifier_environment_mode','inline'),
+                          ('agent_result',{}),('agent_execution',{'started_at':'x'}),('verifier',{'started_at':'x'}),('agent_setup',None),
+                          ('started_at','2026-01-01T00:00:02.5Z'),('finished_at','2026-01-01T00:00:02Z')):
+            bad=copy.deepcopy(trial); bad[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError): release.native_shape(job,bad,config,start,setup_error=True)
+        for key,value in (('exception_type','RuntimeError'),('exception_message','other'),
+                          ('exception_message',self.MESSAGE.replace('install_fixture.py','other.py',1).replace('/install_fixture.py','/other.py')),
+                          ('exception_message',self.MESSAGE.replace("'init'","'status'")),
+                          ('exception_traceback','NonZeroAgentExitCodeError'),
+                          ('exception_traceback',self.TRACE.replace('in _setup_agent','in other')),
+                          ('exception_traceback',self.TRACE.replace('smoke_claude.py','smoke_codex.py')),
+                          ('occurred_at','2026-01-01T00:00:00Z')):
+            bad=copy.deepcopy(trial); bad['exception_info'][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError): release.native_shape(job,bad,config,start,setup_error=True)
+        for key,value in (('n_trials',1),('n_errors',0),('reward_stats',{'reward':{}}),('metrics',[1]),('pass_at_k',{'1':1}),('exception_stats',{}),
+                          ('exception_stats',{'RuntimeError':[trial['trial_name']]})):
+            bad=copy.deepcopy(job); bad['stats']['evals']['synthetic'][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError): release.native_shape(bad,trial,config,start,setup_error=True)
+        bad=copy.deepcopy(job); bad['stats']['n_errored_trials']=0
+        with self.assertRaises(ValueError): release.native_shape(bad,trial,config,start,setup_error=True)
+
+    def test_review_and_selection_round_trip_and_refuse_a_mismatch(self):
+        evidence={'schema':'installed-role-claude-setup-error-release-evidence-v1','execution_id':'test','historical_source':'/scratch/source'}
+        review={'schema':'installed-role-release-review-v1','decision':'release-account','independent_review':True,'reviewer':'independent',
+                'reviewed_at':'2026-11-18T00:00:00+00:00','evidence_sha256':release.digest(release.canonical(evidence)),'execution_id':'test',
+                'variant':'claude-setup-error-v1','historical_source':'/scratch/source'}
+        self.assertEqual(release._selection(release.canonical(review)),{'historical_source':'/scratch/source','variant':'claude-setup-error-v1'})
+        self.assertEqual(release._review(release.canonical(review),evidence),review)
+        for bad in ({k:v for k,v in review.items() if k!='variant'},{**review,'variant':'incomplete-export-v1'},{**review,'variant':'pregrade-network-error-v1'},
+                    {**review,'historical_source':'/other'},{**review,'variant':'other'}):
+            with self.subTest(bad=bad),self.assertRaises(ValueError): release._review(release.canonical(bad),evidence)
+        other={**evidence,'schema':'installed-role-incomplete-export-release-evidence-v1'}
+        with self.assertRaises(ValueError): release._review(release.canonical({**review,'evidence_sha256':release.digest(release.canonical(other))}),other)
+        with self.assertRaises(ValueError): release._selection(release.canonical({**review,'variant':'other'}))
+        with self.assertRaises(ValueError): release._selection(release.canonical({**review,'historical_source':3}))
+
+    def test_pins_are_exact_and_the_launcher_source_is_bound(self):
+        self.assertEqual(set(release.SETUP_ERROR_PINS),{'gate','job','trial','manifest'})
+        for value in (*release.SETUP_ERROR_PINS.values(),release.SETUP_ERROR_SOURCE):
+            self.assertRegex(value,r'^[0-9a-f]{64}$')
+        self.assertEqual(release.SETUP_ERROR_SOURCE,'84c846a9790d0601165b0178c92da21cc6ba63f40251f093f45b852d163d9132')
+        self.assertEqual(release.SETUP_ERROR_EXECUTION,'planar-t044-30ca50c411cb4dc39625039292252738')
+
+    def derive_refusal(self, host, **kwargs):
+        """Drive the real `derive` as far as the disposition check, over minimal synthetic bytes."""
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp).resolve(); jobs=root/'jobs'; jobs.mkdir(); eid=release.SETUP_ERROR_EXECUTION
+            evidence=jobs/eid; evidence.mkdir()
+            gate={'case':'installed-role-smoke-v2','execution_id':eid,'case_sha256':'a'*64,'candidate_sha256':'b'*64,'implementation_sha256':'c'*64,
+                  'configuration_sha256':'d'*64,'image_id':'sha256:'+'e'*64,'verifier_image_id':'sha256:'+'f'*64}
+            gate_path=root/'gate.json'; gate_path.write_bytes(release.canonical(gate))
+            launcher={k:v for k,v in gate.items() if k not in ('execution_id',)}
+            launcher['prerequisites']={'case_read_root':str(root/'case'),'package_read_root':str(root/'package'),'host':host}
+            (evidence/'launcher.json').write_bytes(release.canonical(launcher))
+            start=root/(eid+'.start.json')
+            start.write_bytes(release.canonical({'case':gate['case'],'execution_id':eid,'gate_sha256':release.digest(gate_path.read_bytes()),
+                'gate_path':str(gate_path),'gate_authority':gate,'status':'awaiting-independent-bound-raw-audit'}))
+            with patch.object(launch,'reviews_root',return_value=root),patch.object(launch,'jobs_root',return_value=jobs):
+                release.derive(evidence,start,**kwargs)
+
+    def test_claude_derive_refuses_every_other_disposition(self):
+        for kwargs in ({'historical_source':'/s'},{'historical_source':'/s','variant':'incomplete-export-v1'},{'variant':'incomplete-export-v1'},
+                       {'variant':'claude-setup-error-v1'},{'historical_source':'/s','variant':'other'}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError) as caught: self.derive_refusal('claude',**kwargs)
+            self.assertRegex(str(caught.exception),'Codex-only|invalid disposition variant')
+        # The new variant is reachable only for a Claude launcher.
+        with self.assertRaisesRegex(ValueError,'Claude-only'): self.derive_refusal('codex',historical_source='/s',variant='claude-setup-error-v1')
+        # With a Claude launcher the disposition check passes and the frozen source is what fails.
+        with patch.object(release,'historical_digest',side_effect=ValueError('historical source missing')):
+            with self.assertRaisesRegex(ValueError,'historical source missing'): self.derive_refusal('claude',historical_source='/s',variant='claude-setup-error-v1')
+
+    def cleanup_tree(self, root, host='claude'):
+        eid='planar-t044-'+'c'*32; trial='trial_1'; evidence=root/'jobs'/eid; (evidence/'projects').mkdir(parents=True)
+        dead=subprocess.Popen(['true']); dead.wait()
+        def write(name,value): (evidence/name).write_text(json.dumps(value))
+        for name in ('launcher-terminal.json','watchdog-terminal.json'): write(name,{'execution_id':eid,'status':'completed','return_code':0})
+        write('harbor-process.json',{'execution_id':eid,'pid':dead.pid}); write('launcher.json',{'prerequisites':{'host':host}})
+        write('agent-compose-up.json',{'execution_id':eid,'command':['up','--detach','--wait','--no-build','--pull','never']})
+        project=(eid+'-'+trial).lower()+'__env'
+        write('planar-container.json',{'execution_id':eid,'id':'e'*12,'image_id':'sha256:'+'a'*64,'compose_project':project})
+        (evidence/'projects'/(release.digest(project.encode())+'.json')).write_text(json.dumps({'execution_id':eid,'compose_project':project}))
+        return evidence,trial,project
+
+    def cleanup(self, evidence, trial, **kwargs):
+        from types import SimpleNamespace
+        fake=lambda *args,**kw: SimpleNamespace(returncode=0,stdout='')
+        with patch.object(launch,'reviews_root',return_value=evidence.parent.parent),patch.object(release.retained_b_census,'check',return_value={'matching_commands':0,'unresolved':0}):
+            return release.live_cleanup(evidence,trial,{'image_id':'sha256:'+'a'*64,'verifier_image_id':'sha256:'+'b'*64},setup_error=True,**kwargs)
+
+    def test_live_cleanup_for_a_setup_error_audits_the_agent_project_only(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp).resolve(); evidence,trial,project=self.cleanup_tree(root)
+            fake=lambda *args,**kw: SimpleNamespace(returncode=0,stdout='')
+            self.assertEqual(self.cleanup(evidence,trial,run=fake)['registered_projects'],[project])
+            # The strict audit still demands every later receipt of this producer.
+            with patch.object(launch,'reviews_root',return_value=root),patch.object(release.retained_b_census,'check',return_value={'matching_commands':0,'unresolved':0}):
+                with self.assertRaises((ValueError,OSError)): release.live_cleanup(evidence,trial,{'image_id':'sha256:'+'a'*64,'verifier_image_id':'sha256:'+'b'*64},run=fake)
+            for name in ('planar-terminal.json','planar-cleanup.json','verifier-compose-up.json','verifier-network.json'):
+                with self.subTest(receipt=name):
+                    (evidence/name).write_text('{}')
+                    with self.assertRaisesRegex(ValueError,'unexpected receipt after setup error'): self.cleanup(evidence,trial,run=fake)
+                    (evidence/name).unlink()
+                    (evidence/name).symlink_to('launcher.json')
+                    with self.assertRaisesRegex(ValueError,'unexpected receipt after setup error'): self.cleanup(evidence,trial,run=fake)
+                    (evidence/name).unlink()
+            # A second registered project, a remaining docker resource and a wrong host all refuse.
+            second=(evidence.name+'-'+trial).lower()+'__verifier__trial'
+            extra=evidence/'projects'/(release.digest(second.encode())+'.json')
+            extra.write_text(json.dumps({'execution_id':evidence.name,'compose_project':second}))
+            with self.assertRaises(ValueError): self.cleanup(evidence,trial,run=fake)
+            extra.unlink()
+            remaining=lambda *args,**kw: SimpleNamespace(returncode=0,stdout='leftover\n')
+            with self.assertRaisesRegex(ValueError,'owned resources remain or unknown'): self.cleanup(evidence,trial,run=remaining)
+            (evidence/'launcher.json').write_text(json.dumps({'prerequisites':{'host':'codex'}}))
+            with self.assertRaisesRegex(ValueError,'Claude-only'): self.cleanup(evidence,trial,run=fake)
+            (evidence/'launcher.json').write_text(json.dumps({'prerequisites':{'host':'claude'}}))
+            (evidence/'agent-compose-up.json').unlink()
+            with self.assertRaises((ValueError,OSError)): self.cleanup(evidence,trial,run=fake)

@@ -3,8 +3,11 @@
 This workspace contains model-free controls and review-gated Harbor diagnostics
 for the subscription-backed Codex CLI. It is outside the installed plugin.
 Each result applies to its frozen case, candidate and verifier; a cached
-assessment does not replace an original online result. Claude and cross-vendor
-runtime acceptance remain deferred.
+assessment does not replace an original online result. Two live Claude runs of the
+installed-role case exist; by operator decision the regrade of attempt 11 under
+`installed-role-claude-verifier-v3` (`new_live_execution` false, online grade
+kept, `full_test_s69` still reported pending) is TEST-S69's Claude row.
+Cross-vendor runtime acceptance remains pending.
 
 The [Planar evaluation notes](planar/README.md#case-and-experiment-status)
 distinguish historical smoke cases, the current-lineage snapshot, revision
@@ -69,6 +72,10 @@ A live diagnostic requires a matching independent gate and explicit paths:
 make evals-run EVALS_PROJECT_DIR='/path/to/selected/project' AUTH_FILE='/path/to/auth.json' REVIEW_FILE='/path/to/review.json'
 ```
 
+For a Claude run, create the private token file for `AUTH_FILE` with
+`make evals-claude-token` (interactive; it runs `claude setup-token`). The file
+lives outside the repository and no agent reads it.
+
 The launcher enforces the existing gate and returns its diagnostic exit status.
 New project-owned plans and runs require an explicit selected project directory:
 set `EVALS_PROJECT_DIR` for Make or `PLANAR_EVALS_PROJECT_DIR` for direct
@@ -123,9 +130,61 @@ for reproduction, live mechanics and limits.
 The portable next-case mapping and offline historical snapshot replay procedure are in [Planar evaluations](planar/README.md). Local scratch evidence is provenance for the proposed recovery case, not a required clone dependency or a substitute for a reviewed fixture.
 
 The portable suite includes fixture, verifier, admission, release and bounded
-collection controls for the source-prepared
+collection controls for the
 `installed-role-smoke-v2` case. Run them alone with
 `python3 -m unittest discover -s evals/planar/cases/installed-role-smoke-v2`.
 Source integrations include gated admission, bounded framework collection and
 a separate verifier. Synthetic controls do not establish a live case or
 TEST-S69 acceptance; independent review and a separately gated live run remain.
+
+## Claude host
+
+The `installed-role-smoke-v2` case also carries a Claude binding, a second
+Harbor task directory at `planar/cases/installed-role-smoke-v2/claude/`. It is
+the same case: the fixture, request, expected result and stop point are shared,
+and the case digest covers both directories. The binding is selected only with
+`--host claude`; every other command, including `make evals-run`, passes no
+host and stays on Codex; that is about host selection only, because the shared
+case files, the Codex `task.toml` and the Codex verifier were also changed. The subscription login route is the `claude setup-token` token file passed as
+`--auth-file`. Its two image IDs are bound in `claude/task.toml`; the Claude and
+the Codex verifier images (`claude/task.toml` `sha256:28c56194...a84`, `task.toml`
+`sha256:d195db04...0f95`) were built before the attempt-12 verifier source, so
+they must be rebuilt and rebound, with a refreeze and a new one-use gate, before
+any further gate or live run. With both bound, the secret-free dry-run plan,
+which starts no model process, is:
+
+```sh
+PLANAR_EVALS_PROJECT_DIR="/path/to/selected/project" \
+  uv run --project evals --locked python evals/planar/adapters/launch.py --case installed-role-smoke-v2 --host claude
+```
+
+Evidence: two live Claude runs exist. Attempt 10 (execution
+`planar-t044-c93154c49257498aa690e570ce6b9409`, verifier image
+`sha256:c6736af9be49ae30a418387314cd5c52c1166b6ec00d60bcecac3e033e743bf3`,
+`installed-role-claude-verifier-v1`) graded `behavioral_failure`, `dispatch order
+mismatch`. Attempt 11 (execution `planar-t044-c92a6dbf976842aa87905c999eaff134`,
+case digest `b1b3fa152dcfebf9f66d02bbbe846893f4792da0a665433f57014d9d52577bb2`,
+verifier image
+`sha256:28c5619497e0a6ac91ccdc3a0714fa0f46d259087a34429507df83b1ad3b2a84`,
+`installed-role-claude-verifier-v2`) graded `behavioral_failure`, `resolved role
+binding mismatch`; both online grades are kept unchanged. The regrade of the
+retained attempts 10 and 11 under `installed-role-claude-verifier-v3` gives
+`pass` with `new_live_execution` false, and by the operator's decision of
+2026-11-20 that regrade of attempt 11 is TEST-S69's Claude row. The limits: it
+is a regrade, not a new live run; the historical online result stays; the
+regrade output still reports `full_test_s69: pending`. The Codex row stands on
+the live pass of attempt 9 (execution `a9d4475a3fd246d58ef93d387d523404`, case
+digest `91d17e1fb0231563013768624b4698c624a04946e9f7b13768860fdd734f2d19`,
+agent image
+`sha256:06e95472c9fb2a7ab49c50b0f2c87f5f1006aa33397ef17715a75164458b7ed2`,
+verifier image `sha256:d195db04bd9c8ee84dbea09c7591f796878171f2bcbf1a5d8115d6eb01d60f95`),
+released after independent review, and its regrade, with the retained attempts
+5 and 6, under `installed-role-verifier-v2` (`pass`, `new_live_execution`
+false). Both rows are bound to candidate inventory `sha256`
+`587dd47229fd47b5fc03592c9ba01b3dacd01875e066cff9bfb665dc52971014`. Each row is
+bound to the case digest recorded in its own plan and gate; the current
+working-tree case digest differs from all of them, because later attempts
+changed the case files.
+
+The [case notes](planar/cases/installed-role-smoke-v2/README.md#claude-row)
+give the layout, pins and build commands.

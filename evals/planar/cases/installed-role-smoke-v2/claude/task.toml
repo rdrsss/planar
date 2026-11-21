@@ -1,0 +1,30 @@
+schema_version = "1.3"
+artifacts = ["/workspace/home"]
+
+[task]
+name = "planar/installed-role-smoke-v2"
+description = "Installed run skill and fresh worker, stopped after worker-done"
+authors = []
+keywords = ["planar", "claude"]
+
+[agent]
+timeout_sec = 600
+
+[environment]
+docker_image = "sha256:bc75a6a9d5475831d269e44a9c228a79579454ae8ef5e77a70d9761a5732acc3"
+build_timeout_sec = 600
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[verifier]
+timeout_sec = 60
+environment_mode = "separate"
+
+[verifier.environment]
+docker_image = "sha256:28c5619497e0a6ac91ccdc3a0714fa0f46d259087a34429507df83b1ad3b2a84"
+network_mode = "no-network"
+build_timeout_sec = 600
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240

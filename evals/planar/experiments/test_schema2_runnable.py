@@ -346,6 +346,21 @@ class RunnableReview(unittest.TestCase):
                     token=codex_run._ACTIVE_ADMISSION.set(records.resolve())
                     try:
                         self.assertEqual(codex_run.shared_pending(records),[])
+                        # A settings change after release must not reopen the record.
+                        import dataclasses
+                        later=dataclasses.replace(self.context,settings_file_sha256='0'*64)
+                        self.assertNotEqual(later.digest(),self.context.digest())
+                        with patch.object(launch,'context',return_value=later):
+                            self.assertEqual(codex_run.shared_pending(records),[])
+                            self.assertEqual(schema2_execution.reconcile_runnable(out,manifest['identity'],reserved['execution_id'],gate_path,_records=records,published=True)['status'],'pass')
+                            # The strict (live) check still refuses the changed context.
+                            self.assertIsNone(schema2_execution.reconcile_runnable(out,manifest['identity'],reserved['execution_id'],gate_path,_records=records))
+                            with self.assertRaises(schema2.Invalid): runnable.validate_context(manifest)
+                            self.assertEqual(runnable.validate_context(manifest,published=True),manifest['configuration']['selection_context'])
+                        # Recorded context fields that disagree are refused in published mode.
+                        for key,value in (('selection_context_sha256','0'*64),('selection_context',{**manifest['configuration']['selection_context'],'settings_file_sha256':'0'*64}),('selection_context',{**manifest['configuration']['selection_context'],'layout_kind':'legacy-reviews'}),('selection_context',None)):
+                            bad=copy.deepcopy(manifest); bad['configuration'][key]=value
+                            with self.assertRaises(schema2.Invalid): runnable.validate_context(bad,published=True)
                         shared=records/(reserved['execution_id']+'.start.json'); shared_bytes=shared.read_bytes()
                         for contract in (None,'planar-schema2-runnable-v1'):
                             altered=schema2.read_record(shared)
@@ -357,6 +372,11 @@ class RunnableReview(unittest.TestCase):
                         for key in ('runnable_contract','selection_context_sha256','selection_source'): altered.pop(key)
                         shared.write_bytes(pv.canonical(altered))
                         self.assertEqual(len(codex_run.shared_pending(records)),1)
+                        shared.write_bytes(shared_bytes)
+                        altered=json.loads(shared_bytes); altered['selection_source']='other source'
+                        shared.write_bytes(pv.canonical(altered))
+                        with patch.object(launch,'context',return_value=later):
+                            self.assertEqual(len(codex_run.shared_pending(records)),1)
                         shared.write_bytes(shared_bytes)
                         stop=folder/'account-stop.json'; stop.write_text('{}')
                         self.assertEqual(len(codex_run.shared_pending(records)),1); stop.unlink()

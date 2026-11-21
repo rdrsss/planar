@@ -189,7 +189,7 @@ def _record_unreconciled(root, reservation_id):
         return {'execution_id':reservation_id,'status':'incomplete','stop_account':True}
 
 
-def reconcile_runnable(root, identity, reservation_id, gate_path, *, _records=None, _controller_held=False):
+def reconcile_runnable(root, identity, reservation_id, gate_path, *, _records=None, _controller_held=False, published=False):
     """Reconcile portable provenance before invoking existing native reconciler."""
     import fcntl, sys
     from contextlib import nullcontext
@@ -206,7 +206,7 @@ def reconcile_runnable(root, identity, reservation_id, gate_path, *, _records=No
         initial_manifest=schema2.validate(root,identity)
         initial_context=launch.context()
         if initial_manifest.get('runnable_contract')==schema2_runnable.CONTRACT:
-            schema2_runnable.validate_context(initial_manifest)
+            schema2_runnable.validate_context(initial_manifest, published=published)
         elif initial_manifest.get('runnable_contract') != schema2_runnable.LEGACY_CONTRACT or initial_context.layout_kind not in ('legacy-reviews','override-jobs'):
             raise ValueError('exact historical or v2 authority required')
         elif (root/'controller.lock').is_symlink() or not (root/'controller.lock').is_file():
@@ -221,7 +221,7 @@ def reconcile_runnable(root, identity, reservation_id, gate_path, *, _records=No
             r=schema2.read_record(reservation_path)
             contract=r.get('runnable_contract'); is_v2=contract==schema2_runnable.CONTRACT
             if contract not in (schema2_runnable.CONTRACT,schema2_runnable.LEGACY_CONTRACT): raise ValueError('unknown runnable contract')
-            if is_v2: schema2_runnable.validate_context(manifest)
+            if is_v2: schema2_runnable.validate_context(manifest, published=published)
             elif launch.context().layout_kind not in ('legacy-reviews','override-jobs'): raise ValueError('historical layout required')
             schema2_runnable.closed(r,schema2_runnable.RESERVATION_FIELDS | (schema2_runnable.CONTEXT_FIELDS if is_v2 else set()))
             if manifest.get('runnable_contract')!=contract or r['experiment_identity']!=identity or r['reservation_id']!=reservation_id or r['execution_id']!=reservation_id: raise ValueError('reservation mismatch')

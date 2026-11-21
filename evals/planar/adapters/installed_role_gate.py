@@ -35,6 +35,23 @@ def expected(snapshot, execution_id, expiry, effective_config):
         raise ValueError('reservation or effective configuration mismatch')
     if not re.fullmatch(r'sha256:[0-9a-f]{64}', snapshot.get('verifier_image_id') or ''):
         raise ValueError('independently reviewed verifier image is required')
+    if snapshot.get('host') == 'claude':
+        # A gate for one host never validates for the other: the schema differs.
+        import smoke_claude
+        return {'schema': 'installed-role-gate-claude-v1', 'verdict': 'approve', 'max_attempts': 1,
+                'case': snapshot['case'], 'execution_id': execution_id, 'expires_at': expiry,
+                'candidate_sha256': snapshot['candidate_sha256'], 'case_sha256': snapshot['case_sha256'],
+                'implementation_sha256': snapshot['implementation_sha256'],
+                'configuration_sha256': snapshot['configuration_sha256'],
+                'effective_configuration_sha256': effective_hash,
+                'account_scope_id': prerequisites['account_scope_id'],
+                'fixture_manifest_sha256': prerequisites['fixture']['manifest_sha256'],
+                'selection_context': prerequisites['selection_context'],
+                'image_id': snapshot['image_id'],
+                'verifier_image_id': snapshot['verifier_image_id'],
+                'harbor_version': snapshot['harbor_version'], 'host': 'claude', 'claude_version': snapshot['claude_version'],
+                'model': smoke_claude.MODEL, 'effort': smoke_claude.EFFORT, 'auth_route': smoke_claude.AUTH_ROUTE,
+                'budgets_seconds': budget}
     return {'schema': 'installed-role-gate-v1', 'verdict': 'approve', 'max_attempts': 1,
             'case': snapshot['case'], 'execution_id': execution_id, 'expires_at': expiry,
             'candidate_sha256': snapshot['candidate_sha256'], 'case_sha256': snapshot['case_sha256'],
@@ -135,7 +152,7 @@ def verify_runtime(evidence, case, candidate):
         raise ValueError('runtime admission mismatch')
     if (records/(eid+'.closed.json')).exists() or (records/(eid+'.resolved.json')).exists(): raise ValueError('runtime admission already released')
     snapshot=launch.plan('installed-role-smoke-v2',candidate_root=candidate,case_root=case,
-        trial_deadline=pre['budgets_seconds']['job'],effort='medium',execution_id=eid,absolute_deadline=pre['absolute_deadline'],runtime_recheck=True)
+        trial_deadline=pre['budgets_seconds']['job'],effort='medium',execution_id=eid,absolute_deadline=pre['absolute_deadline'],runtime_recheck=True,host=pre.get('host','codex'))
     # A runtime recheck needs enough time for agent, verifier and cleanup, not
     # the entire original preflight budget again.
     binding=expected_runtime(snapshot,eid,pre['absolute_deadline'],config)

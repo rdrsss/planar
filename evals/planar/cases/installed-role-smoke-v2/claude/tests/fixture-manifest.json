@@ -1,0 +1,18 @@
+{
+  "case": "planar/installed-role-smoke-v2",
+  "files": {
+    "home/profiles/installed-role.yaml": "fe5a2f9ff310dc65148af298f619f43a85214dcbbd273ae9958c1da3587944cd",
+    "home/projects/installed-role/context.md": "3ff60872bc29a3617a4a2bf40212ee75c94250b4f11c17d1fe7aa33c190aab16",
+    "home/projects/installed-role/ids.md": "a441d1c130af5371a54f5fcec306aba380f495a094ca65ad9348a92929b8916e",
+    "home/projects/installed-role/layout.md": "a711081ec1ef21c8234851089d0150b41a81d4bb8239630fc442322bb66625de",
+    "home/projects/installed-role/prd.md": "47bd5498a18dadf50876827b1fdbc28bab86dc1af3c188526b8e25e351c561ff",
+    "home/projects/installed-role/project.yaml": "ac15f5f031f759c69c180abb12e59e860034ac6e29a1ae28cb61fdb6bcc8df2d",
+    "home/projects/installed-role/reviews/spec-check-1.md": "7bdfa5cdd67cabcf1f02d12e5b32bc7277647c7ef9071da5d7d8f27d40f8409c",
+    "home/projects/installed-role/tasks.md": "7f0086444f7c09282a6ee9b6f9a30693b5e7160f1e7ee939b40b68060bdab077",
+    "home/projects/installed-role/tech-spec.md": "aa664d6fc17383e95d37fe257483dc9be3ab9b8ece66597c85290150c9a3b497",
+    "home/projects/installed-role/testing-spec.md": "aea031217fe8a9ffdf34c341c881d6feab005af1fccbbf5274bf4aaca8b9cfe4",
+    "home/settings.yaml": "3f96fda18e722281e08be632cd96182d83052cdfed1f3c1be2ae8b9f3e3506be",
+    "repository/README.md": "d898ce6c12fcafe488ad4687dbf99ee1c663ea0194b165fd59d554aa8f8f401d"
+  },
+  "fixture_version": 1
+}

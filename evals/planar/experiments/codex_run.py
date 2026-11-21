@@ -87,7 +87,7 @@ def shared_pending(records, *, _held_controller=None):
                 if marker.parent.is_symlink() or marker.is_symlink() or not marker.is_file() or marker.read_bytes()!=b'reserved\n': return False
                 dispatch=schema2.read_record(folder/'dispatch.json'); evidence=launch.jobs_root()/('planar-t044-'+eid)
                 if dispatch.get('evidence')!=str(evidence) or (evidence/'recovery-required').exists() or (evidence/'recovery-required').is_symlink(): return False
-                outcome=schema2_execution.reconcile_runnable(root,receipt['experiment_identity'],eid,receipt['gate_path'],_records=records,_controller_held=(_held_controller == root.resolve()))
+                outcome=schema2_execution.reconcile_runnable(root,receipt['experiment_identity'],eid,receipt['gate_path'],_records=records,_controller_held=(_held_controller == root.resolve()),published=True)
                 return outcome is not None and outcome['status']=='pass' and outcome['stop_account'] is False
             if data.get('runnable_contract')=='planar-schema2-runnable-v1':
                 if launch.context().layout_kind not in ('legacy-reviews','override-jobs'): return False

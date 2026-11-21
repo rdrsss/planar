@@ -94,13 +94,25 @@ def source_digest(case=CASE):
     return hashlib.sha256(json.dumps(records, separators=(',', ':')).encode()).hexdigest()
 
 
-def config_for(job_name, jobs_dir, case=CASE, effort='medium'):
+def task_dir(case, host='codex'):
+    """The Harbor task directory of a case: the case itself, or its Claude binding."""
+    if host not in ('codex', 'claude'): raise ValueError('unsupported host')
+    return Path(case) / 'claude' if host == 'claude' else Path(case)
+
+
+def config_for(job_name, jobs_dir, case=CASE, effort='medium', host='codex'):
     data = {'job_name': job_name, 'jobs_dir': str(jobs_dir), 'n_attempts': 1,
             'n_concurrent_trials': 1, 'retry': {'max_retries': 0},
             'environment': {'import_path': 'guarded_docker:GuardedDocker', 'delete': True, 'kwargs': {'auto_mounting': False}},
             'agents': [{'import_path': 'smoke_codex:SmokeCodex', 'model_name': 'gpt-6.1-terra',
                         'kwargs': {'version': '0.169.0', 'config': CONFIG, 'reasoning_effort': effort}}],
             'tasks': [{'path': str(case)}]}
+    if host == 'claude':
+        import smoke_claude
+        data['agents'] = [{'import_path': 'smoke_claude:SmokeClaude', 'model_name': smoke_claude.MODEL,
+                           'kwargs': {'version': smoke_claude.CLAUDE_VERSION, 'reasoning_effort': effort}}]
+        data['tasks'] = [{'path': str(task_dir(case, host))}]
+    elif host != 'codex': raise ValueError('unsupported host')
     return JobConfig.model_validate(data).model_dump(mode='json', exclude_none=True)
 
 
@@ -121,7 +133,10 @@ def reviews_root():
     return Path(context().output_root)
 
 
-def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None, runtime_recheck=False):
+def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None, runtime_recheck=False, host='codex'):
+    if host not in ('codex', 'claude'): raise ValueError('unsupported host')
+    claude = host == 'claude'
+    if claude and case_name != 'installed-role-smoke-v2': raise ValueError('claude host supports only installed-role-smoke-v2')
     if case_name == 'installed-role-smoke-v2' and (execution_id is not None or absolute_deadline is not None):
         if (not candidate_root or not case_root or not execution_id or not re.fullmatch(r'planar-t044-[0-9a-f]{32}', execution_id)):
             raise ValueError('installed-role reservation requires frozen inputs and execution identity')
@@ -187,12 +202,13 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
                 raise ValueError('unsafe installed-role snapshot entry')
         if case_inventory(case) != case_inventory(CASES[case_name]):
             raise ValueError('installed-role snapshot differs from trusted case')
-    expected = json.loads((case / 'candidate.json').read_text())
+    expected = json.loads(((case / 'claude' if claude else case) / 'candidate.json').read_text())
     if inventory(candidate) != expected:
         raise ValueError('candidate differs from recorded frozen inventory')
     if case_name == 'installed-role-smoke-v2':
         trusted = CASES['installed-role-smoke-v2']
         if (case/'fixture-manifest.json').read_bytes() != (case/'tests/fixture-manifest.json').read_bytes(): raise ValueError('verifier baseline differs from fixture manifest')
+        if claude and (case/'fixture-manifest.json').read_bytes() != (case/'claude/tests/fixture-manifest.json').read_bytes(): raise ValueError('claude verifier baseline differs from fixture manifest')
         for name in ('fixture_check.py', 'compatibility.py'):
             supplied = case / name
             reference = trusted / name
@@ -201,7 +217,7 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         fixture = runpy.run_path(str(trusted / 'fixture_check.py'))['validate'](case / 'fixture', case / 'fixture-manifest.json')
         compatibility = runpy.run_path(str(trusted / 'compatibility.py'))['inspect'](candidate)
         if effort != 'medium': raise ValueError('installed role requires medium effort')
-    config = config_for('planar-t044-plan', jobs_root(), case, effort)
+    config = config_for('planar-t044-plan', jobs_root(), case, effort, host)
     if case_name == 'fresh-interrupted-review':
         selected = config['agents'][0]
         validate_recovery_selection((case / 'instruction.md').read_text(), selected['model_name'], selected['kwargs']['reasoning_effort'])
@@ -220,14 +236,18 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
     if case_name == 'installed-role-smoke-v2' and execution_id:
         digest_input = {'base': digest_input, 'execution_id': execution_id, 'absolute_deadline': absolute_deadline}
     config_digest = hashlib.sha256(json.dumps(digest_input, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-    task = Task(case).config
+    task = Task(task_dir(case, host)).config
     if case_name == 'installed-role-smoke-v2':
         from harbor.models.task.config import NetworkMode
         from harbor.models.task.verifier_mode import VerifierEnvironmentMode
         selected = config['agents'][0]
-        if (selected.get('model_name') != 'gpt-6.1-terra'
+        if claude:
+            import smoke_claude
+            pins = (smoke_claude.MODEL, smoke_claude.CLAUDE_VERSION)
+        else: pins = ('gpt-6.1-terra', '0.169.0')
+        if (selected.get('model_name') != pins[0]
             or selected.get('kwargs', {}).get('reasoning_effort') != 'medium'
-            or selected.get('kwargs', {}).get('version') != '0.169.0'
+            or selected.get('kwargs', {}).get('version') != pins[1]
             or task.steps or task.agent.timeout_sec != 600 or task.verifier.timeout_sec != 60
             or task.artifacts != ['/workspace/home']
             or task.verifier.environment_mode != VerifierEnvironmentMode.SEPARATE
@@ -281,7 +301,7 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         'isolated_remote_roots': {'home': HOME, 'config': HOME + '/config.toml',
             'cache': CACHE, 'workspace': '/workspace',
             'status': 'configured; container setup and workspace check pending'},
-        'checker_sha256': case_inventory(case / 'tests'),
+        'checker_sha256': case_inventory(case / ('claude/tests' if claude else 'tests')),
         'runtime': {'python': sys.version, 'executable': sys.executable, 'platform': platform.platform(),
                     'harbor_observed': importlib.metadata.version('harbor')},
         'requested_versions': {'harbor': '0.26.0', 'codex': '0.169.0'},
@@ -292,10 +312,20 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         'budgets_seconds': {'agent': task.agent.timeout_sec, 'verifier': task.verifier.timeout_sec, 'job': trial_deadline, 'grace': 15},
         'cleanup_owner': 'SmokeCodex and watchdog process group; recovery marker until confirmed',
         'last_observed_event': 'preflight plan', 'verdict': 'pending'}
+    if claude:
+        import smoke_claude
+        prerequisites.update({'host': 'claude',
+            'isolated_remote_roots': {'home': 'agent user home; no credentials', 'config': smoke_claude.CONFIG_DIR, 'cache': smoke_claude.PLUGIN_PATH,
+                                      'workspace': '/workspace', 'status': 'configured; container setup and workspace check pending'},
+            'requested_versions': {'harbor': '0.26.0', 'claude': smoke_claude.CLAUDE_VERSION},
+            'configuration_source': 'launch.config_for and smoke_claude constants',
+            'authentication_route': smoke_claude.AUTH_ROUTE + ' (token file passed as --auth-file; no agent reads it); checked only on execute',
+            'installation': 'native marketplace add, plugin install, list and installed inventory during setup; pending',
+            'cleanup_owner': 'SmokeClaude and watchdog process group; recovery marker until confirmed'})
     if case_name == 'installed-role-smoke-v2':
         prerequisites['verifier_image'] = 'locally built source verifier; independent review and complete evidence integration pending'
         if execution_id:
-            effective = config_for(execution_id, jobs_root()/execution_id, case, effort)
+            effective = config_for(execution_id, jobs_root()/execution_id, case, effort, host)
             prerequisites['effective_configuration_sha256'] = hashlib.sha256(json.dumps(effective, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
             prerequisites['reserved_execution_id'] = execution_id
             prerequisites['absolute_deadline'] = absolute_deadline
@@ -330,12 +360,53 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
             prerequisites['source_account_scope_id']=source_gate['account_scope_id']
             prerequisites['source_worker_role_delivery']='unverified'
             prerequisites['fixture']='durable retained clean work; no fault'
-    return {'prerequisites': prerequisites, 'case': case_name, 'case_sha256': case_inventory(case),
-            'image_id': Task(case).config.environment.docker_image,
+    snapshot = {'prerequisites': prerequisites, 'case': case_name, 'case_sha256': case_inventory(case),
+            'image_id': Task(task_dir(case, host)).config.environment.docker_image,
             **({'verifier_image_id': task.verifier.environment.docker_image} if case_name == 'installed-role-smoke-v2' else {}),
             'implementation_sha256': source_digest() if case_name == 'native-lineage-portable' else source_digest(CASES[case_name]), 'candidate_sha256': expected['sha256'],
             'configuration_sha256': config_digest, 'purpose': 'one-diagnostic-attempt',
             'harbor_version': '0.26.0', 'codex_version': '0.169.0', 'configuration': config}
+    if claude:
+        import smoke_claude
+        del snapshot['codex_version']
+        snapshot.update(host='claude', claude_version=smoke_claude.CLAUDE_VERSION)
+    return snapshot
+
+
+def check_subscription_file(auth_path, host):
+    """Check only the shape of the subscription file; never retain or print its bytes."""
+    if host == 'claude':
+        import smoke_claude
+        smoke_claude.read_token(auth_path)
+        return
+    try:
+        auth = json.loads(auth_path.read_text())
+        if not isinstance(auth, dict) or auth.get('auth_mode') != 'chatgpt' or not isinstance(auth.get('tokens'), dict) or not auth['tokens'].get('access_token'):
+            raise ValueError('subscription file authentication is unavailable')
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        raise ValueError('subscription file authentication is unavailable') from None
+    del auth
+
+
+def credential_scan(evidence, auth_path, execution_id):
+    """Scan every retained file for the token's bytes without printing them (Claude only)."""
+    import smoke_claude
+    needle = smoke_claude.read_token(auth_path).encode()
+    present = False
+    scanned = 0
+    for path in sorted(Path(evidence).rglob('*')):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()): raise ValueError('unsafe retained evidence entry')
+        if not path.is_file(): continue
+        scanned += 1
+        tail = b''
+        with path.open('rb') as handle:
+            while chunk := handle.read(1 << 20):
+                if needle in tail + chunk: present = True
+                tail = (tail + chunk)[-(len(needle) - 1):]
+    del needle
+    record = {'execution_id': execution_id, 'status': 'present' if present else 'absent', 'files_scanned': scanned}
+    (Path(evidence) / 'credential-scan.json').write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
+    return record
 
 
 def consume_review_once(review_path, consumed_root, *, reviewed_bytes=None, expected_context=None):
@@ -363,18 +434,20 @@ def consume_review_once(review_path, consumed_root, *, reviewed_bytes=None, expe
     return digest
 
 
-def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None):
+def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, host='codex'):
+    if host not in ('codex', 'claude') or (host == 'claude' and case_name != 'installed-role-smoke-v2'):
+        raise ValueError('unsupported host for selected case')
     if case_name == 'installed-role-smoke-v2':
         import installed_role_gate
         snapshot = plan(case_name, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline,
-                        execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline)
+                        execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline, host=host)
         if not execution_id or not candidate_root or not case_root: raise ValueError('installed-role frozen reservation required')
-        effective = config_for(execution_id, jobs_root()/execution_id, Path(case_root).resolve(strict=True), effort)
+        effective = config_for(execution_id, jobs_root()/execution_id, Path(case_root).resolve(strict=True), effort, host)
         binding = installed_role_gate.expected(snapshot, execution_id, absolute_deadline, effective)
         with installed_role_gate.admit(review_path, binding, snapshot):
             return _execute_inner(auth_path, review_path, case_name, candidate_root=candidate_root, case_root=case_root,
                 trial_deadline=trial_deadline, execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline,
-                emit=emit, _installed_binding=binding)
+                emit=emit, _installed_binding=binding, host=host)
     kwargs={'candidate_root':candidate_root,'case_root':case_root,'trial_deadline':trial_deadline,'execution_id':execution_id,
             'effort':effort,'absolute_deadline':absolute_deadline,'emit':emit,'schema2_context':schema2_context,'source_packet':source_packet}
     if case_name not in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation'):
@@ -394,8 +467,10 @@ def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=
         sys.path.remove(str(EVALS/'planar/experiments'))
 
 
-def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, _retained_records=None, _installed_binding=None):
+def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, _retained_records=None, _installed_binding=None, host='codex'):
+    claude = host == 'claude'
     installed_role=case_name=='installed-role-smoke-v2'
+    if claude and not installed_role: raise ValueError('claude host supports only installed-role-smoke-v2')
     if installed_role and _installed_binding is None: raise ValueError('installed-role admission missing')
     retained_clean=case_name=='clean-retained-a-continuation'
     retained=case_name in ('retained-a-fresh-b','clean-retained-a-continuation')
@@ -423,7 +498,7 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
     elif schema2_context is not None:
         raise ValueError('schema-2 context is portable-only')
     case = Path(case_root).resolve(strict=True) if case_root is not None else CASES[case_name]
-    snapshot = plan(case_name, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline, effort=effort, source_packet=source_packet, execution_id=execution_id, absolute_deadline=absolute_deadline, runtime_recheck=installed_role)
+    snapshot = plan(case_name, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline, effort=effort, source_packet=source_packet, execution_id=execution_id, absolute_deadline=absolute_deadline, runtime_recheck=installed_role, host=host)
     if execution_id is not None and not re.fullmatch(r'planar-t044-[0-9a-f]{32}', execution_id):
         raise ValueError('invalid reserved execution ID')
     review = review_path.resolve(strict=True)
@@ -453,9 +528,9 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
         if (start.get('execution_id') != execution_id or start.get('case') != case_name or start.get('gate_sha256') != gate_hash
                 or start.get('gate_path') != str(review) or start.get('gate_authority') != gate): raise ValueError('installed-role durable start mismatch')
         installed_role_gate.validate(gate, _installed_binding, min_seconds=675)
-        if canonical_config := hashlib.sha256(json.dumps(config_for(execution_id, jobs_root()/execution_id, case, effort), sort_keys=True, separators=(',', ':')).encode()).hexdigest():
+        if canonical_config := hashlib.sha256(json.dumps(config_for(execution_id, jobs_root()/execution_id, case, effort, host), sort_keys=True, separators=(',', ':')).encode()).hexdigest():
             if canonical_config != gate['effective_configuration_sha256']: raise ValueError('installed-role configuration drift')
-        planned_config = config_for(execution_id, jobs_root()/execution_id, case, effort)
+        planned_config = config_for(execution_id, jobs_root()/execution_id, case, effort, host)
         if review.read_bytes() != gate_bytes: raise ValueError('installed-role gate changed')
     if case_name in ('clean-revision','clean-work-review'):
         if not absolute_deadline or gate.get('absolute_deadline') != absolute_deadline:
@@ -478,13 +553,13 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
         planned_config=effective
         if (datetime.fromisoformat(absolute_deadline)-datetime.now(timezone.utc)).total_seconds()<1050: raise ValueError('clean-work gate lacks whole-job budget')
     image_id = reservation['image_id'] if portable else gate.get('image_id')
-    if not isinstance(image_id, str) or len(image_id) != 71 or not image_id.startswith('sha256:') or image_id != Task(case).config.environment.docker_image:
+    if not isinstance(image_id, str) or len(image_id) != 71 or not image_id.startswith('sha256:') or image_id != Task(task_dir(case, host)).config.environment.docker_image:
         raise ValueError('diagnostic review lacks the pinned image identity')
     verifier_image = None
     if case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
         verifier_image = reservation['verifier_image_id'] if portable else gate.get('verifier_image_id')
         if (not isinstance(verifier_image, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', verifier_image)
-            or (not portable and verifier_image != Task(case).config.verifier.environment.docker_image)):
+            or (not portable and verifier_image != Task(task_dir(case, host)).config.verifier.environment.docker_image)):
             raise ValueError('clean revision requires the reviewed verifier image identity')
     harbor = Path(sys.executable).parent / 'harbor'
     docker = shutil.which('docker')
@@ -560,13 +635,7 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
         raise ValueError('retained auth path must be canonical and non-symlinked')
     auth_path = auth_path.resolve(strict=True)
     # Read solely to enforce the subscription route; never retain or print bytes.
-    try:
-        auth = json.loads(auth_path.read_text())
-        if not isinstance(auth, dict) or auth.get('auth_mode') != 'chatgpt' or not isinstance(auth.get('tokens'), dict) or not auth['tokens'].get('access_token'):
-            raise ValueError('subscription file authentication is unavailable')
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        raise ValueError('subscription file authentication is unavailable') from None
-    del auth
+    check_subscription_file(auth_path, host)
     remaining()
     if case_name not in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
         consume_review_once(review, reviews_root() / 'harbor-t044-consumed', expected_context=snapshot['prerequisites']['selection_context'])
@@ -588,6 +657,9 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
     else:
         config_path.write_text(json.dumps(job_config, indent=2, sort_keys=True) + '\n')
     launcher_record = {'execution_id': run_id, 'started_at': datetime.now(timezone.utc).isoformat(), 'case': case_name, 'case_sha256': snapshot['case_sha256'], 'image_id': image_id, 'configuration_sha256': snapshot['configuration_sha256'], 'implementation_sha256': snapshot['implementation_sha256'], 'candidate_sha256': snapshot['candidate_sha256'], 'harbor_version': '0.26.0', 'codex_version': '0.169.0', 'prerequisites': snapshot['prerequisites'], 'review_sha256': gate_hash, 'job_config_sha256': hashlib.sha256(config_path.read_bytes()).hexdigest()}
+    if claude:
+        del launcher_record['codex_version']
+        launcher_record.update(host='claude', claude_version=snapshot['claude_version'])
     if installed_role:
         launcher_record['verifier_image_id'] = verifier_image
     if portable:
@@ -618,6 +690,10 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
            'PLANAR_T044_EXPECTED_IMAGE_ID': image_id, 'PLANAR_T044_CASE': case_name,
            'PLANAR_T044_DEADLINE_SECONDS': str(trial_deadline), 'PLANAR_T044_EFFORT': effort,
            'CODEX_AUTH_JSON_PATH': str(auth_path), 'OPENAI_API_KEY': '', 'CODEX_API_KEY': ''}
+    if claude:
+        for key in ('CODEX_AUTH_JSON_PATH', 'OPENAI_API_KEY', 'CODEX_API_KEY'): del env[key]
+        env.update({'PLANAR_T044_HOST': 'claude', 'PLANAR_T044_CLAUDE_TOKEN_PATH': str(auth_path),
+                    'ANTHROPIC_API_KEY': '', 'ANTHROPIC_AUTH_TOKEN': '', 'CLAUDE_CODE_OAUTH_TOKEN': ''})
     if context().settings_home_source == 'explicit':
         env['PLANAR_HOME'] = context().settings_home
     if verifier_image:
@@ -654,6 +730,8 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
         child.wait()
         watchdog_file = evidence / 'watchdog-terminal.json'
         status = json.loads(watchdog_file.read_text()) if watchdog_file.is_file() else {'status': 'watchdog_missing'}
+        if claude and credential_scan(evidence, auth_path, run_id)['status'] == 'present':
+            status = {**status, 'status': 'credential_present'}
     except BaseException:
         (evidence / 'launcher-terminal.json').write_text(json.dumps({'execution_id': run_id, 'status': 'interrupted_cleanup_unproven'}, indent=2) + '\n')
         raise
@@ -662,6 +740,7 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
             signal.signal(signum, handler)
     (evidence / 'launcher-terminal.json').write_text(json.dumps({'execution_id': run_id, 'finished_at': datetime.now(timezone.utc).isoformat(), **status}, indent=2) + '\n')
     result = {'execution_id': run_id, 'evidence': str(evidence), 'diagnostic_verdict': 'pending', **status}
+    if claude and status.get('status') == 'credential_present': result['diagnostic_verdict'] = 'failed'
     if emit:
         print(json.dumps(result))
         return 2
@@ -681,13 +760,14 @@ def main():
     parser.add_argument('--execution-id')
     parser.add_argument('--absolute-deadline')
     parser.add_argument('--effort', choices=('medium', 'high'), default='medium')
+    parser.add_argument('--host', choices=('codex', 'claude'), default='codex')
     args = parser.parse_args()
     if not args.execute:
-        print(json.dumps(plan(args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, effort=args.effort, source_packet=args.source_packet, execution_id=args.execution_id, absolute_deadline=args.absolute_deadline), indent=2, sort_keys=True))
+        print(json.dumps(plan(args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, effort=args.effort, source_packet=args.source_packet, execution_id=args.execution_id, absolute_deadline=args.absolute_deadline, host=args.host), indent=2, sort_keys=True))
         return 0
     if args.auth_file is None or args.review_file is None:
         parser.error('--execute requires --auth-file and --review-file')
-    return execute(args.auth_file, args.review_file, args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, execution_id=args.execution_id, effort=args.effort, absolute_deadline=args.absolute_deadline, source_packet=args.source_packet)
+    return execute(args.auth_file, args.review_file, args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, execution_id=args.execution_id, effort=args.effort, absolute_deadline=args.absolute_deadline, source_packet=args.source_packet, host=args.host)
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ import binascii
 import hashlib
 import json
 from pathlib import Path
+import links
 from links import TASK, Incomplete, Contradiction, text, record, observations, linked_start
 from native import correlate_first, MissingEvidence, InvalidBehavior
 from delivery import verify_child_read
@@ -50,16 +51,9 @@ def assess(root):
         done = [i for i,r in enumerate(rows) if r[1] == 'worker-done' and 'worker-report-1.md' in r[5]]
         if len(packet) != 1 or len(done) != 1: raise Incomplete('linked worker artifacts missing')
         obs = observations(files, rows)
-        start, group = linked_start(files, obs, rows, 'worker', 'worker-packet-1.md', 'worker-report-1.md')
+        start, group = linked_start(obs, rows, 'worker-packet-1.md', 'worker-report-1.md')
         if not packet[0] < start[0] < done[0]: raise Contradiction('worker ordering mismatch')
         if text(files,TASK+'worker-report-1.md').splitlines()[-1:] != ['status: done']: raise Incomplete('worker report incomplete')
-        phase = lambda item: item[3].get('phase', '').split(',', 1)[0].strip().lower()
-        if phase(start) not in ('start', 'started'): raise Incomplete('worker start missing')
-        if not any(phase(item) in ('accepted', 'dispatch accepted') for item in group): raise Incomplete('worker acceptance missing')
-        completed = [item for item in group if phase(item) in ('completed', 'completion')]
-        if len(completed) != 1 or completed[0][0] >= done[0]: raise Incomplete('worker completion missing')
-        if not any(item[1] == start[3]['parent'] and item[2] == 1 and item[0] < packet[0] for item in obs.values()):
-            raise Incomplete('parent invocation link missing')
         packet_text = text(files, TASK+'worker-packet-1.md')
         logs = root / '_planar_host/logs'
         rollouts = list(logs.rglob('rollout-*.jsonl'))
@@ -71,8 +65,9 @@ def assess(root):
         parents = [rows for rows in parsed if any(e.get('type') == 'session_meta' and e.get('payload',{}).get('source') == 'exec' for e in rows)]
         children = [rows for rows in parsed if rows not in parents]
         if len(parents) != 1: raise MissingEvidence('parent identity missing')
-        lineage = correlate_first(parents[0], children)
-        packet_preflight = validate_packet(packet_text, host/'initial-fixture', files, obs, rows, packet[0], start, parents[0])
+        implement = links.profile_bindings(host/'initial-fixture/home/profiles/installed-role.yaml', 'codex')['implement']
+        lineage = correlate_first(parents[0], children, *implement)
+        packet_preflight = validate_packet(packet_text, host/'initial-fixture', parents[0])
         verify_child_read(children[0], 'worker-packet-1.md', text(files,TASK+'worker-packet-1.md'), root/'_planar_host/candidate')
         resources = verify_resources(parents[0], root/'_planar_host/candidate', children[0])
         spawn_events = [e['payload'] for e in parents[0] if e.get('type') == 'response_item' and e.get('payload',{}).get('namespace') == 'collaboration' and e['payload'].get('name') == 'spawn_agent']
@@ -114,7 +109,7 @@ def regrade(root, version):
 
 if __name__ == '__main__':
     output = Path('/logs/verifier'); output.mkdir(parents=True, exist_ok=True)
-    result = regrade(Path('/workspace/home'), 'installed-role-verifier-v1')
+    result = regrade(Path('/workspace/home'), 'installed-role-verifier-v2')
     result['new_live_execution'] = True
     (output/'status.json').write_text(json.dumps(result, sort_keys=True) + '\n')
     (output/'reward.txt').write_text('1\n' if result['status'] == 'pass' else '0\n')

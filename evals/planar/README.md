@@ -10,7 +10,7 @@ one-use gate and confirmed cleanup.
 
 | Case or path | Available evidence and scope |
 | --- | --- |
-| `cases/installed-role-smoke-v2` | Standalone installed-role diagnostic. The original online verdict remains incomplete, reward 0. An independent offline assessment of the exact retained export accepted the bounded Codex capability row. |
+| `cases/installed-role-smoke-v2` | Standalone installed-role diagnostic. The original online verdict remains incomplete, reward 0. An independent offline assessment of the exact retained export accepted the bounded Codex capability row. The Claude and the refrozen Codex live runs and their regrades are recorded in the capability table below. |
 | `cases/plugin-smoke` | Historical first diagnostic; original online infrastructure error/reward 0 and separate narrower cached assessment. |
 | `cases/native-lineage-smoke` | Historical frozen version-1 lineage/artifact contract with an independently audited online reward 1. |
 | `cases/native-lineage-current` | Separate frozen successor with one independently audited online reward 1 for its bounded lineage/artifact contract. Its name does not select an arbitrary current package. |
@@ -43,11 +43,11 @@ and fixture. Project-local audit files are absent from repository-only clones.
 
 | Capability | Evidence and status |
 | --- | --- |
-| Codex subscription execution | Accepted for the pinned local Docker installed-role case. Codex used subscription authentication. The separate deterministic verifier required no API credentials. |
-| Claude subscription execution | Pending. The accepted Codex case provides no Claude runtime evidence. |
+| Codex subscription execution | Accepted for the pinned local Docker installed-role case. Codex used subscription authentication. The separate deterministic verifier required no API credentials. The older audited run is described above. A later live Codex pass on the refrozen candidate (attempt 9: execution `a9d4475a3fd246d58ef93d387d523404`, case digest `91d17e1fb0231563013768624b4698c624a04946e9f7b13768860fdd734f2d19`, agent image `sha256:06e95472c9fb2a7ab49c50b0f2c87f5f1006aa33397ef17715a75164458b7ed2`, verifier image `sha256:d195db04bd9c8ee84dbea09c7591f796878171f2bcbf1a5d8115d6eb01d60f95`) was released after independent review. Its regrade, with the retained attempts 5 and 6, under `installed-role-verifier-v2` gives `pass` with `new_live_execution` false. |
+| Claude subscription execution | Accepted by regrade for TEST-S69's Claude row (operator decision of 2026-11-20), with limits. Two live runs used Claude Code 2.1.329 and subscription authentication. Attempt 10 (execution `planar-t044-c93154c49257498aa690e570ce6b9409`, case digest `5b0259d6bc6920e493685be2b6da6429ecc432b9b569a6620662e383ca233daa`, verifier image `sha256:c6736af9be49ae30a418387314cd5c52c1166b6ec00d60bcecac3e033e743bf3`, `installed-role-claude-verifier-v1`) graded `behavioral_failure`, `dispatch order mismatch`. Attempt 11 (execution `planar-t044-c92a6dbf976842aa87905c999eaff134`, case digest `b1b3fa152dcfebf9f66d02bbbe846893f4792da0a665433f57014d9d52577bb2`, verifier image `sha256:28c5619497e0a6ac91ccdc3a0714fa0f46d259087a34429507df83b1ad3b2a84`, `installed-role-claude-verifier-v2`) graded `behavioral_failure`, `resolved role binding mismatch`. The regrade of attempt 11 (and 10) under `installed-role-claude-verifier-v3` gives `pass`. Limits: it is a regrade with `new_live_execution` false, no new live Claude run; the historical online `behavioral_failure` is kept (TS-25.6); the regrade output still reports `full_test_s69: pending`. Both rows are bound to candidate inventory `sha256` `587dd47229fd47b5fc03592c9ba01b3dacd01875e066cff9bfb665dc52971014`. |
 | Candidate discovery and bundled reference reads | Accepted for the observed Codex run. The frozen 40-file package and the opened installed skill and reference paths were verified. Automatic activation remains unverified. |
 | Bundled worker dispatch | Accepted for the bounded Codex row. Retained native events link the installed skill and parent role read to a fresh worker, its exact packet read, and its result and report writes. Opaque instruction plaintext and backend identity remain unavailable. |
-| Isolated artifact verification and cleanup | In the audited installed-role run, the separate verifier ran with networking disabled. Its online result remains incomplete, reward 0, with recorded reason `invalid observation time`. Its stricter packet order, read and receipt predicates remain unpassed. A separate versioned offline assessment verified the exact retained artifact and accepted the Codex capability row. Original evidence and grade are unchanged, with independently verified cleanup. |
+| Isolated artifact verification and cleanup | In the audited installed-role run, the separate verifier ran with networking disabled. Its online result remains incomplete, reward 0, with recorded reason `invalid observation time`. Its stricter packet order, read and receipt predicates remain unpassed; preflight, resource and result witnesses come from host receipts and native logs whatever the call form, and observation-file layout does not decide the grade. A separate versioned offline assessment verified the exact retained artifact and accepted the Codex capability row. Original evidence and grade are unchanged, with independently verified cleanup. |
 | Fresh-session recovery | Accepted for the current Codex S63 scope. One fresh receiver ran the first pending check without rerunning the worker; a separate read-only receiver verified the full selected packet and confirmed the completed check remained applicable without rerunning it. The first receiver's omitted packet read remains recorded. |
 | Cross-vendor recovery | Pending. The Codex recovery evidence applies to Codex only. |
 | Quota-stop behavior and experiment continuation | Model-free controls cover declared stops, retries, reporting and a two-revision matrix. One gated Codex context-v2 baseline passed separately. A real quota stop, broader repeated live comparisons and cross-vendor handoffs remain open. |
@@ -58,6 +58,36 @@ records the original installed-role run. The separate
 records the offline Codex assessment. The T-042 and T-046 task reviews record
 the recovery and experiment evidence. The secret-free launch plan below is
 a dry-run control with zero model processes.
+
+## Claude binding of the installed-role case
+
+`cases/installed-role-smoke-v2/claude/` binds the same case to Claude Code
+2.1.329, `claude-sonnet-5-5` at `medium` effort and the `sonnet` Agent-tool
+alias. Two live runs exist and the row is accepted by regrade with the limits in
+the capability table: the model-free controls cover its verifier, launcher
+plan, gate binding, collection and cleanup records. Its
+subscription login route is the `claude setup-token` token file passed as
+`--auth-file`, read only by the launcher, and its agent and verifier image IDs
+are bound in `claude/task.toml`. The Claude verifier image
+(`sha256:28c56194...a84`) and the Codex verifier image in `task.toml`
+(`sha256:d195db04...0f95`) were built before the attempt-12 verifier source, so
+they must be rebuilt and rebound, with a refreeze and a new one-use gate,
+before any further gate or live run. Select it with `--host claude`, which refuses any other case.
+The default host stays Codex: without `--host` the Codex binding is selected.
+The Codex binding's `task.toml` verifier image, the case digest, the plan, gate
+and record inputs, and the verifier and launcher code did change during T-044.
+The current working-tree case digest differs from the digest recorded in each
+live row's own plan and gate, because later attempts changed the case files.
+
+```sh
+PLANAR_EVALS_PROJECT_DIR="/path/to/selected/project" \
+  uv run --project evals --locked python evals/planar/adapters/launch.py --case installed-role-smoke-v2 --host claude
+```
+
+A live run adds `--execute --auth-file <token file> --review-file <gate>` and
+the frozen snapshot, reservation and deadline arguments, under a fresh
+independently reviewed one-use gate. The plan refuses an unbound placeholder
+image.
 
 ## Historical smoke evidence
 

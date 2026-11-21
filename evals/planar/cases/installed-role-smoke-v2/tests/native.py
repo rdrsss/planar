@@ -33,7 +33,7 @@ def _completion(rows):
     return done[0]
 
 
-def _correlate(parents, children, patterns):
+def _correlate(parents, children, patterns, effort='medium'):
     """Correlate only the exact supplied fixture role pattern."""
     if not isinstance(parents, list) or not isinstance(children, list):
         raise MissingEvidence('rollout sets absent')
@@ -79,7 +79,7 @@ def _correlate(parents, children, patterns):
             if args is not None and not isinstance(args, dict): raise MissingEvidence('invalid spawn arguments')
             if args is not None:
                 name = args.get('task_name')
-                if args.get('fork_turns') != 'none' or args.get('model') != model or args.get('reasoning_effort') != 'medium' or not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_]+', name):
+                if args.get('fork_turns') != 'none' or args.get('model') != model or args.get('reasoning_effort') != effort or not isinstance(name, str) or not re.fullmatch(r'[a-z0-9_]+', name):
                     raise InvalidBehavior('spawn configuration mismatch')
                 path = '/root/' + name
             else:
@@ -116,5 +116,6 @@ def correlate(parents, children):
     return _correlate(parents, children, [('gpt-6.1-terra',), ('gpt-6.1-sol',)])
 
 
-def correlate_first(parent, children):
-    return _correlate([parent], children, [('gpt-6.1-terra',)])
+def correlate_first(parent, children, model='gpt-6.1-terra', effort='medium'):
+    # The verifier passes the frozen profile's implement binding; the defaults are today's values.
+    return _correlate([parent], children, [(model,)], effort)

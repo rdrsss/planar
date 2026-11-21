@@ -4,6 +4,7 @@ This module neither creates runnable records nor grants admission. Actual image
 inspection, shared locking, gate consumption and native dispatch remain required.
 """
 import hashlib
+import json
 from pathlib import Path
 import per_variant as pv
 import schema2
@@ -39,12 +40,25 @@ def path_pair(value):
 
 def digest(value): return hashlib.sha256(projection.canonical(value)).hexdigest()
 
-def validate_context(manifest):
+def validate_context(manifest, *, published=False):
+    """Check the selected context; strict mode compares with the current one.
+
+    Published mode (a released record read back, never a new or live run) checks
+    the context recorded at release against its own recorded digest instead.
+    It reads and writes nothing.
+    """
+    configuration = manifest['configuration']
+    if published:
+        recorded = configuration.get('selection_context')
+        if (not isinstance(recorded, dict) or recorded.get('layout_kind') != 'new'
+                or not isinstance(recorded.get('selection_source'), str) or not recorded['selection_source']
+                or configuration.get('selection_context_sha256') != hashlib.sha256(json.dumps(recorded, sort_keys=True, separators=(',', ':')).encode()).hexdigest()):
+            raise schema2.Invalid('recorded selected context mismatch')
+        return recorded
     import sys
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'adapters'))
     import launch
     context = launch.context()
-    configuration = manifest['configuration']
     if context.layout_kind != 'new' or configuration.get('selection_context') != context.identity() or configuration.get('selection_context_sha256') != context.digest():
         raise schema2.Invalid('selected context changed')
     return context

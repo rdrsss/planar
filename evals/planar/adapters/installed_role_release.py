@@ -51,13 +51,25 @@ CORRECTED_PINS={
 }
 
 
+# Claude-only: a trial that failed in agent setup before any model process. The
+# audited execution, its source tree and its raw native files are pinned here.
+SETUP_ERROR_EXECUTION='planar-t044-30ca50c411cb4dc39625039292252738'
+SETUP_ERROR_SOURCE='84c846a9790d0601165b0178c92da21cc6ba63f40251f093f45b852d163d9132'
+SETUP_ERROR_PINS={
+    'gate':'661e5f2ebdb631bcc63c0ca28d70825751108e706b9d2c31f1a4f9763ae6849b',
+    'job':'27ce9369e398da4ea0a01c7441cff4f1f3ce8347f8136bcfc3fbaf5bfd8b58fe',
+    'trial':'b10238857e1840f39532e8a16af203086cfa4e90ccf56d84081b1b51c792d341',
+    'manifest':'4cd6135a382b0d990a282891f70846147b40925fb4a6b727e8f5267034a8dd5d',
+}
+
+
 def incomplete_binding(eid):
     if eid == INCOMPLETE_EXECUTION: return INCOMPLETE_SOURCE, INCOMPLETE_PINS
     if eid == CORRECTED_EXECUTION: return CORRECTED_SOURCE, CORRECTED_PINS
     raise ValueError('incomplete execution mismatch')
 
 
-def native_shape(job, trial, config, start, *, pregrade=False):
+def native_shape(job, trial, config, start, *, pregrade=False, setup_error=False):
     """Validate the single-step Harbor producer and its explicit reward."""
     job_obj=JobResult.model_validate(job); trial_obj=TrialResult.model_validate(trial); cfg=JobConfig.model_validate(config)
     if (str(job_obj.id)!=start['job_id'] or str(trial_obj.id)!=start['trial_id']
@@ -69,9 +81,12 @@ def native_shape(job, trial, config, start, *, pregrade=False):
         or getattr(trial_obj.task_id,'path',None)!=cfg.tasks[0].path): raise ValueError('native identity mismatch')
     if job_obj.trial_results and (len(job_obj.trial_results)!=1 or job_obj.trial_results[0]!=trial_obj): raise ValueError('native job results mismatch')
     stats=job.get('stats',{})
-    if type(job.get('n_total_trials')) is not int or job['n_total_trials']!=1 or any(type(stats.get(k)) is not int or stats[k]!=v for k,v in (('n_completed_trials',1),('n_errored_trials',1 if pregrade else 0),('n_running_trials',0),('n_pending_trials',0),('n_cancelled_trials',0),('n_retries',0))): raise ValueError('native terminal state ambiguous')
+    if pregrade and setup_error: raise ValueError('pregrade and setup error are exclusive')
+    if type(job.get('n_total_trials')) is not int or job['n_total_trials']!=1 or any(type(stats.get(k)) is not int or stats[k]!=v for k,v in (('n_completed_trials',1),('n_errored_trials',1 if pregrade or setup_error else 0),('n_running_trials',0),('n_pending_trials',0),('n_cancelled_trials',0),('n_retries',0))): raise ValueError('native terminal state ambiguous')
     if pregrade:
         return pregrade_shape(job, trial, start)
+    if setup_error:
+        return setup_error_shape(job, trial, start)
     if trial.get('step_results','missing') is not None or trial.get('exception_info','missing') is not None or trial.get('verifier_environment_mode')!='separate' or trial.get('reward_valid') is not True: raise ValueError('native verifier shape invalid')
     rewards=(trial.get('verifier_result') or {}).get('rewards')
     if not isinstance(rewards,dict) or set(rewards)!={'reward'} or type(rewards['reward']) not in (int,float) or rewards['reward'] not in (0,1): raise ValueError('native reward invalid')
@@ -123,6 +138,42 @@ def pregrade_shape(job, trial, start):
     return None
 
 
+def setup_error_shape(job, trial, start):
+    """An ungraded Claude trial that failed in agent setup, before any model process."""
+    exception=trial.get('exception_info')
+    if (any(trial.get(key,'missing') is not None for key in ('agent_result','agent_execution','verifier','verifier_result','step_results'))
+        or trial.get('reward_valid') is not False or trial.get('verifier_environment_mode')!='separate'
+        or not isinstance(exception,dict) or exception.get('exception_type')!='NonZeroAgentExitCodeError'):
+        raise ValueError('setup error shape invalid')
+    message=exception.get('exception_message')
+    if (not isinstance(message,str)
+        or not message.startswith('Command failed (exit 1): python3 -c \'import sys,json; sys.path.insert(0,"/tmp/planar-installed-role/case")')
+        or 'install_fixture.py' not in message or "'git'" not in message or "'init'" not in message):
+        raise ValueError('setup error command invalid')
+    trace=exception.get('exception_traceback')
+    if (not isinstance(trace,str) or not re.search(r'File "[^"\n]*/smoke_claude\.py", line [0-9]+, in _install_installed_role_fixture\n',trace)
+        or not re.search(r'in _setup_agent\n',trace)):
+        raise ValueError('setup error origin invalid')
+    def timestamp(value):
+        try:
+            dt=datetime.fromisoformat(value.replace('Z','+00:00'))
+            if dt.tzinfo is None: raise ValueError()
+            return dt
+        except (TypeError,ValueError,AttributeError): raise ValueError('setup error chronology invalid') from None
+    try:
+        setup=trial['agent_setup']
+        times=[timestamp(trial['started_at']),timestamp(setup['started_at']),timestamp(setup['finished_at']),timestamp(exception['occurred_at']),timestamp(trial['finished_at'])]
+    except (KeyError,TypeError): raise ValueError('setup error chronology missing') from None
+    if times!=sorted(times): raise ValueError('setup error chronology invalid')
+    evals=job.get('stats',{}).get('evals')
+    if not isinstance(evals,dict) or len(evals)!=1: raise ValueError('setup error job evaluation ambiguous')
+    row=next(iter(evals.values()))
+    if (type(row.get('n_trials')) is not int or row['n_trials']!=0 or type(row.get('n_errors')) is not int or row['n_errors']!=1
+        or row.get('reward_stats')!={} or row.get('metrics')!=[] or row.get('pass_at_k')!={}
+        or row.get('exception_stats')!={'NonZeroAgentExitCodeError':[start['trial_name']]}): raise ValueError('setup error job grade ambiguous')
+    return None
+
+
 def historical_digest(source):
     """Rehash frozen inputs without importing or executing historical code."""
     scratch=(launch.project_dir()/'scratch').resolve(strict=True)
@@ -144,7 +195,14 @@ def historical_digest(source):
     return digest(json.dumps(records,separators=(',',':')).encode())
 
 
-def live_cleanup(evidence, trial_name, gate, *, pregrade=False, run=subprocess.run):
+def launcher_host(launcher):
+    """The host recorded by the launcher; a record without one is the Codex host."""
+    host=(launcher.get('prerequisites') or {}).get('host','codex')
+    if host not in ('codex','claude'): raise ValueError('unsupported launcher host')
+    return host
+
+
+def live_cleanup(evidence, trial_name, gate, *, pregrade=False, setup_error=False, run=subprocess.run):
     """Recheck exact native resources and producer cleanup; fail closed."""
     evidence=Path(evidence); eid=evidence.name; root=launch.reviews_root().resolve(strict=True)
     if not re.fullmatch(r'planar-t044-[0-9a-f]{32}',eid) or not re.fullmatch(r'[A-Za-z0-9_-]+',trial_name): raise ValueError('invalid execution identity')
@@ -159,16 +217,29 @@ def live_cleanup(evidence, trial_name, gate, *, pregrade=False, run=subprocess.r
     except ProcessLookupError: pass
     except PermissionError: raise ValueError('native process group unknown') from None
     else: raise ValueError('native process group active')
-    if obj('planar-terminal.json')!={'execution_id':eid,'status':'shell_completed','return_code':0} or obj('planar-cleanup.json')!={'execution_id':eid,'paths':['/tmp/codex-secrets','/installed-agent/codex-home'],'status':'passed'}: raise ValueError('guest cleanup unproven')
-    for name in ('agent-compose-up.json','verifier-compose-up.json'):
+    claude=launcher_host(obj('launcher.json'))=='claude'
+    if setup_error:
+        # No model process ran: the guest never reached its terminal, cleanup or verifier steps.
+        if pregrade or not claude: raise ValueError('setup error disposition is Claude-only')
+        for name in ('planar-terminal.json','planar-cleanup.json','verifier-compose-up.json','verifier-network.json'):
+            if (evidence/name).exists() or (evidence/name).is_symlink(): raise ValueError('unexpected receipt after setup error')
+    else:
+        if claude:
+            import smoke_claude
+            cleanup_paths=smoke_claude.CLEANUP_PATHS
+        else: cleanup_paths=['/tmp/codex-secrets','/installed-agent/codex-home']
+        if obj('planar-terminal.json')!={'execution_id':eid,'status':'shell_completed','return_code':0} or obj('planar-cleanup.json')!={'execution_id':eid,'paths':cleanup_paths,'status':'passed'}: raise ValueError('guest cleanup unproven')
+    for name in ('agent-compose-up.json',) if setup_error else ('agent-compose-up.json','verifier-compose-up.json'):
         if obj(name)!={'execution_id':eid,'command':['up','--detach','--wait','--no-build','--pull','never']}: raise ValueError('native startup missing')
     network_path=evidence/'verifier-network.json'
-    if pregrade:
+    if setup_error: pass
+    elif pregrade:
         if network_path.exists() or network_path.is_symlink(): raise ValueError('unexpected verifier network receipt')
     else:
         network=obj('verifier-network.json')
         if (set(network)!={'execution_id','container_id','network_mode','image_id'} or network['execution_id']!=eid or network['network_mode']!='none' or network['image_id']!=gate['verifier_image_id'] or not re.fullmatch(r'[0-9a-f]{12,64}',network['container_id'])): raise ValueError('verifier isolation unproven')
-    names={(eid+'-'+trial_name).lower()+'__env',(eid+'-'+trial_name).lower()+'__verifier__trial'}
+    names={(eid+'-'+trial_name).lower()+'__env'}
+    if not setup_error: names.add((eid+'-'+trial_name).lower()+'__verifier__trial')
     container=obj('planar-container.json')
     if (set(container)!={'execution_id','id','image_id','compose_project'} or container['execution_id']!=eid
             or container['image_id']!=gate['image_id'] or container['compose_project']!=(eid+'-'+trial_name).lower()+'__env'
@@ -207,8 +278,13 @@ def artifact_digest(root):
     return digest(canonical(entries))
 
 
-def derive(evidence, start, *, historical_source=None, variant=None):
-    """Derive a closed reviewable identity from native producer files."""
+def derive(evidence, start, *, historical_source=None, variant=None, published=False):
+    """Derive a closed reviewable identity from native producer files.
+
+    ``published`` is set only when re-verifying an already published release: the
+    recorded gate, launcher and frozen historical source are the authority, not the
+    current settings or source digests, which may have changed since release.
+    """
     evidence=Path(evidence); start=Path(start); root=launch.reviews_root().resolve(strict=True)
     if evidence.is_symlink() or evidence.resolve(strict=True).parent!=launch.jobs_root().resolve(strict=True): raise ValueError('unsafe evidence root')
     def raw(path): return read_safe(path, root)
@@ -223,13 +299,23 @@ def derive(evidence, start, *, historical_source=None, variant=None):
     for key in ('case','case_sha256','candidate_sha256','implementation_sha256','configuration_sha256','image_id','verifier_image_id'):
         if launcher.get(key)!=gate.get(key): raise ValueError('launcher and gate mismatch')
     case=Path(launcher['prerequisites']['case_read_root']); candidate=Path(launcher['prerequisites']['package_read_root'])
-    if variant not in (None,'incomplete-export-v1') or (variant is not None and historical_source is None): raise ValueError('invalid disposition variant')
+    host=launcher_host(launcher)
+    if host=='claude' and (historical_source is not None or variant is not None) and not (variant=='claude-setup-error-v1' and historical_source is not None):
+        raise ValueError('historical dispositions are Codex-only')
+    if variant not in (None,'incomplete-export-v1','claude-setup-error-v1') or (variant is not None and historical_source is None): raise ValueError('invalid disposition variant')
+    if variant=='claude-setup-error-v1' and host!='claude': raise ValueError('setup error disposition is Claude-only')
     incomplete=variant=='incomplete-export-v1'
-    pregrade=historical_source is not None and not incomplete
+    setup_error=variant=='claude-setup-error-v1'
+    pregrade=historical_source is not None and not incomplete and not setup_error
     historical=historical_source is not None
-    implementation=historical_digest(historical_source) if historical else launch.source_digest(launch.CASES['installed-role-smoke-v2'])
+    if historical: implementation=historical_digest(historical_source)
+    elif published: implementation=gate['implementation_sha256']
+    else: implementation=launch.source_digest(launch.CASES['installed-role-smoke-v2'])
     if historical:
-        expected_source=incomplete_binding(eid)[0] if incomplete else 'c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313'
+        if setup_error:
+            if eid!=SETUP_ERROR_EXECUTION: raise ValueError('setup error execution mismatch')
+            expected_source=SETUP_ERROR_SOURCE
+        else: expected_source=incomplete_binding(eid)[0] if incomplete else 'c5e4d8649c3629dc2852c8146efdfc8db3045764e8d99cfcff2fb988b7f25313'
         if implementation!=expected_source: raise ValueError('historical implementation mismatch')
         consumed=root/'harbor-t044-consumed'/digest(canonical(gate))
         if raw(consumed)!=b'reserved\n': raise ValueError('gate consumption missing')
@@ -244,7 +330,7 @@ def derive(evidence, start, *, historical_source=None, variant=None):
         pre=launcher['prerequisites']
         if (set(entry)!={'case','execution_id','gate_sha256','gate_path','gate_authority','status'}
             or start.parent.name!='records' or str(start.parent.parent)!=gate.get('account_scope_id')
-            or gate.get('selection_context')!=launch.context().identity()
+            or (not published and gate.get('selection_context')!=launch.context().identity())
             or pre.get('selection_context')!=gate.get('selection_context')
             or installed_role_gate.expected(launcher,eid,pre['absolute_deadline'],config)!=gate):
             raise ValueError('pregrade original gate scope mismatch')
@@ -257,7 +343,42 @@ def derive(evidence, start, *, historical_source=None, variant=None):
     if len(results)!=1 or results[0].parent.name!=name: raise ValueError('native trial inventory ambiguous')
     job_raw=raw(job_dir/'result.json'); trial_raw=raw(results[0])
     job=json.loads(job_raw,object_pairs_hook=unique); trial=json.loads(trial_raw,object_pairs_hook=unique)
-    reward=native_shape(job,trial,config,native,pregrade=pregrade)
+    reward=native_shape(job,trial,config,native,pregrade=pregrade,setup_error=setup_error)
+    if setup_error:
+        trial_dir=results[0].parent; verifier_dir=trial_dir/'verifier'
+        if verifier_dir.is_symlink() or (verifier_dir.exists() and (not verifier_dir.is_dir() or any(verifier_dir.iterdir()))): raise ValueError('unexpected verifier receipt')
+        artifact_root=trial_dir/'artifacts'; home=artifact_root/'workspace/home'
+        manifest_raw=raw(artifact_root/'manifest.json')
+        manifest=json.loads(manifest_raw,object_pairs_hook=unique)
+        if manifest!=[
+            {'source':'/logs/artifacts','destination':'artifacts/logs/artifacts','type':'directory','status':'ok','service':None,'exclude':[]},
+            {'source':'/workspace/home','destination':'artifacts/workspace/home','type':'directory','status':'failed','service':None,'exclude':[]}]:
+            raise ValueError('setup error export manifest mismatch')
+        def empty_tree():
+            if artifact_root.is_symlink() or not artifact_root.is_dir(): raise ValueError('setup error export tree ambiguous')
+            paths=list(artifact_root.rglob('*'))
+            expected={'manifest.json','workspace','workspace/home','logs','logs/artifacts'}
+            if ({path.relative_to(artifact_root).as_posix() for path in paths}!=expected
+                or any(path.is_symlink() for path in paths)
+                or any(not (artifact_root/name).is_dir() for name in expected-{'manifest.json'})
+                or any(home.iterdir())): raise ValueError('setup error export tree ambiguous')
+        empty_tree()
+        pins={'gate':digest(gate_raw),'job':digest(job_raw),'trial':digest(trial_raw),'manifest':digest(manifest_raw)}
+        if pins!=SETUP_ERROR_PINS: raise ValueError('setup error raw evidence mismatch')
+        scan=obj(evidence/'credential-scan.json')
+        if (set(scan)!={'execution_id','status','files_scanned'} or scan['execution_id']!=eid or scan['status']!='absent'
+            or type(scan['files_scanned']) is not int or scan['files_scanned']<1): raise ValueError('credential scan missing or not absent')
+        cleanup=live_cleanup(evidence,name,gate,setup_error=True)
+        empty_tree()
+        if (raw(artifact_root/'manifest.json')!=manifest_raw or raw(gate_path)!=gate_raw or raw(start)!=start_raw or raw(config_path)!=config_raw
+            or raw(job_dir/'result.json')!=job_raw or raw(results[0])!=trial_raw
+            or historical_digest(historical_source)!=implementation):
+            raise ValueError('setup error evidence changed during cleanup audit')
+        return {'schema':'installed-role-claude-setup-error-release-evidence-v1','host':'claude','case':'installed-role-smoke-v2','execution_id':eid,
+                'gate_sha256':entry['gate_sha256'],'start_sha256':digest(raw(start)),'historical_source':str(historical_source),
+                'implementation_sha256':implementation,'config_sha256':digest(canonical(config)),
+                'job_result_sha256':pins['job'],'trial_result_sha256':pins['trial'],'manifest_sha256':pins['manifest'],
+                'job_id':native['job_id'],'trial_id':native['trial_id'],'trial_name':name,'cleanup':cleanup}
     if pregrade:
         verifier_dir=results[0].parent/'verifier'
         if verifier_dir.is_symlink(): raise ValueError('unsafe verifier directory')
@@ -316,21 +437,27 @@ def derive(evidence, start, *, historical_source=None, variant=None):
                 'reward_sha256':pins['reward'],'manifest_sha256':pins['manifest'],'network_sha256':pins['network'],
                 'job_id':native['job_id'],'trial_id':native['trial_id'],'trial_name':name,
                 'verifier_status':'incomplete','reward':0,'cleanup':cleanup}
+    if host=='claude':
+        scan=obj(evidence/'credential-scan.json')
+        if (set(scan)!={'execution_id','status','files_scanned'} or scan['execution_id']!=eid or scan['status']!='absent'
+            or type(scan['files_scanned']) is not int or scan['files_scanned']<1): raise ValueError('credential scan missing or not absent')
     artifacts = artifact_digest(results[0].parent/'artifacts/workspace/home')
     cleanup=live_cleanup(evidence,name,gate)
     if artifact_digest(results[0].parent/'artifacts/workspace/home') != artifacts: raise ValueError('verifier artifacts changed during cleanup audit')
-    return {'schema':'installed-role-release-evidence-v1','case':'installed-role-smoke-v2','execution_id':eid,
+    evidence_row={'schema':'installed-role-release-evidence-v1','case':'installed-role-smoke-v2','execution_id':eid,
             'gate_sha256':entry['gate_sha256'],'config_sha256':digest(canonical(config)),
             'job_result_sha256':digest(job_raw),'trial_result_sha256':digest(trial_raw),
             'status_sha256':digest(status_raw),'reward_sha256':digest(reward_raw),'artifacts_sha256':artifacts,
             'job_id':native['job_id'],'trial_id':native['trial_id'],'trial_name':name,
             'verifier_status':status['status'],'reward':reward,'cleanup':cleanup}
+    if host=='claude': evidence_row['host']='claude'
+    return evidence_row
 
 
 def _review(raw, evidence):
     review=json.loads(raw,object_pairs_hook=unique)
     fields={'schema','decision','independent_review','reviewer','reviewed_at','evidence_sha256','execution_id'}
-    if isinstance(review,dict) and review.get('variant') in ('pregrade-network-error-v1','incomplete-export-v1'): fields |= {'variant','historical_source'}
+    if isinstance(review,dict) and review.get('variant') in ('pregrade-network-error-v1','incomplete-export-v1','claude-setup-error-v1'): fields |= {'variant','historical_source'}
     if not isinstance(review,dict) or set(review)!=fields or review['schema']!='installed-role-release-review-v1' or review['decision']!='release-account' or review['independent_review'] is not True:
         raise ValueError('release review malformed')
     if not isinstance(review['reviewer'],str) or not review['reviewer'].strip() or review['execution_id']!=evidence['execution_id'] or review['evidence_sha256']!=digest(canonical(evidence)):
@@ -342,6 +469,8 @@ def _review(raw, evidence):
         if review.get('variant')!='pregrade-network-error-v1' or review.get('historical_source')!=evidence['historical_source']: raise ValueError('pregrade selection mismatch')
     elif evidence.get('schema')=='installed-role-incomplete-export-release-evidence-v1':
         if review.get('variant')!='incomplete-export-v1' or review.get('historical_source')!=evidence['historical_source']: raise ValueError('incomplete selection mismatch')
+    elif evidence.get('schema')=='installed-role-claude-setup-error-release-evidence-v1':
+        if review.get('variant')!='claude-setup-error-v1' or review.get('historical_source')!=evidence['historical_source']: raise ValueError('setup error selection mismatch')
     elif 'variant' in review: raise ValueError('unexpected review variant')
     return review
 
@@ -350,8 +479,8 @@ def _selection(raw):
     review=json.loads(raw,object_pairs_hook=unique)
     if not isinstance(review,dict): raise ValueError('release review malformed')
     if 'variant' not in review and 'historical_source' not in review: return None
-    if review.get('variant') not in ('pregrade-network-error-v1','incomplete-export-v1') or not isinstance(review.get('historical_source'),str): raise ValueError('invalid release selection')
-    if review['variant']=='incomplete-export-v1': return {'historical_source':review['historical_source'],'variant':'incomplete-export-v1'}
+    if review.get('variant') not in ('pregrade-network-error-v1','incomplete-export-v1','claude-setup-error-v1') or not isinstance(review.get('historical_source'),str): raise ValueError('invalid release selection')
+    if review['variant'] in ('incomplete-export-v1','claude-setup-error-v1'): return {'historical_source':review['historical_source'],'variant':review['variant']}
     return review['historical_source']
 
 
@@ -377,7 +506,7 @@ def validate_published(start, marker_path, marker):
         review_raw=read_safe(review,root)
         if digest(review_raw)!=marker['review_sha256']: return False
         selection=_selection(review_raw)
-        evidence=derive(launch.jobs_root()/marker['execution_id'],start,**_selection_args(selection))
+        evidence=derive(launch.jobs_root()/marker['execution_id'],start,published=True,**_selection_args(selection))
         if marker['evidence_sha256']!=digest(canonical(evidence)): return False
         _review(review_raw,evidence)
         return True
