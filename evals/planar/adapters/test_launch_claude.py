@@ -82,7 +82,7 @@ class PlanControls(unittest.TestCase):
         with patch.object(launch, 'inventory', return_value=json.loads((CASE / 'candidate.json').read_text())):
             snapshot = launch.plan('installed-role-smoke-v2', candidate_root=launch.CANDIDATE, case_root=self.case)
         self.assertNotIn('host', snapshot); self.assertNotIn('host', snapshot['prerequisites'])
-        self.assertEqual(snapshot['codex_version'], '0.169.0')
+        self.assertEqual(snapshot['codex_version'], launch.CODEX_VERSION)
         self.assertEqual(snapshot['configuration']['tasks'][0]['path'], str(self.case))
         self.assertEqual(snapshot['prerequisites']['checker_sha256'], launch.case_inventory(self.case / 'tests'))
 
@@ -129,7 +129,7 @@ class GateControls(unittest.TestCase):
         expiry = (now + timedelta(seconds=1100)).isoformat(); config = {'job': 'config'}
         snapshot['prerequisites'].update(reserved_execution_id=EID, absolute_deadline=expiry, account_scope_id='scope',
                                          effective_configuration_sha256=hashlib.sha256(gate.canonical(config)).hexdigest())
-        snapshot.update(host='claude', claude_version='2.1.329') if host == 'claude' else snapshot.update(codex_version='0.169.0')
+        snapshot.update(host='claude', claude_version='2.1.329') if host == 'claude' else snapshot.update(codex_version=launch.CODEX_VERSION)
         return snapshot, expiry, config
 
     def test_a_gate_for_one_host_never_validates_for_the_other(self):
@@ -143,7 +143,7 @@ class GateControls(unittest.TestCase):
         self.assertNotIn('codex_version', bindings['claude'])
         for key in ('claude_version', 'host'): self.assertNotIn(key, bindings['codex'])
         self.assertEqual(bindings['codex']['schema'], 'installed-role-gate-v1')
-        self.assertEqual((bindings['codex']['model'], bindings['codex']['codex_version']), ('gpt-6.1-terra', '0.169.0'))
+        self.assertEqual((bindings['codex']['model'], bindings['codex']['codex_version']), ('gpt-6.1-terra', launch.CODEX_VERSION))
         with self.assertRaisesRegex(ValueError, 'gate binding mismatch'): gate.validate(bindings['codex'], bindings['claude'])
         with self.assertRaisesRegex(ValueError, 'gate binding mismatch'): gate.validate(bindings['claude'], bindings['codex'])
         self.assertEqual(len(gate.validate(bindings['claude'], bindings['claude'])), 64)
@@ -158,14 +158,14 @@ class GateControls(unittest.TestCase):
             'execution_id': EID, 'expires_at': expiry, 'candidate_sha256': 'a', 'case_sha256': 'b', 'implementation_sha256': 'c',
             'configuration_sha256': 'd', 'effective_configuration_sha256': hashlib.sha256(gate.canonical(config)).hexdigest(),
             'account_scope_id': 'scope', 'fixture_manifest_sha256': 'g', 'selection_context': {'project': 'p'}, 'image_id': 'e',
-            'verifier_image_id': VERIFIER, 'harbor_version': 'h', 'codex_version': '0.169.0', 'model': 'gpt-6.1-terra', 'effort': 'medium',
+            'verifier_image_id': VERIFIER, 'harbor_version': 'h', 'codex_version': launch.CODEX_VERSION, 'model': 'gpt-6.1-terra', 'effort': 'medium',
             'budgets_seconds': {'job': 1000, 'agent': 600, 'verifier': 60}})
 
     def test_codex_config_is_literal_and_host_defaults_to_codex(self):
         with tempfile.TemporaryDirectory() as temp:
             config = launch.config_for('job', Path(temp), Path(temp), 'medium')
         self.assertEqual(config['agents'][0]['import_path'], 'smoke_codex:SmokeCodex')
-        self.assertEqual(config['agents'][0]['kwargs']['version'], '0.169.0')
+        self.assertEqual(config['agents'][0]['kwargs']['version'], launch.CODEX_VERSION)
         self.assertEqual(config['agents'][0]['kwargs']['config'], launch.CONFIG)
         self.assertEqual(config['tasks'][0]['path'], temp)
 
@@ -434,7 +434,7 @@ class ExecutionControls(unittest.TestCase):
             self.assertEqual((env['OPENAI_API_KEY'], env['CODEX_API_KEY'], env['CODEX_AUTH_JSON_PATH']), ('', '', str(h.auth)))
             self.assertNotIn('PLANAR_T044_HOST', env); self.assertNotIn('ANTHROPIC_API_KEY', env)
             launcher = json.loads((h.jobs / EID / 'launcher.json').read_text())
-            self.assertEqual(launcher['codex_version'], '0.169.0'); self.assertNotIn('host', launcher)
+            self.assertEqual(launcher['codex_version'], launch.CODEX_VERSION); self.assertNotIn('host', launcher)
             self.assertFalse((h.jobs / EID / 'credential-scan.json').exists())
 
 

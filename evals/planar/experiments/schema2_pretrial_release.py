@@ -83,6 +83,8 @@ def historical_identity(commit,tree): return schema2.object_hash(historical_comp
 # Fixed projection of 40454a3's override-output launcher algorithm. This is
 # data construction only: no historical source is imported or executed.
 LEGACY_CONTRACT = 'planar-schema2-runnable-v1'
+# The Codex pin recorded in the retained T-046 pretrial evidence, verified under that pin.
+RETAINED_CODEX_VERSION = '0.169.0'
 
 def legacy_plan_digest(output, jobs, consumed, candidate, case, effort, deadline):
     from harbor.models.job.config import JobConfig
@@ -152,7 +154,7 @@ def verify(doc, records):
     config_raw=read_safe(evidence/'job-config.json',reviews); json.loads(config_raw,object_pairs_hook=__import__('terminal_failure_schema').unique)
     config=JobConfig.model_validate_json(config_raw)
     if not schema2_projection.exact(schema2_projection.project(config),binding['job_config']): raise ValueError('submitted configuration mismatch')
-    full,normalized=schema2_projection.normalize(config,execution_id=rid,evidence_raw=str(evidence),case_raw=selected['instance'],effort=variant['effort'])
+    full,normalized=schema2_projection.normalize(config,execution_id=rid,evidence_raw=str(evidence),case_raw=selected['instance'],effort=variant['effort'],version=RETAINED_CODEX_VERSION)
     policy=m['configuration']['config']['native_config']
     if not schema2_projection.exact(full,binding['job_config']) or not schema2_projection.exact(normalized,policy['normalized_job_config']): raise ValueError('native policy mismatch')
     from harbor.models.task.task import Task

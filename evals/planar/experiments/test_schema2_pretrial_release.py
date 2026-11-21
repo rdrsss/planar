@@ -55,6 +55,10 @@ class PretrialPair(TestCase):
                 marker=records/(rid+'.resolved.json'); data=json.loads(marker.read_text()); data['review_binding']['independent_review']=1; marker.write_bytes(release.canonical(data))
                 with codex_run.admission_scope() as locked: self.assertEqual(len(codex_run.shared_pending(locked)),1)
 
+    def test_retained_codex_pin_is_the_recorded_one(self):
+        self.assertEqual(release.RETAINED_CODEX_VERSION,'0.169.0')
+        self.assertNotEqual(release.RETAINED_CODEX_VERSION,release.launch.CODEX_VERSION)
+
     def test_schema_rejects_fabricated_result_and_bool(self):
         d={k:'x' for k in release.FIELDS}
         d.update({'schema':'planar-schema2-pretrial-release-v1','decision':'release-account','phase':'before-native-trial','terminal_class':'incomplete','native_job_id':None,'native_trial_id':None,'verifier_result':None,'model_result':None,'experiment_root':'/x/experiment','experiment_identity':'1'*64,'reservation_id':'a'*32,'gate_path':'/x/gate','gate_sha256':'2'*64,'preparation_path':'/x/prep','independent_audit_path':'/x/audit','independent_audit_sha256':'3'*64,'historical_commit':'a'*40,'historical_tree':'b'*40,'historical_implementation_sha256':'4'*64,'resolver_commit':'c'*40,'resolver_implementation_sha256':'5'*64,'artifacts':{'/x/file':'6'*64},'reviewer':'reviewer','independence_basis':'independent','reviewed_at':'2026-01-01T00:00:00+00:00','independent_review':True})
@@ -80,7 +84,9 @@ class RetainedPretrialEvidence(TestCase):
                 dst=Path(temp)/str(i); dst.write_bytes(p.read_bytes()); copies[str(p)]=dst
             manifest={'source_sha256':doc['artifacts'],'copy_sha256':{str(p):release.h(copies[str(p)].read_bytes()) for p in paths}}
             self.assertEqual(manifest['source_sha256'],manifest['copy_sha256'])
-            self.assertEqual(release.verify(doc,records)['run_id'],'planar-t044-'+rid)
+            with patch.object(release.schema2_projection,'normalize',wraps=release.schema2_projection.normalize) as normalize:
+                self.assertEqual(release.verify(doc,records)['run_id'],'planar-t044-'+rid)
+            self.assertEqual(normalize.call_args.kwargs['version'],'0.169.0')
             original_read=release.read_safe
             def copy_read(path,root,*args,**kwargs):
                 copy=copies.get(str(path))

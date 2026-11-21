@@ -60,7 +60,7 @@ class CodexDefinitionTest(unittest.TestCase):
             base['agents'] = [launch.config_for('comparison', Path(temp), launch.CASES['plugin-smoke'], effort)['agents'][0] for effort in ('medium', 'high')]
             from harbor.models.task.task import Task
             case = launch.CASES['plugin-smoke']
-            pins = {'candidate': actual_candidate_digest(), 'case': launch.case_inventory(case), 'verifier': launch.case_inventory(case / 'tests'), 'image': Task(case).config.environment.docker_image, 'host': 'codex-cli 0.169.0', 'case_name': 'plugin-smoke'}
+            pins = {'candidate': actual_candidate_digest(), 'case': launch.case_inventory(case), 'verifier': launch.case_inventory(case / 'tests'), 'image': Task(case).config.environment.docker_image, 'host': 'codex-cli '+launch.CODEX_VERSION, 'case_name': 'plugin-smoke'}
             m = controls.initialize(Path(temp) / 'experiment', base, mode='codex',
                 hypothesis='test definition only', baseline='medium', variants=['medium', 'high'],
                 factors={'high': 'effort'}, pins=pins, variant_efforts={'medium': 'medium', 'high': 'high'},
@@ -86,7 +86,7 @@ class CodexDispatchTest(unittest.TestCase):
             base['agents'] = [launch.config_for('comparison', root, launch.CASES['plugin-smoke'], e)['agents'][0] for e in ('medium', 'high')]
             from harbor.models.task.task import Task
             case = launch.CASES['plugin-smoke']
-            pins = {'candidate': actual_candidate_digest(), 'case': launch.case_inventory(case), 'verifier': launch.case_inventory(case / 'tests'), 'image': Task(case).config.environment.docker_image, 'host': 'codex-cli 0.169.0', 'case_name': 'plugin-smoke'}
+            pins = {'candidate': actual_candidate_digest(), 'case': launch.case_inventory(case), 'verifier': launch.case_inventory(case / 'tests'), 'image': Task(case).config.environment.docker_image, 'host': 'codex-cli '+launch.CODEX_VERSION, 'case_name': 'plugin-smoke'}
             experiment = root / 'experiment'
             m = controls.initialize(experiment, base, mode='codex', hypothesis='test', baseline='a', variants=['a', 'b'],
                 factors={'b': 'effort'}, pins=pins, variant_efforts={'a': 'medium', 'b': 'high'},

@@ -24,7 +24,7 @@ mcp_servers = []
 timeout_sec = 600.0
 
 [environment]
-docker_image = "sha256:80c72c37a539e081165e5cebf0f4a6e33852e34df7cee7afaefc3bc0ab0da5a7"
+docker_image = "sha256:e6190efb2319d17763a47ef5b0fc1307fa2bfd25af693e09f326f286e8561cde"
 build_timeout_sec = 600.0
 cpus = 2
 memory_mb = 4096

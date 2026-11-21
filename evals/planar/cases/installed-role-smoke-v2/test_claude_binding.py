@@ -47,7 +47,7 @@ class ClaudeBinding(unittest.TestCase):
         config = launch.config_for('planar-t044-plan', HERE, HERE, 'medium')
         self.assertEqual(config['agents'][0]['import_path'], 'smoke_codex:SmokeCodex')
         self.assertEqual(config['agents'][0]['model_name'], 'gpt-6.1-terra')
-        self.assertEqual(config['agents'][0]['kwargs']['version'], '0.169.0')
+        self.assertEqual(config['agents'][0]['kwargs']['version'], launch.CODEX_VERSION)
         self.assertEqual(config['tasks'][0]['path'], str(HERE))
         self.assertEqual(config, launch.config_for('planar-t044-plan', HERE, HERE, 'medium', host='codex'))
 

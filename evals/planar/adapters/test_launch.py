@@ -125,7 +125,7 @@ class LaunchControls(unittest.TestCase):
         self.assertEqual(config['n_concurrent_trials'], 1)
         self.assertEqual(config['environment']['import_path'], 'guarded_docker:GuardedDocker')
         self.assertEqual(config['agents'][0]['kwargs']['config'], launch.CONFIG)
-        self.assertEqual(config['agents'][0]['kwargs']['version'], '0.169.0')
+        self.assertEqual(config['agents'][0]['kwargs']['version'], launch.CODEX_VERSION)
         self.assertEqual(config['agents'][0]['kwargs']['reasoning_effort'], 'medium')
         self.assertEqual(config['agents'][0]['skills'], [])
         self.assertEqual(config['agents'][0]['mcp_servers'], [])

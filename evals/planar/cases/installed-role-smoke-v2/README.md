@@ -43,6 +43,10 @@ plus one Git installation layer; a no-network container reported Git 2.39.5,
 Python 3.12.12 and `codex-cli 0.169.0`. Availability and this local layer
 comparison are not an installation or runtime proof on another machine.
 
+The harness now pins Codex 0.171.0. This case's agent image carries 0.169.0, so
+the adapter refuses it, and a further Codex row needs a new reviewed agent image
+with the pinned version, besides the verifier rebuild already noted here.
+
 The separate verifier was built locally from the cached pinned Python base
 using `docker build --pull=false --network=none -t planar-installed-role-v2-verifier:local evals/planar/cases/installed-role-smoke-v2/tests`.
 The resulting image ID is the `verifier.environment.docker_image` value in
@@ -87,11 +91,18 @@ Claude (`--host claude`, default Codex).
 - `claude/tests/`: the Claude verifier (`verify_claude.py` with its native,
   read and packet-contract modules, packaging and manifest copy). It reads
   Claude Code session logs; an unrecognised shape grades `incomplete`.
-- `claude/candidate.json`: a fresh freeze of the current plugin, made at the
-  clean base commit `f7dab00`, inventory `sha256`
-  `587dd47229fd47b5fc03592c9ba01b3dacd01875e066cff9bfb665dc52971014`. The Codex
-  `candidate.json` was refrozen to the same inventory (attempt 3), so both rows
-  run the same candidate. If
+- `claude/candidate.json`: a fresh freeze of the current plugin, made on
+  2026-11-21 over base commit `efcd85e` with an uncommitted plugin change
+  present, inventory `sha256`
+  `c2fba6464ce3fb8a49fb28753f9d721b3f087a1dffd57fab2306cd41016d353d`. The
+  uncommitted change is three files, `references/hosts.md` (`sha256`
+  `5321ee58bb1f8372949c5b1ee20d7f861bcd98e3f70e4086cf4a8c6a659ee0e5`),
+  `references/loop.md` (`408ba41662004891c0e34a658ac7674b017be9db3a8d503acedfa576929ce5f2`)
+  and `skills/run/SKILL.md` (`e525e67cca0174260362fc6deb589b38bf6ecc456af8c2afcd9647006937ed91`).
+  Those bytes were in no commit when the freeze was made. The Codex
+  `candidate.json` is the same freeze, byte for byte. The accepted Codex and
+  Claude rows stay bound to `587dd47229fd...` and are not rerun, regraded or
+  relabelled; no live row is bound to the new freeze. If
   `plugins/planar` changes afterwards the launcher refuses, and a refreeze is
   a case change with its own review.
 - `controls/docker_control_claude.py`: opt-in no-auth, no-network controls for

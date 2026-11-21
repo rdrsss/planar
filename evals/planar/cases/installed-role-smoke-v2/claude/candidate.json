@@ -30,6 +30,10 @@
       "sha256": "75e52542bf3cf911ee7255a067fc248e002410c529587506fcf5cadef730c286"
     },
     {
+      "path": "agents/process-auditor.md",
+      "sha256": "8f72816ad01af794324c125a0d7850cc661ded0d39d1ae9b667c0a95f5641c19"
+    },
+    {
       "path": "agents/reviewer.md",
       "sha256": "d32944d16a6fc22824b4f8e258202e62ba63fe677c17a484517514b20e8fe1b5"
     },
@@ -55,15 +59,15 @@
     },
     {
       "path": "profiles/basic-parallel.yaml",
-      "sha256": "c5e1e0777d188f8abfa55c332f8d820e22950104d13ee6fe6a9f1c84bc8fc38d"
+      "sha256": "a9b787785e500b93506fde561bdf2506b7a59ba2e0cd137ba979aac49380a2cd"
     },
     {
       "path": "profiles/basic.yaml",
-      "sha256": "b009c0b6849d5e70fa52fecc27c419bbea2631719b967e89f2a3a6c4f0828171"
+      "sha256": "d212f11eecb75c88befbf4f9253cef2ec12bccddf12e58017aa63b508fe5e923"
     },
     {
       "path": "profiles/minimal.yaml",
-      "sha256": "b7468e1f612ce0400f6ca237afb38a8989ac9c0297e6407dea6a8f0305343ff9"
+      "sha256": "98bf1a01b9e09a2d1ba3f2b4993041753721ea6e7da393d471e90b7252d21b08"
     },
     {
       "path": "references/amendments.md",
@@ -71,7 +75,7 @@
     },
     {
       "path": "references/conventions.md",
-      "sha256": "3f73b746354ebf505e38d4dcfcafd736efb8f6605c0a16139642a7547f07e47d"
+      "sha256": "359eb05033d626f8d2c7e327fcd473bc77a0904d8f5940cfac35f2ac1207e903"
     },
     {
       "path": "references/escalation.md",
@@ -79,7 +83,7 @@
     },
     {
       "path": "references/hosts.md",
-      "sha256": "a3239e2136c94d8ccf1dec670844b80c62f8e0ed6fcbadcfb05ed6182a8bf3f5"
+      "sha256": "5321ee58bb1f8372949c5b1ee20d7f861bcd98e3f70e4086cf4a8c6a659ee0e5"
     },
     {
       "path": "references/lifecycle.md",
@@ -87,7 +91,7 @@
     },
     {
       "path": "references/loop.md",
-      "sha256": "182ca91e731fe2be8b0e2acef6fde253e40120a250acabf2d7b58027bcf5395f"
+      "sha256": "408ba41662004891c0e34a658ac7674b017be9db3a8d503acedfa576929ce5f2"
     },
     {
       "path": "references/packets.md",
@@ -99,11 +103,11 @@
     },
     {
       "path": "references/profiles.md",
-      "sha256": "44a5a3de228e413a7063eff0bba39d1fff616b8e41cbf56d3c2fa6dc7ddf9178"
+      "sha256": "2ec1e40a1702f81a69ca4e53a44afe5116c4ee049544193ea36345aad5451d9b"
     },
     {
       "path": "references/project.md",
-      "sha256": "6acaa4f900799ed1ec2a6f2c5fb9d90018d062d967880609b182cfa60c03bf4d"
+      "sha256": "2b94265934e5ae76ca47cfaffe8662002b361f27c8c0074bee585a08799e8594"
     },
     {
       "path": "references/settings.md",
@@ -126,6 +130,10 @@
       "sha256": "9acdf73fb6c7262e4ef0a25a728fb4388852afa249f3889130ba8f7e43115462"
     },
     {
+      "path": "scripts/introspect-digest.py",
+      "sha256": "c945a36e1f6f1c21a6b6158e9095526ce2a50d5938995b7b8ea96f3c9f2f0f65"
+    },
+    {
       "path": "skills/amend/SKILL.md",
       "sha256": "3d74c7f3f368db91832bc338138ed16c57b1fe887a3c5e2125f668e6bad3c4a8"
     },
@@ -142,6 +150,10 @@
       "sha256": "211beeaeabb2ee500ec6e1b548395e6daf4802af2ad9e84ffc712f385ed97ee4"
     },
     {
+      "path": "skills/introspect/SKILL.md",
+      "sha256": "fb209fa81806d566e0bc0f637a5c8d7f7bc935b727adb53048c3f12c40cfceaf"
+    },
+    {
       "path": "skills/project/SKILL.md",
       "sha256": "7b575b5d48dd40f812fcc2baee1d8a45dde1aebc65650cc4915665f22e6de5c7"
     },
@@ -155,12 +167,12 @@
     },
     {
       "path": "skills/run/SKILL.md",
-      "sha256": "5f7f376c1a5898d91040ab628fcd6c1ee26a1420e2c211bd8aa15aa8305b467d"
+      "sha256": "e525e67cca0174260362fc6deb589b38bf6ecc456af8c2afcd9647006937ed91"
     },
     {
       "path": "workflows/run.js",
       "sha256": "fcdd69baa2f2262e5d5ebe2736108b860abe6018c39b807553a0059e1810f8a6"
     }
   ],
-  "sha256": "587dd47229fd47b5fc03592c9ba01b3dacd01875e066cff9bfb665dc52971014"
+  "sha256": "c2fba6464ce3fb8a49fb28753f9d721b3f087a1dffd57fab2306cd41016d353d"
 }

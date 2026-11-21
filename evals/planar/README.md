@@ -41,6 +41,18 @@ The bounded Codex evidence uses Harbor 0.26.0 and Codex CLI 0.169.0. The
 independent assessments apply to the recorded candidate packages, images
 and fixture. Project-local audit files are absent from repository-only clones.
 
+The harness pins Codex CLI 0.171.0 on the host and in the agent image
+(operator decision of 2026-11-21). All evidence above ran on 0.169.0 and stays
+bound to it. Only `native-lineage-portable` has a 0.171.0 agent image, built
+from its `agent-image/Dockerfile` as image
+`sha256:e6190efb2319d17763a47ef5b0fc1307fa2bfd25af693e09f326f286e8561cde`; the
+other Codex cases keep 0.169.0 images, which the adapter refuses. `report-v2`
+cannot re-report an experiment frozen under 0.169.0, because it re-derives each
+job configuration from the live pin. The retained T-046 pretrial release
+(`schema2_pretrial_release.verify` and `validate_published`) still verifies under
+its recorded 0.169.0 pin, so retained evidence keeps passing
+`make evals-evidence-test`. No live run has used 0.171.0 yet.
+
 | Capability | Evidence and status |
 | --- | --- |
 | Codex subscription execution | Accepted for the pinned local Docker installed-role case. Codex used subscription authentication. The separate deterministic verifier required no API credentials. The older audited run is described above. A later live Codex pass on the refrozen candidate (attempt 9: execution `a9d4475a3fd246d58ef93d387d523404`, case digest `91d17e1fb0231563013768624b4698c624a04946e9f7b13768860fdd734f2d19`, agent image `sha256:06e95472c9fb2a7ab49c50b0f2c87f5f1006aa33397ef17715a75164458b7ed2`, verifier image `sha256:d195db04bd9c8ee84dbea09c7591f796878171f2bcbf1a5d8115d6eb01d60f95`) was released after independent review. Its regrade, with the retained attempts 5 and 6, under `installed-role-verifier-v2` gives `pass` with `new_live_execution` false. |

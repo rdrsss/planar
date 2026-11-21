@@ -75,4 +75,27 @@ class Projection(unittest.TestCase):
             if mutation=='duplicate': data=data[:-2]+b',"debug":false}\n'
             with self.subTest(mutation=mutation), self.assertRaises(p.Invalid): p.parse_closed(data,'medium',trusted=self.job)
 
+    def test_previous_codex_pin_is_refused(self):
+        job=self.job.model_copy(deep=True); job.agents[0].kwargs['version']='0.169.0'
+        with self.assertRaises(p.Invalid): p.check_allowlist(job,'medium')
+        full=self.normalize()[0]
+        self.assertEqual(full['agents'][0]['kwargs']['version'],p.CODEX_VERSION)
+        value=copy.deepcopy(full); value['agents'][0]['kwargs']['version']='0.169.0'
+        with self.assertRaises(p.Invalid): p.parse_closed(p.canonical(value),'medium',trusted=self.job)
+
+    def test_retained_pin_is_explicit_only(self):
+        old=self.job.model_copy(deep=True); old.agents[0].kwargs['version']='0.169.0'
+        p.check_allowlist(old,'medium',version='0.169.0')
+        with self.assertRaises(p.Invalid): p.check_allowlist(self.job,'medium',version='0.169.0')
+        live=self.normalize()
+        args=dict(execution_id=self.eid,evidence_raw=self.evidence,case_raw=self.case,effort='medium')
+        full,normalized=p.normalize(old,version='0.169.0',**args)
+        self.assertEqual(full['agents'][0]['kwargs']['version'],'0.169.0')
+        expected=copy.deepcopy(live[0]); expected['agents'][0]['kwargs']['version']='0.169.0'
+        self.assertTrue(p.exact(full,expected))
+        with self.assertRaises(p.Invalid): p.normalize(old,**args)
+
+    def test_literal_pin_equals_the_launcher_pin(self):
+        self.assertEqual(p.CODEX_VERSION,launch.CODEX_VERSION)
+
 if __name__=='__main__': unittest.main()

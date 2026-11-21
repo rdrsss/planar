@@ -24,7 +24,7 @@ class BatchControls(unittest.TestCase):
         config['agents'] = [launch.config_for('batch', self.root, case, e)['agents'][0] for e in ('medium', 'high')]
         pins = {'candidate': inventory(launch.CANDIDATE)['sha256'], 'case': launch.case_inventory(case),
                 'verifier': launch.case_inventory(case / 'tests'), 'image': Task(case).config.environment.docker_image,
-                'host': 'codex-cli 0.169.0', 'case_name': 'plugin-smoke'}
+                'host': 'codex-cli '+launch.CODEX_VERSION, 'case_name': 'plugin-smoke'}
         self.m = controls.initialize(self.experiment, config, mode='codex', hypothesis='injected batch control',
             baseline='a', variants=['a', 'b'], factors={'b': 'effort'}, pins=pins,
             variant_efforts={'a': 'medium', 'b': 'high'},

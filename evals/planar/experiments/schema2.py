@@ -126,7 +126,7 @@ def initialize(root, *, template, reviewed_template_sha256, variants, repetition
         trial_id = '0'*32
         evidence = expected_roots['jobs']/('planar-t044-'+trial_id)
         for v in variants:
-            if v['host_version'] != 'codex-cli 0.169.0' or v['image_id'] != task.environment.docker_image: raise Invalid('unsupported runnable host or task image')
+            if v['host_version'] != 'codex-cli ' + launch.CODEX_VERSION or v['image_id'] != task.environment.docker_image: raise Invalid('unsupported runnable host or task image')
             schema2_runnable.projection.effective_verifier_environment(task.verifier.environment,v['verifier_image_id'])
             case = root.absolute()/'variants'/v['id']/'case-instance'
             job = JobConfig.model_validate(launch.config_for('planar-t044-'+trial_id,evidence,case,v['effort']))

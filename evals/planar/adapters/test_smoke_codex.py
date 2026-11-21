@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from harbor.agents.installed.codex import Codex
-from smoke_codex import HOME, SmokeCodex
+from smoke_codex import CODEX_VERSION, HOME, SmokeCodex
 
 
 class CleanupTests(unittest.IsolatedAsyncioTestCase):
@@ -16,7 +16,7 @@ class CleanupTests(unittest.IsolatedAsyncioTestCase):
         self.agent.logs_dir = Path(self.tmp.name)
         self.agent._provenance_dir = Path(self.tmp.name)
         self.agent._execution_id = 'test-execution'
-        self.agent._version = '0.169.0'
+        self.agent._version = CODEX_VERSION
         self.agent.model_name = 'gpt-6.1-terra'
         from types import SimpleNamespace
         self.agent.options = SimpleNamespace(reasoning_effort='medium')
@@ -32,6 +32,13 @@ class CleanupTests(unittest.IsolatedAsyncioTestCase):
         self.agent._resolve_auth_json_path = lambda: self.fail('auth should not be checked')
         with self.assertRaisesRegex(ValueError, 'session selection'):
             await self.agent.run('wrong or missing selection', object(), object())
+
+    async def test_run_refuses_the_previous_codex_pin(self):
+        self.agent._version = '0.169.0'
+        with patch.object(Codex, 'run', new=AsyncMock()) as run:
+            with self.assertRaisesRegex(ValueError, 'unexpected CLI version'):
+                await self.agent.run('test', object(), object())
+            run.assert_not_awaited()
 
     async def test_setup_failure_cleans_fixed_paths(self):
         with patch.object(Codex, 'run', new=AsyncMock(side_effect=RuntimeError('hook failure'))):
@@ -97,7 +104,7 @@ class OrderingTests(unittest.IsolatedAsyncioTestCase):
         self.events = []
         self.environment = SimpleNamespace(upload_dir=AsyncMock(), upload_file=AsyncMock())
         self.outputs = [
-            '', 'codex-cli 0.169.0', '', '',
+            '', 'codex-cli '+CODEX_VERSION, '', '',
             json.dumps({'pluginId': 'planar@planar-smoke-market', 'installedPath': CACHE}),
             json.dumps(['planar@planar-smoke-market']), json.dumps(self.manifest),
             json.dumps({**CONFIG, 'plugins': {**CONFIG['plugins'], 'planar@planar-smoke-market': {'enabled': True}}}),
@@ -143,6 +150,13 @@ class OrderingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('config.toml', self.events[8])
         self.assertTrue((self.agent.logs_dir / 'planar-install-provenance.json').is_file())
 
+    async def test_container_check_refuses_the_previous_codex_pin(self):
+        self.outputs[1] = 'codex-cli 0.169.0'
+        with patch.object(Codex, '_upload_effective_config', new=AsyncMock()):
+            with self.assertRaisesRegex(ValueError, 'container Codex version mismatch'):
+                await self.agent._upload_effective_config(self.environment, self.config, HOME + '/config.toml')
+        self.assertFalse((self.agent.logs_dir / 'planar-install-provenance.json').exists())
+
     async def test_recovery_fixture_is_installed_after_package(self):
         self.agent._case_name = 'fresh-interrupted-review'
         self.outputs.append(self.json.dumps({'base':'08bacc341a31f32c14a1695b5b2de5c44b3a3e56', 'files':32, 'fixture_version':'v2-clean-review-boundary'}))
@@ -177,6 +191,36 @@ class OrderingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.events, ['install failed'])
         self.assertFalse((self.agent.logs_dir / 'planar-install-provenance.json').exists())
 
+class InstallGuardTests(unittest.IsolatedAsyncioTestCase):
+    def fake(self, probe):
+        from types import SimpleNamespace
+        commands = []
+        async def exec(command, **kwargs):
+            commands.append(command)
+            return SimpleNamespace(stdout=probe, return_code=0)
+        agent = SmokeCodex.__new__(SmokeCodex)
+        agent._version = CODEX_VERSION
+        agent.exec_as_agent = AsyncMock()
+        agent.exec_as_root = AsyncMock()
+        agent.ensure_system_dependencies = AsyncMock()
+        return agent, SimpleNamespace(exec=exec), commands
+
+    async def test_image_with_another_codex_is_refused_and_nothing_is_installed(self):
+        agent, environment, commands = self.fake('codex-cli 0.169.0')
+        with self.assertRaisesRegex(ValueError, 'does not carry the pinned Codex version'):
+            await agent.install(environment)
+        self.assertEqual(len(commands), 1)
+        self.assertIn('codex --version', commands[0])
+        for hook in (agent.exec_as_agent, agent.exec_as_root, agent.ensure_system_dependencies):
+            hook.assert_not_awaited()
+
+    async def test_image_with_the_pinned_codex_runs_no_install_command(self):
+        agent, environment, commands = self.fake('codex-cli ' + CODEX_VERSION)
+        await agent.install(environment)
+        self.assertEqual(len(commands), 1)
+        for hook in (agent.exec_as_agent, agent.exec_as_root, agent.ensure_system_dependencies):
+            hook.assert_not_awaited()
+
 class InstalledRoleLifecycle(unittest.IsolatedAsyncioTestCase):
     async def test_setup_then_real_codex_run_hook_without_model(self):
         import json
@@ -188,7 +232,7 @@ class InstalledRoleLifecycle(unittest.IsolatedAsyncioTestCase):
             root=Path(tmp).resolve(); evidence=root/('planar-t044-noauth-'+'a'*32); evidence.mkdir()
             envvars={'PLANAR_T044_EVIDENCE_DIR':str(evidence),'PLANAR_T044_CASE':'installed-role-smoke-v2','PLANAR_T045_NOAUTH_CONTROL':'1'}
             with patch.dict(os.environ,envvars,clear=True),patch('smoke_codex.jobs_root',return_value=root):
-                agent=SmokeCodex(logs_dir=evidence/'logs',version='0.169.0',model_name='gpt-6.1-terra',config=CONFIG,reasoning_effort='medium')
+                agent=SmokeCodex(logs_dir=evidence/'logs',version=CODEX_VERSION,model_name='gpt-6.1-terra',config=CONFIG,reasoning_effort='medium')
                 agent._resolve_auth_json_path=lambda: Path('/not-read/synthetic-auth')
                 agent._ensure_agent_owned_dir=AsyncMock(return_value=(1000,1000))
                 agent.exec_as_root=AsyncMock()
@@ -199,7 +243,7 @@ class InstalledRoleLifecycle(unittest.IsolatedAsyncioTestCase):
                     if 'os.listdir' in command:
                         state['empty_checks']+=1
                         return SimpleNamespace(stdout='',return_code=1 if state['installed'] else 0)
-                    if 'codex --version' in command: output='codex-cli 0.169.0'
+                    if 'codex --version' in command: output='codex-cli '+CODEX_VERSION
                     elif 'plugin add' in command: output=json.dumps({'pluginId':'planar@planar-smoke-market','installedPath':CACHE})
                     elif 'plugin list' in command: output=json.dumps(['planar@planar-smoke-market'])
                     elif 'planar-inventory.py' in command: output=json.dumps(manifest)

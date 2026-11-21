@@ -33,6 +33,7 @@ CONFIG = {
     'skills': {'bundled': {'enabled': False}},
     'features': {'apps': False, 'remote_plugin': False, 'multi_agent': True},
 }
+CODEX_VERSION = '0.171.0'
 
 
 class SmokeCodex(Codex):
@@ -140,6 +141,12 @@ class SmokeCodex(Codex):
                 await self.exec_as_root(environment, command='rm -rf /workspace/home /workspace/repository /tmp/planar-recovery-fixture && test ! -e /workspace/home && test ! -e /workspace/repository && test ! -e /tmp/planar-recovery-fixture', timeout_sec=30)
             await self.exec_as_root(environment, command='rm -rf /installed-agent/codex-home && test ! -e /installed-agent/codex-home', timeout_sec=30)
 
+    async def install(self, environment):
+        # The agent image carries the pinned Codex. Harbor's own install would
+        # replace a mismatched Codex from the network, so refuse instead.
+        if not await self.is_requested_version_installed(environment):
+            raise ValueError('agent image does not carry the pinned Codex version')
+
     async def _upload_effective_config(self, environment, config, remote_path):
         if remote_path != HOME + '/config.toml' or config != CONFIG:
             raise ValueError('unexpected effective config or Codex home')
@@ -163,7 +170,7 @@ class SmokeCodex(Codex):
         await self.exec_as_root(environment, command=f'chown {uid}:{gid} /installed-agent/codex-home/config.toml && chmod 600 /installed-agent/codex-home/config.toml')
         self._record('planar-image.json', self._image_identity(environment))
         version = await self.exec_as_agent(environment, command='codex --version', env=ENV)
-        if version.stdout.strip() != 'codex-cli 0.169.0':
+        if version.stdout.strip() != 'codex-cli ' + CODEX_VERSION:
             raise ValueError('container Codex version mismatch')
         self._record('planar-cli.json', {'version': version.stdout.strip()})
         await self.exec_as_agent(environment, command='test "$HOME" = /home/agent && test ! -e "$HOME/.agents/skills" && test ! -e /workspace/AGENTS.md && test ! -e /workspace/.codex', env=ENV)
@@ -374,7 +381,7 @@ class SmokeCodex(Codex):
         if self._resolve_auth_json_path() is None:
             raise ValueError('file-backed subscription authentication is required')
         approved_effort = os.environ.get('PLANAR_T044_EFFORT', 'medium')
-        if approved_effort not in ('medium', 'high') or self.version() != '0.169.0' or self.model_name != 'gpt-6.1-terra' or self.options.reasoning_effort != approved_effort:
+        if approved_effort not in ('medium', 'high') or self.version() != CODEX_VERSION or self.model_name != 'gpt-6.1-terra' or self.options.reasoning_effort != approved_effort:
             raise ValueError('unexpected CLI version or model')
         if self._resume or self._load or self.mcp_servers or self.skills_dir:
             raise ValueError('only fresh, unextended exec is supported')

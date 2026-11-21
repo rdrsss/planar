@@ -96,7 +96,7 @@ def initialize(root, config, *, hypothesis, baseline, variants, factors, pins, c
         case_path = Path(config['tasks'][0]['path']).resolve(strict=True)
         verified_pins = {'candidate': inventory(candidate_path)['sha256'], 'case': launch.case_inventory(case_path),
             'verifier': launch.case_inventory(case_path / 'tests'), 'image': Task(case_path).config.environment.docker_image,
-            'host': 'codex-cli 0.169.0'}
+            'host': 'codex-cli ' + launch.CODEX_VERSION}
         if any(pins.get(k) != v for k, v in verified_pins.items()):
             raise ValueError('declared pins contradict resolved candidate, case, verifier, image or host')
         expected = launch.config_for(config['job_name'], Path(config['jobs_dir']), Path(config['tasks'][0]['path']))

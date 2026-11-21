@@ -75,13 +75,17 @@ class RunnableReview(unittest.TestCase):
         fake='0'*32; case=out/'variants/a/case-instance'; evidence=jobs/('planar-t044-'+fake)
         job=JobConfig.model_validate(launch.config_for('planar-t044-'+fake,evidence,case,'medium'))
         policy=runnable.derive_policy(job,execution_id=fake,evidence_raw=str(evidence),case_raw=str(case),effort='medium',roots=roots)
-        variants=[{'id':'a','candidate_source':str(self.base/'a'),'effort':'medium','image_id':Task(fixture.TEMPLATE).config.environment.docker_image,'verifier_image_id':'sha256:'+'b'*64,'host_version':'codex-cli 0.169.0'}]
+        variants=[{'id':'a','candidate_source':str(self.base/'a'),'effort':'medium','image_id':Task(fixture.TEMPLATE).config.environment.docker_image,'verifier_image_id':'sha256:'+'b'*64,'host_version':'codex-cli '+launch.CODEX_VERSION}]
         config=copy.deepcopy(self.manifest['configuration']['config']); config['variant_efforts']={'a':'medium'}; config['native_config']=policy; config['caps']['session_seconds']=600; config['caps']['verifier_seconds']=60; config['caps']['trial_seconds']=700
         args={'template':fixture.TEMPLATE,'reviewed_template_sha256':pv.tree_hash(fixture.TEMPLATE),'variants':variants,'repetitions':1,'config':config,'implementation_sha256':'d'*64,'deadline_at':fixture.timestamp(3000),'account_scope_id':str((reviews/'planar-account-admission-v1').resolve()),'runnable_contract':runnable.CONTRACT}
         with patch.object(launch,'reviews_root',return_value=reviews), patch.object(launch,'jobs_root',return_value=jobs):
             impossible=copy.deepcopy(args); impossible['config']['caps']['job_seconds']=1
             with self.assertRaisesRegex(schema2.Invalid,'wall-time cap'):
                 schema2.initialize(out,**impossible)
+            self.assertFalse(out.exists())
+            previous=copy.deepcopy(args); previous['variants'][0]['host_version']='codex-cli 0.169.0'
+            with self.assertRaisesRegex(schema2.Invalid,'unsupported runnable host'):
+                schema2.initialize(out,**previous)
             self.assertFalse(out.exists())
             manifest=schema2.initialize(out,**args)
             self.assertEqual(manifest['runnable_contract'],runnable.CONTRACT)
@@ -146,7 +150,7 @@ class RunnableReview(unittest.TestCase):
             real_write=schema2.write_new
             def now_inspect(argv,**kwargs):
                 if argv[0]=='git': return real_run(argv,**kwargs)
-                return SimpleNamespace(returncode=0,stdout=('codex-cli 0.169.0\n' if argv[-1]=='--version' else argv[-1]+'\n'))
+                return SimpleNamespace(returncode=0,stdout=('codex-cli '+launch.CODEX_VERSION+'\n' if argv[-1]=='--version' else argv[-1]+'\n'))
             for boundary in ('shared','local'):
                 target=shared if boundary=='shared' else folder/'start.json'
                 def fail_after_write(path,value):
@@ -241,7 +245,7 @@ class RunnableReview(unittest.TestCase):
                 if argv[-1]=='--version':
                     entered.set()
                     if not release.wait(5): raise RuntimeError('test synchronization timed out')
-                return SimpleNamespace(returncode=0,stdout=('codex-cli 0.169.0\n' if argv[-1]=='--version' else argv[-1]+'\n'))
+                return SimpleNamespace(returncode=0,stdout=('codex-cli '+launch.CODEX_VERSION+'\n' if argv[-1]=='--version' else argv[-1]+'\n'))
             def fake_launch(*args,**kwargs):
                 self.assertTrue((records/(reserved['execution_id']+'.start.json')).is_file())
                 self.assertEqual(len(list((reviews/'harbor-t044-consumed').iterdir())),1)

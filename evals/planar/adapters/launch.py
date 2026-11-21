@@ -20,7 +20,7 @@ import uuid
 from harbor.models.job.config import JobConfig
 from harbor.models.task.task import Task
 from candidate import inventory
-from smoke_codex import CANDIDATE, CONFIG, MANIFEST, ROOT, HOME, CACHE, validate_recovery_selection
+from smoke_codex import CANDIDATE, CODEX_VERSION, CONFIG, MANIFEST, ROOT, HOME, CACHE, validate_recovery_selection
 from supervise import supervise
 from recover import recover_projects, jobs_root, output_roots
 
@@ -105,7 +105,7 @@ def config_for(job_name, jobs_dir, case=CASE, effort='medium', host='codex'):
             'n_concurrent_trials': 1, 'retry': {'max_retries': 0},
             'environment': {'import_path': 'guarded_docker:GuardedDocker', 'delete': True, 'kwargs': {'auto_mounting': False}},
             'agents': [{'import_path': 'smoke_codex:SmokeCodex', 'model_name': 'gpt-6.1-terra',
-                        'kwargs': {'version': '0.169.0', 'config': CONFIG, 'reasoning_effort': effort}}],
+                        'kwargs': {'version': CODEX_VERSION, 'config': CONFIG, 'reasoning_effort': effort}}],
             'tasks': [{'path': str(case)}]}
     if host == 'claude':
         import smoke_claude
@@ -244,7 +244,7 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         if claude:
             import smoke_claude
             pins = (smoke_claude.MODEL, smoke_claude.CLAUDE_VERSION)
-        else: pins = ('gpt-6.1-terra', '0.169.0')
+        else: pins = ('gpt-6.1-terra', CODEX_VERSION)
         if (selected.get('model_name') != pins[0]
             or selected.get('kwargs', {}).get('reasoning_effort') != 'medium'
             or selected.get('kwargs', {}).get('version') != pins[1]
@@ -304,7 +304,7 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
         'checker_sha256': case_inventory(case / ('claude/tests' if claude else 'tests')),
         'runtime': {'python': sys.version, 'executable': sys.executable, 'platform': platform.platform(),
                     'harbor_observed': importlib.metadata.version('harbor')},
-        'requested_versions': {'harbor': '0.26.0', 'codex': '0.169.0'},
+        'requested_versions': {'harbor': '0.26.0', 'codex': CODEX_VERSION},
         'configuration_source': 'launch.config_for and smoke_codex.CONFIG',
         'authentication_route': 'explicit subscription auth file; checked only on execute',
         'installation': 'native marketplace add, plugin add, list and installed inventory during setup; pending',
@@ -365,7 +365,7 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
             **({'verifier_image_id': task.verifier.environment.docker_image} if case_name == 'installed-role-smoke-v2' else {}),
             'implementation_sha256': source_digest() if case_name == 'native-lineage-portable' else source_digest(CASES[case_name]), 'candidate_sha256': expected['sha256'],
             'configuration_sha256': config_digest, 'purpose': 'one-diagnostic-attempt',
-            'harbor_version': '0.26.0', 'codex_version': '0.169.0', 'configuration': config}
+            'harbor_version': '0.26.0', 'codex_version': CODEX_VERSION, 'configuration': config}
     if claude:
         import smoke_claude
         del snapshot['codex_version']
@@ -656,7 +656,7 @@ def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidat
         config_path.write_bytes(schema2_projection.canonical(binding['job_config']))
     else:
         config_path.write_text(json.dumps(job_config, indent=2, sort_keys=True) + '\n')
-    launcher_record = {'execution_id': run_id, 'started_at': datetime.now(timezone.utc).isoformat(), 'case': case_name, 'case_sha256': snapshot['case_sha256'], 'image_id': image_id, 'configuration_sha256': snapshot['configuration_sha256'], 'implementation_sha256': snapshot['implementation_sha256'], 'candidate_sha256': snapshot['candidate_sha256'], 'harbor_version': '0.26.0', 'codex_version': '0.169.0', 'prerequisites': snapshot['prerequisites'], 'review_sha256': gate_hash, 'job_config_sha256': hashlib.sha256(config_path.read_bytes()).hexdigest()}
+    launcher_record = {'execution_id': run_id, 'started_at': datetime.now(timezone.utc).isoformat(), 'case': case_name, 'case_sha256': snapshot['case_sha256'], 'image_id': image_id, 'configuration_sha256': snapshot['configuration_sha256'], 'implementation_sha256': snapshot['implementation_sha256'], 'candidate_sha256': snapshot['candidate_sha256'], 'harbor_version': '0.26.0', 'codex_version': CODEX_VERSION, 'prerequisites': snapshot['prerequisites'], 'review_sha256': gate_hash, 'job_config_sha256': hashlib.sha256(config_path.read_bytes()).hexdigest()}
     if claude:
         del launcher_record['codex_version']
         launcher_record.update(host='claude', claude_version=snapshot['claude_version'])
