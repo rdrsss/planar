@@ -126,6 +126,10 @@ do not move the task: leave `state` as it is when you append one.
 | `checks-pending` | the driver (steps 7 or 16) | pending batch file and passed, failed and pending counts; does not change state |
 | `approved` | the driver (step 13) | `all reviewers approved`, then `commit <short hash>` under `per-task`, `not committed` under `none`, or `no change, not committed` when the task's change is empty |
 
+The time of every log line this file or the task record reference adds, and
+every observation timestamp you write, is read from the clock (`date`) in the
+same command that writes the line or record. Never type or estimate it.
+
 ## Uncommitted work and attribution
 
 The tasks share one working tree, and a task's change is everything under
@@ -224,7 +228,20 @@ On continuation, first follow the confirmation, verification and operator
 explanation in `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Interrupted run
 and host handoff" (PRD-R41, TS-24.5). A source-host check that cannot run
 remains pending under step 7; a host switch never waives it. Keep applicable
-completed independent results, prior verdicts and counters.
+completed independent results, prior verdicts and counters. A stop under that
+section comes before every item below. On a continuation, before item 1, check
+the working tree the run uses, the project worktree or the repository
+checkout under either `worktree` value, as step 8 lists it with `git status
+--porcelain -uall`: an unattributed change, as "Uncommitted work and
+attribution" defines it (a path under no task with uncommitted work's `touches`
+that the replicate step did not write), is the handoff stop's "ambiguous
+changes". Put it to the operator and stop before item 1 writes anything: no
+record or header correction, no run heading, no worker-done line, no `TS-7.2`
+gap and no `decisions.md` write. After a stop under that section, no approval
+is finished and nothing is committed (item 2), no answer is sealed and so no
+spec digest is rewritten (item 3), and no pending escalation is handled and no
+decider is dispatched (item 5). The stop itself resets, restores and deletes
+no file; nothing is restored or deleted.
 
 Do these, in this order, each time the driver starts, before step 1:
 
@@ -274,7 +291,9 @@ Do these, in this order, each time the driver starts, before step 1:
    nothing for it. This comes before step 1 because sealing rewrites the
    digests step 1 compares.
 4. **Under `worktree: none`, on a restart:** list the unattributed changes
-   as step 8 does. Changes of tasks with uncommitted work are expected. Put
+   as step 8 does. On a continuation the check runs first, before item 1, in
+   either `worktree` mode, as the opening paragraph says; the `worktree: none`
+   limit of this item does not apply to it. Changes of tasks with uncommitted work are expected. Put
    any unattributed change to the operator before continuing; do not delete
    or restore it yourself here.
 

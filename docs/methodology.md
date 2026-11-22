@@ -282,16 +282,21 @@ concurrency and file ownership determine each round.
 Sessions can stop at any step, including after a usage limit, cancellation,
 crash, connectivity failure or deliberate stop. Before a replacement run,
 the operator confirms the previous driver and all its children have stopped;
-an explicit confirmation already given is sufficient. A parent reaching its
-limit alone does not establish that its children stopped.
+an explicit confirmation already given is sufficient. Without it, the driver
+dispatches nothing and asks once. A parent reaching its limit alone does not
+establish that its children stopped.
 
 A fresh session can continue with the project location and request. It reads
 specs, task records, packets, artifacts and Git state, verifies the approval
 digests, working tree, profile and attribution, and explains the recovered
 task, attempt, completed steps, next step and blockers before dispatch. It
 needs no old conversation, handoff summary, provider cache or source-vendor
-model call. Missing evidence or ambiguous changes stop recovery rather than
-being guessed.
+model call. Missing evidence, changed digests, an unrelated tree or ambiguous
+changes stop recovery rather than being guessed. Ambiguous changes are the
+unattributed changes of the loop reference (paths the replicate step wrote are
+attributed); they are checked in whichever working tree the run uses and put to
+the operator before any record, run heading, gap or `decisions.md` write, and
+the stop resets, restores and deletes no file.
 
 Each new step starts with an invocation recorded before work. The driver adds
 immutable sourced observations for acceptance, completion or interruption and
@@ -319,7 +324,8 @@ completed file with a stale log and finishes interrupted approval or commit
 bookkeeping without duplicates.
 Past evidence, verdicts, attempts and revision limits survive a host change.
 A compatible profile change affects future dispatches; an incompatible one
-blocks the affected dispatch. A required check on an unavailable source host
+blocks the affected dispatch, and clears no revision or stall limit and does
+not unblock a blocked task. A required check on an unavailable source host
 stays pending and blocks approval. Live cross-host recovery in both directions
 remains to be verified.
 

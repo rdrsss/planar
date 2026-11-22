@@ -174,8 +174,9 @@ Usage exhaustion, cancellation, process loss, connectivity failure and a
 deliberate stop are interruptions, not successful steps or failed reviews.
 Before replacement dispatch, require confirmation that the previous driver
 and all its children have stopped. An explicit operator statement is enough;
-do not ask again. A parent reaching its limit alone does not establish that
-its children stopped. This is a single-run protocol, not a lock or lease.
+do not ask again. Without that confirmation, dispatch nothing and ask the
+operator for it once. A parent reaching its limit alone does not establish
+that its children stopped. This is a single-run protocol, not a lock or lease.
 
 The receiving session needs the project location and a continuation request.
 Read its existing specs, records, packets, artifacts and Git state; do not
@@ -184,6 +185,13 @@ source-vendor model call. Verify approval digests, working tree identity,
 profile compatibility and attribution before work. Stop and identify changed
 digests, an unrelated tree, ambiguous changes or precisely which required
 packet or evidence is missing; never invent evidence from conversation.
+Ambiguous changes are the unattributed changes of the loop reference's
+"Uncommitted work and attribution"; paths the replicate step wrote are
+attributed. They are checked in the working tree the run uses, under either
+`worktree` value, as the opening paragraph of "At the start of every run"
+says, and put to the operator before any record, header, gap or `decisions.md`
+write. The stop resets, restores and
+deletes no file.
 Explain the recovered task and attempt, completed steps, first unfinished
 step and any blocking capability to the operator before dispatch.
 
@@ -207,6 +215,8 @@ does not reset revision or stall counters.
 A compatible profile switch affects future dispatches only: it neither
 rejudges completed evidence nor removes required stages. Block an incompatible
 profile at the affected dispatch and explain the missing stage or capability.
+Blocking it clears no revision or stall limit and does not unblock a `blocked`
+task.
 A required source-host check remains pending while that host is unavailable;
 a target-host result cannot substitute for it or unblock approval. Workflow
 mode and its automatic fallback remain Claude-only. Report unsupported Claude

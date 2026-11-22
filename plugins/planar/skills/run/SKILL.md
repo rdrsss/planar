@@ -230,7 +230,12 @@ round", items 3 to 5, and the `worktree` rule in
    Say: "The working tree has uncommitted changes: `<paths>`. Under
    `worktree: none` a run starts only from a clean tree. Nothing was run."
    When `tasks/` exists, this is a restart: the loop reference, "At the
-   start of every run", says what to do.
+   start of every run", says what to do. On a continuation, under either
+   `worktree` value, an unattributed change in the working tree in use (the
+   loop reference's definition; replicate-written paths are attributed) is the
+   handoff stop's "ambiguous changes": write no run heading, record, header,
+   gap or `decisions.md` entry, restore and delete nothing, and put it to the
+   operator.
 5. If replication is enabled for the project, do the target check of
    `${CLAUDE_PLUGIN_ROOT}/skills/replicate/SKILL.md`, "Check the target",
    now, writing nothing. If it asks the operator a question, stop with that
@@ -238,39 +243,34 @@ round", items 3 to 5, and the `worktree` rule in
 
 ## 4. Drive the loop
 
-For workflow mode, after the opening checks, start the saved workflow `planar:run-loop` with the
-working tree and project directory, asked tasks, stop instruction, resolved autonomy and allowance,
-run start time, frozen profile configuration and `driverOptions` from the TS-17.10 workflow
-orchestrator binding as the workflow handoff specifies, passed as the Workflow tool's `args` JSON
-value, not a string. Record the start time as the run heading in `decisions.md` first. Derive the
-run ID from that heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record the
-outcome", defines it, and pass the same run start time to every fresh driver. The workflow follows
-the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "Workflow handoff". It asks the orchestrator for each next
-step, makes the dispatches named, and returns when the run ends or needs the operator. Follow sections 5 and 6 for its result; on an
-answer, record it as section 5 says and start the workflow again with the same run context. The
-workflow and skill modes use the same loop and task records, so a later run can resume in either
-mode (TS-9.2 to TS-9.4).
+For workflow mode, after the opening checks, start the saved workflow `planar:run-loop` with the working tree and
+project directory, asked tasks, stop instruction, resolved autonomy and allowance, run start time, frozen profile
+configuration and `driverOptions` from the TS-17.10 workflow orchestrator binding as the workflow handoff specifies,
+passed as the Workflow tool's `args` JSON value, not a string. Record the start time as the run heading in
+`decisions.md` first (on a continuation, after item 1's handoff verification finds no stop). Derive the run ID from that
+heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record the outcome", defines it, and pass the same run
+start time to every fresh driver. The workflow follows the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,
+"Workflow handoff". It asks the orchestrator for each next step, makes the dispatches named, and returns when the run
+ends or needs the operator. Follow sections 5 and 6 for its result; on an answer, record it as section 5 says and start
+the workflow again with the same run context. The workflow and skill modes use the same loop and task records, so a
+later run can resume in either mode (TS-9.2 to TS-9.4).
 
-For skill mode, follow the remainder of this section. After the opening checks
-pass, execute the next required loop step; finishing the whole run or obtaining
-a fully traceable audit in this turn is not a prerequisite for starting. For a
-new minimal task, create its pending record and initial invocation observation
-and start entry before rendering its worker packet. Record unavailable metadata
-with reasons as the task-record reference requires. Continue in loop order until
-completion, an operator stop point, a required question, an actual capability
-blocker or interruption. Report an interruption from the durable boundary
-actually reached.
+For skill mode, follow the remainder of this section. After the opening checks pass, execute the next required loop
+step; finishing the whole run or obtaining a fully traceable audit in this turn is not a prerequisite for starting. For
+a new minimal task, create its pending record and initial invocation observation and start entry before rendering its
+worker packet. Record unavailable metadata with reasons as the task-record reference requires. Continue in loop order
+until completion, an operator stop point, a required question, an actual capability blocker or interruption. Report an
+interruption from the durable boundary actually reached.
 
-When the profile has `driver: session`, you are the driver: the "orchestrating actor" of every
-reference. When it has `driver: orchestrator`, the orchestrator agent is the driver for each round
-and you are the session around it (item 10); items 1 to 9 still describe what the driver does, and
-the orchestrator does them. The session confirms driver model and effort only as driver and in skill
-mode as run (after item 5's TS-9.3 fallback); in `workflow` mode the orchestrator gets them through
-`driverOptions`, so the session asks no effort question. Take them from host configuration or the
-session's start; ask once, only when neither shows them, after the home and settings reads. After
-the opening checks succeed and before dispatching a driver, record the start time as the run heading
-in `decisions.md`. Pass that same time and the resolved autonomy enabled value and allowance to each
-fresh orchestrator, together with the frozen profile source path, digest, version, host, selected
+When the profile has `driver: session`, you are the driver: the "orchestrating actor" of every reference. When it has
+`driver: orchestrator`, the orchestrator agent is the driver for each round and you are the session around it (item 10);
+items 1 to 9 still describe what the driver does, and the orchestrator does them. The session confirms driver model and
+effort only as driver and in skill mode as run (after item 5's TS-9.3 fallback); in `workflow` mode the orchestrator
+gets them through `driverOptions`, so the session asks no effort question. Take them from host configuration or the
+session's start; ask once, only when neither shows them, after the home and settings reads. After the opening checks
+succeed and before dispatching a driver, record the start time as the run heading in `decisions.md`; on a continuation
+only after item 1's handoff verification finds no stop. Pass that same time and the resolved autonomy enabled value and
+allowance to each fresh orchestrator, together with the frozen profile source path, digest, version, host, selected
 bindings and their source paths. Pass the same frozen configuration in the workflow run context.
 
 1. **Read once.** Read `${CLAUDE_PLUGIN_ROOT}/references/loop.md` in full,
@@ -286,11 +286,11 @@ bindings and their source paths. Pass the same frozen configuration in the workf
    `${CLAUDE_PLUGIN_ROOT}/references/plans.md`,
    `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`.
 
-   Before reconciliation or dispatch on a continuation, follow the interrupted
-   run and host handoff protocol in `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`.
-   Confirm the prior driver and children stopped, verify the durable inputs and
-   explain the recovered boundary and blockers before dispatch. Do not rely on a
-   previous conversation or source-host model access (PRD-R41, TS-24.5).
+   Before reconciliation or dispatch on a continuation, follow the interrupted run and host handoff protocol in
+   `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`. Dispatch nothing until the prior driver and children are confirmed
+   stopped. Check unattributed changes in the working tree in use and put them to the operator before anything is written; the run heading
+   waits for this verification and a stop writes none. Explain the recovered boundary and blockers before dispatch.
+   Never rely on a prior conversation or source-host model access (PRD-R41, TS-24.5).
 
 2. **Reconcile first.** Follow the first item of the loop reference's "At the
    start of every run" before any step of the loop; do not restate it here.

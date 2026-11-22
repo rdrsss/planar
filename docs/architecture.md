@@ -247,12 +247,18 @@ approval, tree, profile and attribution, reconciles complete files with their
 logs (a record that disagrees with its files is corrected, and the driver, the
 session or the orchestrator, logs the mismatch as a gap itself), and reports the next unfinished step before dispatch. It requires the
 previous driver and children to have stopped, but no old chat or source-vendor
-model call. Partial work is retained; a partial worker, check or review is
+model call. Without confirmation that they stopped, it dispatches nothing and
+asks once. Changed digests, an unrelated tree or ambiguous changes stop it
+before any file is reset, restored or deleted. Ambiguous changes are the
+unattributed changes of the loop reference (paths the replicate step wrote are
+attributed); they are checked in whichever working tree the run uses and put to
+the operator before any record, header, gap or `decisions.md` write. Partial work is retained; a partial worker, check or review is
 restarted according to its boundary, while completed applicable evidence and
 pending check batches are preserved. Approval and commit bookkeeping is
 reconciled without duplication. A required unavailable host check stays pending
 and blocks approval. A profile switch affects future dispatches only and must
-retain required stages. Live interrupted handoff in both directions remains
+retain required stages; blocking one clears no revision or stall limit and does
+not unblock a blocked task. Live interrupted handoff in both directions remains
 unverified. A Codex recovery check used a restored Git candidate with the
 original commit, product bytes and task history. A fresh installed session ran
 the first outstanding check and preserved the worker and approval records.
