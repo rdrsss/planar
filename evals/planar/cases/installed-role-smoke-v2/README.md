@@ -92,19 +92,17 @@ Claude (`--host claude`, default Codex).
   read and packet-contract modules, packaging and manifest copy). It reads
   Claude Code session logs; an unrecognised shape grades `incomplete`.
 - `claude/candidate.json`: a fresh freeze of the current plugin, made on
-  2026-11-21 over base commit `efcd85e` with an uncommitted plugin change
-  present, inventory `sha256`
-  `c2fba6464ce3fb8a49fb28753f9d721b3f087a1dffd57fab2306cd41016d353d`. The
-  uncommitted change is three files, `references/hosts.md` (`sha256`
-  `5321ee58bb1f8372949c5b1ee20d7f861bcd98e3f70e4086cf4a8c6a659ee0e5`),
-  `references/loop.md` (`408ba41662004891c0e34a658ac7674b017be9db3a8d503acedfa576929ce5f2`)
-  and `skills/run/SKILL.md` (`e525e67cca0174260362fc6deb589b38bf6ecc456af8c2afcd9647006937ed91`).
-  Those bytes were in no commit when the freeze was made. The Codex
-  `candidate.json` is the same freeze, byte for byte. The accepted Codex and
-  Claude rows stay bound to `587dd47229fd...` and are not rerun, regraded or
-  relabelled; no live row is bound to the new freeze. If
-  `plugins/planar` changes afterwards the launcher refuses, and a refreeze is
-  a case change with its own review.
+  2026-11-22 over the committed tree at `f771abc` (T-057, which includes the
+  earlier uncommitted `references/hosts.md`, `references/loop.md` and
+  `skills/run/SKILL.md` edits; no uncommitted plugin change was present),
+  inventory `sha256`
+  `4b39ceebdd71193b35f5ecaa9fe36e9ae575ab1e4035aa291464519e6eb64abe`. The
+  Codex `candidate.json` is the same freeze, byte for byte. It supersedes the
+  previous freeze (`c2fba6464ce3...`, base `efcd85e` plus uncommitted T-057
+  bytes, commit `29f6def`). The accepted Codex and Claude rows stay bound to
+  `587dd47229fd...` and are not rerun, regraded or relabelled; no live row is
+  bound to the new freeze. If `plugins/planar` changes afterwards the launcher
+  refuses, and a refreeze is a case change with its own review.
 - `controls/docker_control_claude.py`: opt-in no-auth, no-network controls for
   the native plugin install and the guarded collection. Not run by the suite.
 
