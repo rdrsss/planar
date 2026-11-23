@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -39,6 +40,9 @@ CODEX_VERSION = '0.171.0'
 class SmokeCodex(Codex):
     """Install the approved candidate after Harbor's effective config upload."""
 
+    _case_name = 'plugin-smoke'
+    _step_prefix = None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         raw = os.environ.get('PLANAR_T044_EVIDENCE_DIR')
@@ -49,7 +53,7 @@ class SmokeCodex(Codex):
             raise ValueError('provenance directory is outside the project evidence root')
         self._execution_id = self._provenance_dir.name
         case_name = os.environ.get('PLANAR_T044_CASE', 'plugin-smoke')
-        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
+        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2', 'cross-host-handoff'):
             raise ValueError('unsupported case')
         if case_name in ('retained-a-fresh-b','clean-retained-a-continuation'):
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
@@ -70,7 +74,16 @@ class SmokeCodex(Codex):
                 from installed_role_gate import verify_runtime
                 if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('installed-role frozen admission missing')
                 verify_runtime(self._provenance_dir, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
+        if case_name == 'cross-host-handoff':
+            if os.environ.get('PLANAR_T044_HOST') != 'handoff': raise ValueError('handoff case requires the handoff host')
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                if any(os.environ.get(key) for key in ('CODEX_AUTH_JSON_PATH', 'CODEX_FORCE_AUTH_JSON', 'OPENAI_API_KEY', 'CODEX_API_KEY')): raise ValueError('no-auth control cannot carry credentials')
+            else:
+                from handoff_gate import verify_runtime
+                if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('handoff frozen admission missing')
+                verify_runtime(self._provenance_dir, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         self._case_name = case_name
+        self._step_prefix = None
         self._clean_step = None
         self._clean_container = None
         self._clean_baseline = None
@@ -94,6 +107,14 @@ class SmokeCodex(Codex):
         if getattr(self, '_case_name', 'plugin-smoke') in ('clean-revision','clean-work-review') and self._clean_step:
             name = self._clean_step + '-' + name
         value = {'execution_id': self._execution_id, **value}
+        if getattr(self, '_case_name', 'plugin-smoke') == 'cross-host-handoff':
+            # Each step keeps its own records; a prefixed name is created once and never overwritten.
+            if self._step_prefix not in ('source-', 'target-'):
+                raise ValueError('handoff record written outside a step')
+            fd = os.open(self._provenance_dir / (self._step_prefix + name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'w') as out:
+                out.write(json.dumps(value, indent=2, sort_keys=True) + '\n')
+            return
         (self._provenance_dir / name).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
 
     def _image_identity(self, environment):
@@ -131,9 +152,11 @@ class SmokeCodex(Codex):
         await self._ensure_agent_owned_dir(environment, self._REMOTE_CODEX_HOME)
         self._setup_preflight = True
         try:
-            await self._upload_effective_config(environment, CONFIG, HOME + '/config.toml')
+            if getattr(self, '_case_name', 'plugin-smoke') != 'cross-host-handoff':
+                await self._upload_effective_config(environment, CONFIG, HOME + '/config.toml')
             proof = {'status': 'passed', 'container_id': full_id, 'image_id': image_id}
             if getattr(self, '_case_name', 'plugin-smoke') == 'installed-role-smoke-v2': proof['workspace'] = 'empty-before-fixture'
+            if getattr(self, '_case_name', 'plugin-smoke') == 'cross-host-handoff': proof['workspace'] = 'fixture-installed-by-composite'
             self._record('planar-preauth.json', proof)
         finally:
             self._setup_preflight = False
@@ -155,7 +178,12 @@ class SmokeCodex(Codex):
         expected = json.loads(self._manifest.read_text())
         if inventory(getattr(self, '_candidate', CANDIDATE)) != expected:
             raise ValueError('candidate does not match frozen inventory')
-        if (getattr(self, '_case_name', 'plugin-smoke') in ('clean-revision','clean-work-review') and self._clean_step in ('revision','review')) or (getattr(self, '_case_name', 'plugin-smoke') in ('retained-a-fresh-b','clean-retained-a-continuation') and getattr(self, '_retained_prepared',False)):
+        if getattr(self, '_case_name', 'plugin-smoke') == 'cross-host-handoff':
+            workspace = await self.exec_as_agent(environment, command='test -d /workspace/home/projects/colours && test -d /workspace/repository/.git', env=ENV)
+            if workspace.return_code != 0:
+                raise ValueError('handoff workspace is unavailable')
+            self._record('planar-workspace-preflight.json', {'status': 'passed', 'check': 'fixture-installed-by-composite'})
+        elif (getattr(self, '_case_name', 'plugin-smoke') in ('clean-revision','clean-work-review') and self._clean_step in ('revision','review')) or (getattr(self, '_case_name', 'plugin-smoke') in ('retained-a-fresh-b','clean-retained-a-continuation') and getattr(self, '_retained_prepared',False)):
             workspace = await self.exec_as_agent(environment, command='test -d /workspace/home/projects/revision-fault && test -d /workspace/repository/.git', env=ENV)
             if workspace.return_code != 0:
                 raise ValueError('clean revision workspace is unavailable')
@@ -299,9 +327,18 @@ class SmokeCodex(Codex):
         self._record('planar-fixture-provenance.json', receipt)
 
     async def exec_as_agent(self, environment, command, env=None, cwd=None, timeout_sec=None):
-        if getattr(self, '_case_name', 'plugin-smoke') in ('fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
+        if getattr(self, '_case_name', 'plugin-smoke') in ('fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2', 'cross-host-handoff'):
             env = {**(env or {}), 'PLANAR_HOME': '/workspace/home'}
         is_exec = 'codex exec ' in command
+        synthetic = None
+        if is_exec and getattr(self, '_case_name', 'plugin-smoke') == 'cross-host-handoff':
+            import handoff_agent
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                command, synthetic = handoff_agent.stand_in_command(self._case, self._step_prefix, 'codex exec ', '/logs/agent/codex.txt')
+            else:
+                from handoff_gate import verify_runtime
+                verify_runtime(self._provenance_dir, self._case, self._candidate)
+            command = handoff_agent.wrap_run_command(command)
         if is_exec and getattr(self, '_case_name', 'plugin-smoke') == 'installed-role-smoke-v2':
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1': raise ValueError('no-auth control cannot dispatch a model')
             from installed_role_gate import verify_runtime
@@ -319,12 +356,17 @@ class SmokeCodex(Codex):
             from clean_revision_support import check_revision_time
             check_revision_time(self._provenance_dir, 475)
         if is_exec:
-            self._record('planar-launch.json', {'command': command, 'codex_home': HOME, 'model': self.model_name, 'cli_version': self.version(), 'status': 'started'})
+            self._record('planar-launch.json', {'command': command, 'codex_home': HOME, 'model': self.model_name, 'cli_version': self.version(), 'status': 'started', **({'synthetic': True, **synthetic} if synthetic else {})})
         try:
             result = await super().exec_as_agent(environment, command, env=env, cwd=cwd, timeout_sec=timeout_sec)
-        except BaseException:
+        except BaseException as error:
             if is_exec:
-                self._record('planar-terminal.json', {'status': 'error_or_cancelled'})
+                if getattr(self, '_case_name', 'plugin-smoke') == 'cross-host-handoff':
+                    import handoff_agent
+                    self._record('planar-terminal.json', {'status': 'error_or_cancelled', 'exception_type': type(error).__name__,
+                                                          'return_code': handoff_agent.harbor_exit_code(str(error))})
+                else:
+                    self._record('planar-terminal.json', {'status': 'error_or_cancelled'})
             raise
         if is_exec:
             self._record('planar-terminal.json', {'status': 'shell_completed', 'return_code': result.return_code})
@@ -378,7 +420,8 @@ class SmokeCodex(Codex):
             await self._prepare_clean_step(instruction, environment)
         if getattr(self, '_case_name', 'plugin-smoke') in ('fresh-interrupted-review','retained-a-fresh-b','clean-retained-a-continuation'):
             validate_recovery_selection(instruction, self.model_name, self.options.reasoning_effort)
-        if self._resolve_auth_json_path() is None:
+        handoff_noauth = getattr(self, '_case_name', 'plugin-smoke') == 'cross-host-handoff' and os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1'
+        if not handoff_noauth and self._resolve_auth_json_path() is None:
             raise ValueError('file-backed subscription authentication is required')
         approved_effort = os.environ.get('PLANAR_T044_EFFORT', 'medium')
         if approved_effort not in ('medium', 'high') or self.version() != CODEX_VERSION or self.model_name != 'gpt-6.1-terra' or self.options.reasoning_effort != approved_effort:
@@ -389,6 +432,10 @@ class SmokeCodex(Codex):
             from clean_revision_support import check_revision_time
             check_revision_time(self._provenance_dir, 475)
         try:
+            if handoff_noauth:
+                # No credential exists: the stand-in route replaces the model run, as the marker command.
+                await self._upload_effective_config(environment, CONFIG, HOME + '/config.toml')
+                return await self.exec_as_agent(environment, command='codex exec ' + shlex.quote(instruction), env=ENV)
             return await super().run(instruction, environment, context)
         finally:
             # Root removes fixed paths even if the native setup failed before its

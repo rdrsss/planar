@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,7 @@ from recover import jobs_root
 ROOT = Path(__file__).resolve().parents[3]
 CANDIDATE = ROOT / 'plugins/planar'
 CASE = 'installed-role-smoke-v2'
+HANDOFF_CASE = 'cross-host-handoff'
 CLAUDE_VERSION = '2.1.329'
 CLI_BANNER = CLAUDE_VERSION + ' (Claude Code)'
 MODEL = 'claude-sonnet-5-5'
@@ -60,6 +62,9 @@ def read_token(path):
 class SmokeClaude(ClaudeCode):
     """Install the approved candidate natively before the real Claude Code run."""
 
+    _handoff = False
+    _step_prefix = None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         raw = os.environ.get('PLANAR_T044_EVIDENCE_DIR')
@@ -69,24 +74,32 @@ class SmokeClaude(ClaudeCode):
         if not self._provenance_dir.is_relative_to(jobs_root()):
             raise ValueError('provenance directory is outside the project evidence root')
         self._execution_id = self._provenance_dir.name
-        if os.environ.get('PLANAR_T044_CASE', CASE) != CASE or os.environ.get('PLANAR_T044_HOST') != 'claude':
+        self._handoff = os.environ.get('PLANAR_T044_CASE') == HANDOFF_CASE
+        self._step_prefix = None
+        if self._handoff:
+            if os.environ.get('PLANAR_T044_HOST') != 'handoff':
+                raise ValueError('handoff case requires the handoff host')
+        elif os.environ.get('PLANAR_T044_CASE', CASE) != CASE or os.environ.get('PLANAR_T044_HOST') != 'claude':
             raise ValueError('Claude hook supports only the installed-role case on the claude host')
         if self.config_source is not None or self.mcp_servers or self.skills_dir or self.options.memory_dir or self._resume or self._load:
             raise ValueError('only a fresh run without settings, MCP, skill or memory injection is supported')
         if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
             if any(os.environ.get(key) for key in NOAUTH_REFUSED): raise ValueError('no-auth control cannot carry credentials')
         else:
-            from installed_role_gate import verify_runtime
+            if self._handoff:
+                from handoff_gate import verify_runtime
+            else:
+                from installed_role_gate import verify_runtime
             if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('installed-role frozen admission missing')
             verify_runtime(self._provenance_dir, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         case_snapshot = os.environ.get('PLANAR_T044_CASE_SNAPSHOT')
         candidate_snapshot = os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT')
         if bool(case_snapshot) != bool(candidate_snapshot):
             raise ValueError('candidate and case snapshots must be paired')
-        self._case_name = CASE
+        self._case_name = HANDOFF_CASE if self._handoff else CASE
         self._candidate = Path(candidate_snapshot).resolve(strict=True) if candidate_snapshot else CANDIDATE
-        self._case = Path(case_snapshot).resolve(strict=True) if case_snapshot else ROOT / 'evals/planar/cases' / CASE
-        self._manifest = self._case / 'claude/candidate.json'
+        self._case = Path(case_snapshot).resolve(strict=True) if case_snapshot else ROOT / 'evals/planar/cases' / self._case_name
+        self._manifest = self._case / ('candidate.json' if self._handoff else 'claude/candidate.json')
         if case_snapshot:
             from launch import case_inventory
             if case_inventory(self._case) != os.environ.get('PLANAR_T044_CASE_SHA256'):
@@ -95,6 +108,14 @@ class SmokeClaude(ClaudeCode):
     def _record(self, name, value):
         # This directory is never mounted into the agent container.
         value = {'execution_id': self._execution_id, **value}
+        if self._handoff:
+            # Each step keeps its own records; a prefixed name is created once and never overwritten.
+            if self._step_prefix not in ('source-', 'target-'):
+                raise ValueError('handoff record written outside a step')
+            fd = os.open(self._provenance_dir / (self._step_prefix + name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'w') as out:
+                out.write(json.dumps(value, indent=2, sort_keys=True) + '\n')
+            return
         (self._provenance_dir / name).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
 
     def _image_identity(self, environment):
@@ -130,17 +151,18 @@ class SmokeClaude(ClaudeCode):
             raise ValueError('runtime image differs from reviewed image')
         self._record('planar-container.json', {'id': full_id, 'image_id': image_id, 'compose_project': project})
         self._record('planar-image.json', self._image_identity(environment))
-        workspace = await self.exec_as_agent(environment, command="python3 -c 'import os,stat; p=\"/workspace\"; assert stat.S_ISDIR(os.lstat(p).st_mode) and not os.listdir(p)'", env=ENV)
-        if workspace.return_code != 0:
-            raise ValueError('workspace must be an empty directory before execution')
-        self._record('planar-workspace-preflight.json', {'status': 'passed', 'fixture': '/workspace', 'check': 'empty-directory-before-model'})
+        if not self._handoff:
+            workspace = await self.exec_as_agent(environment, command="python3 -c 'import os,stat; p=\"/workspace\"; assert stat.S_ISDIR(os.lstat(p).st_mode) and not os.listdir(p)'", env=ENV)
+            if workspace.return_code != 0:
+                raise ValueError('workspace must be an empty directory before execution')
+            self._record('planar-workspace-preflight.json', {'status': 'passed', 'fixture': '/workspace', 'check': 'empty-directory-before-model'})
         config = await self.exec_as_agent(environment, command='mkdir -p ' + CONFIG_DIR + ' && test -O ' + CONFIG_DIR + ' && test -z "$(ls -A ' + CONFIG_DIR + ')"', env=ENV)
         if config.return_code != 0:
             raise ValueError('Claude config directory must be empty and agent-owned')
         home = await self.exec_as_agent(environment, command='test ! -e "$HOME/.claude" && test ! -e "$HOME/.claude.json" && test ! -e /workspace/CLAUDE.md && test ! -e /workspace/.claude', env=ENV)
         if home.return_code != 0:
             raise ValueError('Claude home holds unexpected configuration')
-        self._record('planar-preauth.json', {'status': 'passed', 'container_id': full_id, 'image_id': image_id, 'workspace': 'empty-before-fixture'})
+        self._record('planar-preauth.json', {'status': 'passed', 'container_id': full_id, 'image_id': image_id, 'workspace': 'fixture-installed-by-composite' if self._handoff else 'empty-before-fixture'})
         expected = json.loads(self._manifest.read_text())
         if inventory(self._candidate) != expected:
             raise ValueError('candidate does not match frozen inventory')
@@ -164,7 +186,8 @@ class SmokeClaude(ClaudeCode):
         if json.loads(check.stdout) != expected:
             raise ValueError('installed candidate digest mismatch')
         self._record('planar-install-provenance.json', {'candidate_sha256': expected['sha256'], 'installed_path': PLUGIN_PATH, 'plugin_id': 'planar@' + MARKET_NAME, 'list_contains_plugin': True})
-        await self._install_installed_role_fixture(environment)
+        if not self._handoff:
+            await self._install_installed_role_fixture(environment)
 
     async def _install_installed_role_fixture(self, environment):
         case = self._case
@@ -204,16 +227,31 @@ class SmokeClaude(ClaudeCode):
     async def exec_as_agent(self, environment, command, env=None, cwd=None, timeout_sec=None):
         env = {**(env or {}), 'PLANAR_HOME': '/workspace/home'}
         is_run = RUN_MARKER in command
-        if is_run:
+        synthetic = None
+        if is_run and self._handoff:
+            import handoff_agent
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                command, synthetic = handoff_agent.stand_in_command(self._case, self._step_prefix, RUN_MARKER, '/logs/agent/claude-code.txt')
+            else:
+                from handoff_gate import verify_runtime
+                verify_runtime(self._provenance_dir, self._case, self._candidate)
+            command = handoff_agent.wrap_run_command(command)
+        elif is_run:
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1': raise ValueError('no-auth control cannot dispatch a model')
             from installed_role_gate import verify_runtime
             verify_runtime(self._provenance_dir, self._case, self._candidate)
-            self._record('planar-launch.json', {'command': command, 'claude_config_dir': CONFIG_DIR, 'model': self.model_name, 'cli_version': self.version(), 'status': 'started'})
+        if is_run:
+            self._record('planar-launch.json', {'command': command, 'claude_config_dir': CONFIG_DIR, 'model': self.model_name, 'cli_version': self.version(), 'status': 'started', **({'synthetic': True, **synthetic} if synthetic else {})})
         try:
             result = await super().exec_as_agent(environment, command, env=env, cwd=cwd, timeout_sec=timeout_sec)
-        except BaseException:
+        except BaseException as error:
             if is_run:
-                self._record('planar-terminal.json', {'status': 'error_or_cancelled'})
+                if self._handoff:
+                    import handoff_agent
+                    self._record('planar-terminal.json', {'status': 'error_or_cancelled', 'exception_type': type(error).__name__,
+                                                          'return_code': handoff_agent.harbor_exit_code(str(error))})
+                else:
+                    self._record('planar-terminal.json', {'status': 'error_or_cancelled'})
             raise
         if is_run:
             self._record('planar-terminal.json', {'status': 'shell_completed', 'return_code': result.return_code})
@@ -226,6 +264,9 @@ class SmokeClaude(ClaudeCode):
         if self._resume or self._load or self.mcp_servers or self.skills_dir or self.config_source is not None:
             raise ValueError('only fresh, unextended print mode is supported')
         try:
+            if self._handoff and os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                # No credential exists: the stand-in route replaces the model run, as the marker command.
+                return await self.exec_as_agent(environment, command=RUN_MARKER + ' -p ' + shlex.quote(instruction), env=ENV)
             return await super().run(instruction, environment, context)
         finally:
             async def cleanup():

@@ -32,6 +32,7 @@ class VerifierCaseGuard(unittest.TestCase):
 
     def test_supported_cases_construct_and_register(self):
         for case in launch.CASES:
+            if case == 'cross-host-handoff': continue  # per-row verifier directory and handoff host: test_handoff_docker
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 self.evidence = Path(tmp).resolve() / ('planar-t044-noauth-' + 'b' * 32); self.evidence.mkdir()
                 os.environ['PLANAR_T044_EVIDENCE_DIR'] = str(self.evidence)

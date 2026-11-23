@@ -64,6 +64,12 @@ def shared_pending(records, *, _held_controller=None):
                 from installed_role_release import validate_published
                 marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
                 return validate_published(start,resolved,marker)
+            if data.get('case') == 'cross-host-handoff':
+                # Fail closed: a handoff start is released only by a published, re-derived release; anything else keeps the account blocked.
+                if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
+                from handoff_release import validate_published
+                marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
+                return validate_published(start,resolved,marker)
             if data.get('case') == 'clean-work-review':
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from clean_work_release import validate_published

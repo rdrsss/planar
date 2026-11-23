@@ -36,7 +36,9 @@ def project_dir():
 
 EVALS = ROOT / 'evals'
 CASE = EVALS / 'planar/cases/plugin-smoke'
-CASES = {name: EVALS / 'planar/cases' / name for name in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2')}
+CASES = {name: EVALS / 'planar/cases' / name for name in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2', 'cross-host-handoff')}
+HANDOFF = 'cross-host-handoff'
+HANDOFF_DEADLINE = 3600
 
 
 def portable_native_path(docker, expected_version):
@@ -84,7 +86,7 @@ def source_digest(case=CASE):
                 raise ValueError('symlink in evaluation source')
             if path.is_file():
                 paths.append(path)
-    if Path(case).name in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation','installed-role-smoke-v2'):
+    if Path(case).name in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation','installed-role-smoke-v2','cross-host-handoff'):
         paths.append(EVALS/'planar/experiments/codex_run.py')
     records = []
     for path in sorted(paths):
@@ -94,20 +96,29 @@ def source_digest(case=CASE):
     return hashlib.sha256(json.dumps(records, separators=(',', ':')).encode()).hexdigest()
 
 
-def task_dir(case, host='codex'):
-    """The Harbor task directory of a case: the case itself, or its Claude binding."""
+def task_dir(case, host='codex', row=None):
+    """The Harbor task directory of a case: the case itself, its Claude binding, or one handoff row."""
+    if host == 'handoff':
+        if not isinstance(row, str) or not re.fullmatch(r'[a-z]{2}-[a-z]+', row): raise ValueError('handoff row is required')
+        return Path(case) / 'rows' / row
     if host not in ('codex', 'claude'): raise ValueError('unsupported host')
     return Path(case) / 'claude' if host == 'claude' else Path(case)
 
 
-def config_for(job_name, jobs_dir, case=CASE, effort='medium', host='codex'):
+def config_for(job_name, jobs_dir, case=CASE, effort='medium', host='codex', row=None):
     data = {'job_name': job_name, 'jobs_dir': str(jobs_dir), 'n_attempts': 1,
             'n_concurrent_trials': 1, 'retry': {'max_retries': 0},
             'environment': {'import_path': 'guarded_docker:GuardedDocker', 'delete': True, 'kwargs': {'auto_mounting': False}},
             'agents': [{'import_path': 'smoke_codex:SmokeCodex', 'model_name': 'gpt-6.1-terra',
                         'kwargs': {'version': CODEX_VERSION, 'config': CONFIG, 'reasoning_effort': effort}}],
             'tasks': [{'path': str(case)}]}
-    if host == 'claude':
+    if host == 'handoff':
+        # One agent for both steps; closed kwargs. Each delegate pins its own model, effort and CLI version.
+        data['agents'] = [{'import_path': 'handoff_agent:HandoffAgent', 'model_name': 'planar-handoff', 'skip_model_parsing': True,
+                           'kwargs': {'row': row}, 'resume_trajectory': False}]
+        data['verifier'] = {'disable': False}
+        data['tasks'] = [{'path': str(task_dir(case, host, row))}]
+    elif host == 'claude':
         import smoke_claude
         data['agents'] = [{'import_path': 'smoke_claude:SmokeClaude', 'model_name': smoke_claude.MODEL,
                            'kwargs': {'version': smoke_claude.CLAUDE_VERSION, 'reasoning_effort': effort}}]
@@ -133,7 +144,11 @@ def reviews_root():
     return Path(context().output_root)
 
 
-def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None, runtime_recheck=False, host='codex'):
+def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None, runtime_recheck=False, host='codex', row=None):
+    if case_name == HANDOFF:
+        if host not in ('codex', 'handoff'): raise ValueError('handoff case runs on the handoff host only')
+        return _plan_handoff(candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline, effort=effort, source_packet=source_packet,
+                             execution_id=execution_id, absolute_deadline=absolute_deadline, runtime_recheck=runtime_recheck, row=row)
     if host not in ('codex', 'claude'): raise ValueError('unsupported host')
     claude = host == 'claude'
     if claude and case_name != 'installed-role-smoke-v2': raise ValueError('claude host supports only installed-role-smoke-v2')
@@ -373,6 +388,115 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
     return snapshot
 
 
+def _plan_handoff(*, candidate_root, case_root, trial_deadline, effort, source_packet, execution_id, absolute_deadline, runtime_recheck, row):
+    """Bounded plan of one cross-host handoff row: both pins, both credential routes, the caps and the session count."""
+    import smoke_claude
+    from harbor.models.task.config import NetworkMode
+    from harbor.models.task.verifier_mode import resolve_step_verifier_mode, VerifierEnvironmentMode
+    import handoff_gate
+    if source_packet is not None: raise ValueError('source packet is retained-case only')
+    if trial_deadline != HANDOFF_DEADLINE or effort != 'medium':
+        raise ValueError('handoff requires the reviewed 3600-second job and medium effort')
+    if (candidate_root is None) != (case_root is None):
+        raise ValueError('candidate and case snapshots must be supplied together')
+    candidate = Path(candidate_root).resolve(strict=True) if candidate_root is not None else CANDIDATE
+    case = Path(case_root).resolve(strict=True) if case_root is not None else CASES[HANDOFF]
+    rows = json.loads((case / 'rows.json').read_text())
+    if not isinstance(row, str) or row not in rows: raise ValueError('unknown handoff row')
+    if execution_id is not None or absolute_deadline is not None:
+        if not execution_id or not re.fullmatch(r'planar-t044-[0-9a-f]{32}', execution_id) or candidate_root is None:
+            raise ValueError('handoff reservation requires frozen inputs and execution identity')
+        try:
+            deadline = datetime.fromisoformat(absolute_deadline)
+            if deadline.tzinfo is None or (deadline - datetime.now(timezone.utc)).total_seconds() < (handoff_gate.RUNTIME_MIN_SECONDS if runtime_recheck else HANDOFF_DEADLINE): raise ValueError()
+        except (TypeError, ValueError): raise ValueError('handoff reservation lacks the finite 3600-second whole-job budget') from None
+    if Path.cwd().resolve() != ROOT.resolve():
+        raise ValueError('launch must run from the repository root')
+    selected_context = context()
+    if selected_context.layout_kind != 'new': raise ValueError('historical layout cannot plan new work')
+    for label, path in (('repository', ROOT), ('package', candidate), ('case', case), ('project', Path(selected_context.project_dir))):
+        if not path.is_dir(): raise ValueError(f'{label} root is unavailable: {path}')
+    git_marker = ROOT / '.git'
+    if git_marker.is_dir():
+        git_dir = git_marker
+    elif git_marker.is_file() and git_marker.read_text().startswith('gitdir: '):
+        git_dir = (ROOT / git_marker.read_text().strip()[8:]).resolve()
+        if not (git_dir / 'gitdir').is_file() or Path((git_dir / 'gitdir').read_text().strip()).resolve() != git_marker.resolve():
+            raise ValueError('repository git worktree identity is invalid')
+    else:
+        raise ValueError('repository git root is invalid')
+    if not (git_dir / 'HEAD').is_file() or not (candidate / '.claude-plugin/plugin.json').is_file():
+        raise ValueError('repository or package root is invalid')
+    write_roots = {'harbor-t044-jobs': validate_write_destination(jobs_root()),
+                   'harbor-t044-consumed': validate_write_destination(reviews_root() / 'harbor-t044-consumed')}
+    for entry in case.rglob('*'):
+        if '__pycache__' in entry.parts: continue
+        if entry.is_symlink() or not (entry.is_file() or entry.is_dir()): raise ValueError('unsafe handoff snapshot entry')
+    if case_inventory(case) != case_inventory(CASES[HANDOFF]):
+        raise ValueError('handoff snapshot differs from trusted case')
+    expected = json.loads((case / 'candidate.json').read_text())
+    if inventory(candidate) != expected:
+        raise ValueError('candidate differs from recorded frozen inventory')
+    manifest = case / 'fixture-manifest.json'
+    if manifest.read_bytes() != (case / 'rows' / row / 'tests/fixture-manifest.json').read_bytes(): raise ValueError('verifier baseline differs from fixture manifest')
+    task = Task(task_dir(case, 'handoff', row)).config
+    defects = handoff_gate.task_defects(task)
+    if defects: raise ValueError('handoff task contract mismatch: ' + defects[0])
+    if (task.artifacts != ['/workspace/home', '/workspace/repository']
+            or task.verifier.environment_mode != VerifierEnvironmentMode.SEPARATE
+            or task.verifier.environment is None or task.verifier.environment.network_mode != NetworkMode.NO_NETWORK
+            or any(resolve_step_verifier_mode(task, step) != VerifierEnvironmentMode.SEPARATE for step in task.steps)
+            or [step.verifier.env.get('PLANAR_HANDOFF_PHASE') for step in task.steps] != ['source', 'target']):
+        raise ValueError('handoff task contract mismatch')
+    images = (task.environment.docker_image or '', task.verifier.environment.docker_image or '')
+    if not all(re.fullmatch(r'sha256:[0-9a-f]{64}', image) for image in images) or images[0] == images[1]:
+        raise ValueError('handoff task images are unbound: bind the agent and verifier image identities first')
+    config = config_for('planar-t044-plan', jobs_root(), case, effort, 'handoff', row)
+    config_defects = handoff_gate.configuration_defects(config, row)
+    if config_defects: raise ValueError('handoff configuration is not the closed configuration: ' + config_defects[0])
+    from smoke_codex import CODEX_VERSION as codex_version
+    killed = handoff_gate.killed_codes(case)
+    steps_row = rows[row]
+    prerequisites = {'cwd': str(Path.cwd().resolve()), 'repository_root': str(ROOT), 'package_read_root': str(candidate), 'case_read_root': str(case),
+        'project_root': selected_context.project_dir, 'selection_context': selected_context.identity(), 'selection_context_sha256': selected_context.digest(),
+        'evidence_write_root': str(jobs_root()), 'write_destinations': write_roots,
+        'row': row, 'hosts': {'source': steps_row['source'], 'target': steps_row['target']}, 'stimulus': steps_row['stimulus'], 'sessions': 2,
+        'pins': {'claude': {'model': smoke_claude.MODEL, 'effort': smoke_claude.EFFORT, 'version': smoke_claude.CLAUDE_VERSION},
+                 'codex': {'model': 'gpt-6.1-terra', 'effort': 'medium', 'version': codex_version}},
+        'credential_routes': {'claude': smoke_claude.AUTH_ROUTE + ' (token file passed as --claude-auth-file; read only by the launcher process tree)',
+                              'codex': 'explicit subscription auth file passed as --auth-file; uploaded by Harbor only in the Codex step'},
+        'isolated_remote_roots': {'workspace': '/workspace', 'claude_config': smoke_claude.CONFIG_DIR, 'codex_home': HOME, 'tools': '/opt/planar-handoff'},
+        'checker_sha256': case_inventory(case / 'rows' / row / 'tests'),
+        'runtime': {'python': sys.version, 'executable': sys.executable, 'platform': platform.platform(), 'harbor_observed': importlib.metadata.version('harbor')},
+        'requested_versions': {'harbor': '0.26.0', 'claude': smoke_claude.CLAUDE_VERSION, 'codex': codex_version},
+        'lifetime': 'fresh sessions only; no resume, fork or load; one container and one trial across both steps',
+        'budgets_seconds': {'agent': 1200, 'verifier': 300, 'job': HANDOFF_DEADLINE, 'grace': 15, 'step_agent': [1200, 1200], 'step_verifier': [300, 300], 'sessions': 2},
+        'trial_seconds': HANDOFF_DEADLINE, 'killed_return_codes': list(killed),
+        'fixture': {'manifest_sha256': hashlib.sha256(manifest.read_bytes()).hexdigest()},
+        'cleanup_owner': 'HandoffAgent, both host hooks and the watchdog process group; recovery marker until confirmed',
+        'execution_gate': 'requires an independently reviewed one-use gate for this row, shared admission and a matching expiry before any authentication',
+        'verdict': 'source setup only; live TEST-S71 handoff row pending'}
+    effective_hash = None
+    if execution_id:
+        effective = config_for(execution_id, jobs_root() / execution_id, case, effort, 'handoff', row)
+        effective_hash = hashlib.sha256(json.dumps(effective, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        prerequisites.update({'effective_configuration_sha256': effective_hash, 'reserved_execution_id': execution_id, 'absolute_deadline': absolute_deadline,
+                              'account_scope_id': str(reviews_root().resolve() / 'planar-account-admission-v1')})
+    digest_input = {'configuration': config, 'output_root': str(reviews_root()), 'jobs_root': str(jobs_root()), 'consumed_root': str(output_roots()[2]),
+                    'selection_context': selected_context.identity(), 'selection_context_sha256': selected_context.digest(),
+                    'candidate_root': str(candidate), 'case_root': str(case), 'trial_deadline': trial_deadline, 'row': row}
+    if execution_id: digest_input = {'base': digest_input, 'execution_id': execution_id, 'absolute_deadline': absolute_deadline}
+    return {'prerequisites': prerequisites, 'case': HANDOFF, 'row': row, 'host': 'handoff', 'case_sha256': case_inventory(case),
+            'image_id': images[0], 'verifier_image_id': images[1], 'implementation_sha256': source_digest(CASES[HANDOFF]),
+            'candidate_sha256': expected['sha256'],
+            'configuration_sha256': hashlib.sha256(json.dumps(digest_input, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+            'purpose': 'one-diagnostic-attempt', 'harbor_version': '0.26.0', 'claude_version': smoke_claude.CLAUDE_VERSION, 'codex_version': codex_version,
+            'models': {'claude': smoke_claude.MODEL, 'codex': 'gpt-6.1-terra'}, 'efforts': {'claude': smoke_claude.EFFORT, 'codex': 'medium'},
+            'steps': list(handoff_gate.STEPS), 'source_min_reward': 1, 'killed_return_codes': list(killed),
+            'closed_configuration': {'verifier_disable': False, 'resume_trajectory': False, 'override_error_policy': {}, 'mounts': [], 'steps': list(handoff_gate.STEPS)},
+            'configuration': config}
+
+
 def check_subscription_file(auth_path, host):
     """Check only the shape of the subscription file; never retain or print its bytes."""
     if host == 'claude':
@@ -388,23 +512,30 @@ def check_subscription_file(auth_path, host):
     del auth
 
 
-def credential_scan(evidence, auth_path, execution_id):
-    """Scan every retained file for the token's bytes without printing them (Claude only)."""
+def credential_scan(evidence, auth_path, execution_id, *, codex_auth_path=None):
+    """Scan every retained file for the token's bytes without printing them (Claude; both credentials for the handoff case)."""
     import smoke_claude
-    needle = smoke_claude.read_token(auth_path).encode()
-    present = False
+    needles = {'claude': [smoke_claude.read_token(auth_path).encode()]}
+    if codex_auth_path is not None:
+        from handoff_agent import load_handoff_module
+        needles['codex'] = load_handoff_module(CASES[HANDOFF], 'transfer').codex_needles(Path(codex_auth_path).read_text())
+    found = {name: False for name in needles}
     scanned = 0
     for path in sorted(Path(evidence).rglob('*')):
         if path.is_symlink() or not (path.is_file() or path.is_dir()): raise ValueError('unsafe retained evidence entry')
         if not path.is_file(): continue
         scanned += 1
-        tail = b''
-        with path.open('rb') as handle:
-            while chunk := handle.read(1 << 20):
-                if needle in tail + chunk: present = True
-                tail = (tail + chunk)[-(len(needle) - 1):]
-    del needle
-    record = {'execution_id': execution_id, 'status': 'present' if present else 'absent', 'files_scanned': scanned}
+        for name, values in needles.items():
+            width = max(len(value) for value in values)
+            tail = b''
+            with path.open('rb') as handle:
+                while chunk := handle.read(1 << 20):
+                    if any(value in tail + chunk for value in values): found[name] = True
+                    tail = (tail + chunk)[-(width - 1):]
+    del needles
+    record = {'execution_id': execution_id, 'status': 'present' if any(found.values()) else 'absent', 'files_scanned': scanned}
+    if codex_auth_path is not None:
+        record['credentials'] = {name: 'present' if value else 'absent' for name, value in found.items()}
     (Path(evidence) / 'credential-scan.json').write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
     return record
 
@@ -434,7 +565,10 @@ def consume_review_once(review_path, consumed_root, *, reviewed_bytes=None, expe
     return digest
 
 
-def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, host='codex'):
+def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, host='codex', row=None, claude_auth_file=None):
+    if case_name == HANDOFF:
+        return _execute_handoff(auth_path, review_path, claude_auth_file, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline,
+                                execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline, emit=emit, row=row, host=host)
     if host not in ('codex', 'claude') or (host == 'claude' and case_name != 'installed-role-smoke-v2'):
         raise ValueError('unsupported host for selected case')
     if case_name == 'installed-role-smoke-v2':
@@ -465,6 +599,126 @@ def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=
             return _execute_inner(auth_path,review_path,case_name,_retained_records=records,**kwargs)
     finally:
         sys.path.remove(str(EVALS/'planar/experiments'))
+
+
+def _execute_handoff(codex_auth_path, review_path, claude_auth_path, *, candidate_root, case_root, trial_deadline, execution_id, effort, absolute_deadline, emit, row, host):
+    """One gated handoff row. Neither credential is read before the one-use gate is consumed (`handoff_gate.admit`)."""
+    import handoff_gate
+    if host not in ('codex', 'handoff'): raise ValueError('handoff case runs on the handoff host only')
+    if not execution_id or not candidate_root or not case_root or not absolute_deadline: raise ValueError('handoff frozen reservation required')
+    if trial_deadline != HANDOFF_DEADLINE: raise ValueError('handoff requires the 3600-second job')
+    try:
+        left = (datetime.fromisoformat(absolute_deadline) - datetime.now(timezone.utc)).total_seconds()
+    except (TypeError, ValueError): raise ValueError('handoff expiry is invalid') from None
+    if left < HANDOFF_DEADLINE: raise ValueError('handoff reservation lacks the whole-job budget')
+    snapshot = plan(HANDOFF, candidate_root=candidate_root, case_root=case_root, trial_deadline=trial_deadline, execution_id=execution_id, effort=effort,
+                    absolute_deadline=absolute_deadline, host='handoff', row=row)
+    case = Path(case_root).resolve(strict=True)
+    effective = config_for(execution_id, jobs_root() / execution_id, case, effort, 'handoff', row)
+    binding = handoff_gate.expected(snapshot, execution_id, absolute_deadline, effective)
+    with handoff_gate.admit(review_path, binding, snapshot):
+        return _execute_handoff_inner(codex_auth_path, review_path, claude_auth_path, case=case, candidate_root=candidate_root, snapshot=snapshot, binding=binding,
+                                      execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline, emit=emit, row=row)
+
+
+def _execute_handoff_inner(codex_auth_path, review_path, claude_auth_path, *, case, candidate_root, snapshot, binding, execution_id, effort, absolute_deadline, emit, row):
+    import handoff_gate
+    import codex_run
+    from retained_b_early_evidence import read_safe
+    from terminal_failure_schema import unique
+    review = Path(review_path).resolve(strict=True)
+    gate_bytes = review.read_bytes()
+    gate = json.loads(gate_bytes, object_pairs_hook=unique)
+    gate_hash = hashlib.sha256(gate_bytes).hexdigest()
+    records = Path(binding['account_scope_id']) / 'records'
+    if codex_run._ACTIVE_ADMISSION.get() != records.resolve(): raise ValueError('handoff account lock missing')
+    start = json.loads(read_safe(records / (execution_id + '.start.json'), reviews_root().resolve(strict=True)), object_pairs_hook=unique)
+    if (start.get('execution_id') != execution_id or start.get('case') != HANDOFF or start.get('row') != row or start.get('gate_sha256') != gate_hash
+            or start.get('gate_path') != str(review) or start.get('gate_authority') != gate): raise ValueError('handoff durable start mismatch')
+    handoff_gate.validate(gate, binding, min_seconds=HANDOFF_DEADLINE)
+    planned_config = config_for(execution_id, jobs_root() / execution_id, case, effort, 'handoff', row)
+    if hashlib.sha256(json.dumps(planned_config, sort_keys=True, separators=(',', ':')).encode()).hexdigest() != gate['effective_configuration_sha256']:
+        raise ValueError('handoff configuration drift')
+    task = Task(task_dir(case, 'handoff', row)).config
+    image_id, verifier_image = gate['image_id'], gate['verifier_image_id']
+    if image_id != task.environment.docker_image or verifier_image != task.verifier.environment.docker_image: raise ValueError('handoff image identity drift')
+    docker = shutil.which('docker')
+    harbor = Path(sys.executable).parent / 'harbor'
+    if not docker or not harbor.is_file(): raise ValueError('local Docker or locked Harbor executable is unavailable')
+    for image in (image_id, verifier_image):
+        result = subprocess.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', image], text=True, capture_output=True, timeout=15)
+        if result.returncode or result.stdout.strip() != image: raise ValueError('reviewed Docker image is unavailable')
+    if any(jobs_root().glob('*/recovery-required')): raise RuntimeError('previous diagnostic cleanup is unconfirmed')
+    if review.read_bytes() != gate_bytes: raise ValueError('reviewed gate changed before auth')
+    # The gate is consumed and durably started: only now may a credential path be looked at.
+    paths = {}
+    for name, raw in (('codex', codex_auth_path), ('claude', claude_auth_path)):
+        if raw is None: raise ValueError('both credential files are required')
+        path = Path(raw)
+        if path.is_symlink() or path.resolve(strict=True) != path: raise ValueError('credential path must be canonical and non-symlinked')
+        paths[name] = path
+        check_subscription_file(path, name)
+    run_id = execution_id
+    evidence = jobs_root() / run_id
+    evidence.mkdir(parents=True, exist_ok=False, mode=0o700)
+    config_path = evidence / 'job-config.json'
+    config_path.write_text(json.dumps(planned_config, indent=2, sort_keys=True) + '\n')
+    launcher_record = {'execution_id': run_id, 'started_at': datetime.now(timezone.utc).isoformat(), 'case': HANDOFF, 'row': row,
+                       'case_sha256': snapshot['case_sha256'], 'image_id': image_id, 'verifier_image_id': verifier_image,
+                       'configuration_sha256': snapshot['configuration_sha256'], 'implementation_sha256': snapshot['implementation_sha256'],
+                       'candidate_sha256': snapshot['candidate_sha256'], 'harbor_version': '0.26.0', 'claude_version': snapshot['claude_version'],
+                       'codex_version': snapshot['codex_version'], 'prerequisites': snapshot['prerequisites'], 'review_sha256': gate_hash,
+                       'job_config_sha256': hashlib.sha256(config_path.read_bytes()).hexdigest()}
+    (evidence / 'launcher.json').write_text(json.dumps(launcher_record, indent=2, sort_keys=True) + '\n')
+    handoff_gate.verify_runtime(evidence, case, Path(candidate_root))
+    if context().identity() != snapshot['prerequisites']['selection_context']:
+        raise ValueError('selection context changed before child dispatch')
+    directories = [str(Path(docker).resolve().parent), str(Path(sys.executable).parent), '/usr/bin', '/bin', '/usr/sbin', '/sbin']
+    env = {'PATH': os.pathsep.join(directories), 'HOME': str(Path.home()), 'PYTHONPATH': str(Path(__file__).resolve().parent),
+           'PLANAR_T044_EVIDENCE_DIR': str(evidence),
+           'PLANAR_EVALS_OUTPUT_ROOT': context().output_root if context().selection_source == 'explicit override' else '',
+           'PLANAR_EVALS_PROJECT_DIR': context().project_dir, 'PLANAR_EVALS_LAYOUT_KIND': context().layout_kind,
+           'PLANAR_EVALS_CONTEXT': json.dumps(context().identity(), sort_keys=True),
+           'PLANAR_T044_EXPECTED_IMAGE_ID': image_id, 'PLANAR_T044_CASE': HANDOFF, 'PLANAR_T044_HOST': 'handoff', 'PLANAR_T046_ROW': row,
+           'PLANAR_T044_DEADLINE_SECONDS': str(HANDOFF_DEADLINE), 'PLANAR_T044_EFFORT': effort, 'PLANAR_T045_VERIFIER_IMAGE_ID': verifier_image,
+           # Paths only. Each hook reads its own credential inside its own step.
+           'CODEX_AUTH_JSON_PATH': str(paths['codex']), 'PLANAR_T044_CLAUDE_TOKEN_PATH': str(paths['claude']),
+           'OPENAI_API_KEY': '', 'CODEX_API_KEY': '', 'ANTHROPIC_API_KEY': '', 'ANTHROPIC_AUTH_TOKEN': '', 'CLAUDE_CODE_OAUTH_TOKEN': '',
+           'PLANAR_T044_CANDIDATE_SNAPSHOT': str(Path(candidate_root).resolve(strict=True)), 'PLANAR_T044_CASE_SNAPSHOT': str(case),
+           'PLANAR_T044_CASE_SHA256': snapshot['case_sha256'], 'PLANAR_T044_ABSOLUTE_DEADLINE': absolute_deadline}
+    if context().settings_home_source == 'explicit':
+        env['PLANAR_HOME'] = context().settings_home
+    command = [sys.executable, str(Path(__file__).with_name('native_job.py')), str(config_path), str(evidence)]
+    (evidence / 'launcher-command.json').write_text(json.dumps({'execution_id': run_id, 'argv': command, 'environment_keys': sorted(env)}, indent=2) + '\n')
+    (evidence / 'recovery-required').write_text('cleanup unconfirmed\n')
+    (evidence / 'projects').mkdir(mode=0o700)
+    env['PLANAR_T044_PARENT_PID'] = str(os.getpid())
+    child = subprocess.Popen([sys.executable, str(Path(__file__).with_name('watchdog.py'))], cwd=ROOT, env=env, stdout=sys.stderr if not emit else None)
+    handlers = {}
+    def forward(signum, frame):
+        child.send_signal(signum)
+    try:
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            handlers[signum] = signal.signal(signum, forward)
+        child.wait()
+        watchdog_file = evidence / 'watchdog-terminal.json'
+        status = json.loads(watchdog_file.read_text()) if watchdog_file.is_file() else {'status': 'watchdog_missing'}
+        # The launcher reads the credentials again, after the trial, to prove neither reached any retained file.
+        if credential_scan(evidence, paths['claude'], run_id, codex_auth_path=paths['codex'])['status'] == 'present':
+            status = {**status, 'status': 'credential_present'}
+    except BaseException:
+        (evidence / 'launcher-terminal.json').write_text(json.dumps({'execution_id': run_id, 'status': 'interrupted_cleanup_unproven'}, indent=2) + '\n')
+        raise
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+    (evidence / 'launcher-terminal.json').write_text(json.dumps({'execution_id': run_id, 'finished_at': datetime.now(timezone.utc).isoformat(), **status}, indent=2) + '\n')
+    result = {'execution_id': run_id, 'evidence': str(evidence), 'diagnostic_verdict': 'pending', **status}
+    if status.get('status') == 'credential_present': result['diagnostic_verdict'] = 'failed'
+    if emit:
+        print(json.dumps(result))
+        return 2
+    return result
 
 
 def _execute_inner(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, execution_id=None, effort='medium', absolute_deadline=None, emit=True, schema2_context=None, source_packet=None, _retained_records=None, _installed_binding=None, host='codex'):
@@ -756,18 +1010,24 @@ def main():
     parser.add_argument('--snapshot-candidate', type=Path)
     parser.add_argument('--snapshot-case', type=Path)
     parser.add_argument('--source-packet', type=Path)
-    parser.add_argument('--trial-deadline', type=int, default=1500)
+    parser.add_argument('--trial-deadline', type=int, default=None)
+    parser.add_argument('--row')
+    parser.add_argument('--claude-auth-file', type=Path)
     parser.add_argument('--execution-id')
     parser.add_argument('--absolute-deadline')
     parser.add_argument('--effort', choices=('medium', 'high'), default='medium')
     parser.add_argument('--host', choices=('codex', 'claude'), default='codex')
     args = parser.parse_args()
+    handoff = args.case == HANDOFF
+    if args.trial_deadline is None: args.trial_deadline = HANDOFF_DEADLINE if handoff else 1500
+    if handoff and not args.row: parser.error('the handoff case requires --row')
+    if not handoff and (args.row or args.claude_auth_file): parser.error('--row and --claude-auth-file are for the handoff case only')
     if not args.execute:
-        print(json.dumps(plan(args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, effort=args.effort, source_packet=args.source_packet, execution_id=args.execution_id, absolute_deadline=args.absolute_deadline, host=args.host), indent=2, sort_keys=True))
+        print(json.dumps(plan(args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, effort=args.effort, source_packet=args.source_packet, execution_id=args.execution_id, absolute_deadline=args.absolute_deadline, host='handoff' if handoff else args.host, row=args.row), indent=2, sort_keys=True))
         return 0
-    if args.auth_file is None or args.review_file is None:
-        parser.error('--execute requires --auth-file and --review-file')
-    return execute(args.auth_file, args.review_file, args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, execution_id=args.execution_id, effort=args.effort, absolute_deadline=args.absolute_deadline, source_packet=args.source_packet, host=args.host)
+    if args.auth_file is None or args.review_file is None or (handoff and args.claude_auth_file is None):
+        parser.error('--execute requires --auth-file and --review-file (and --claude-auth-file for the handoff case)')
+    return execute(args.auth_file, args.review_file, args.case, candidate_root=args.snapshot_candidate, case_root=args.snapshot_case, trial_deadline=args.trial_deadline, execution_id=args.execution_id, effort=args.effort, absolute_deadline=args.absolute_deadline, source_packet=args.source_packet, host='handoff' if handoff else args.host, row=args.row, claude_auth_file=args.claude_auth_file)
 
 
 if __name__ == '__main__':

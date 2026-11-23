@@ -173,6 +173,14 @@ refused target) and `logs/target/` (the target host's native logs). The four
 it imports (`boundary.py`, `capture.py`, `source_outcome.py`, `step_identity.py`,
 `transfer.py`), `rows.json` and `fixture-manifest.json`; the case tests compare them.
 
+What C3's export writes beyond those names, all admin-owned: `watcher.jsonl` (partial rows), `target-find.json` and
+`target-census-diff.json` (written only when T4 or T5 refuses), `container.json`, `baseline.json`, `fixture-receipt.json`,
+`step-source.json`, `logs/source/`, `logs/target-not-exported.json` (a target refused before its CLI), `export-<step>.json`, both steps'
+prefixed delegate records (`source-planar-*.json`, `target-planar-*.json`) and, from the launcher, `credential-scan.json`
+(both credentials, `absent` per credential). The task's `/workspace/repository` artifact exports nothing raw: the repository
+reaches the verifier only through the captures. `source-outcome.json` also carries the return code from the hook's
+terminal record, never from a shell result Harbor discards, so a killed session's code is only as good as C4's measurement.
+
 ## Candidate
 
 `candidate.json` is the inventory of `plugins/planar` written with

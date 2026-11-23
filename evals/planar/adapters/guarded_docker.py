@@ -22,6 +22,9 @@ from safe_export import MAX_ARCHIVE, select_archive, select_flat_archive, select
 
 
 def noauth_keys(host):
+    if host == 'handoff':
+        from smoke_claude import NOAUTH_REFUSED
+        return NOAUTH_REFUSED + ('CODEX_AUTH_JSON_PATH', 'CODEX_FORCE_AUTH_JSON', 'OPENAI_API_KEY', 'CODEX_API_KEY')
     if host == 'claude':
         from smoke_claude import NOAUTH_REFUSED
         return NOAUTH_REFUSED
@@ -35,10 +38,10 @@ class GuardedDocker(DockerEnvironment):
         if not re.fullmatch(r'planar-t044-(?:noauth-)?[0-9a-f]{32}', run_id):
             raise ValueError('invalid launcher execution identity')
         case_name = os.environ.get('PLANAR_T044_CASE', 'plugin-smoke')
-        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
+        if case_name not in ('plugin-smoke', 'native-lineage-smoke', 'native-lineage-current', 'fresh-interrupted-review', 'clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2', 'cross-host-handoff'):
             raise ValueError('unsupported diagnostic case')
-        host = os.environ.get('PLANAR_T044_HOST', 'codex')
-        if host not in ('codex', 'claude') or (host == 'claude' and case_name != 'installed-role-smoke-v2'):
+        host = os.environ.get('PLANAR_T044_HOST', 'handoff' if case_name == 'cross-host-handoff' else 'codex')
+        if host not in ('codex', 'claude', 'handoff') or (host == 'claude' and case_name != 'installed-role-smoke-v2') or (host == 'handoff') != (case_name == 'cross-host-handoff'):
             raise ValueError('unsupported diagnostic host')
         if case_name in ('retained-a-fresh-b','clean-retained-a-continuation'):
             if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
@@ -59,6 +62,13 @@ class GuardedDocker(DockerEnvironment):
                 from installed_role_gate import verify_runtime
                 if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('installed-role frozen admission missing')
                 verify_runtime(evidence, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
+        if case_name == 'cross-host-handoff':
+            if os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1':
+                if any(os.environ.get(key) for key in noauth_keys(host)): raise ValueError('no-auth control cannot carry credentials')
+            else:
+                from handoff_gate import verify_runtime
+                if not os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or not os.environ.get('PLANAR_T044_CANDIDATE_SNAPSHOT'): raise ValueError('handoff frozen admission missing')
+                verify_runtime(evidence, os.environ['PLANAR_T044_CASE_SNAPSHOT'], os.environ['PLANAR_T044_CANDIDATE_SNAPSHOT'])
         self._case_name = case_name
         self._host = host
         self._evidence_root = evidence
@@ -70,6 +80,10 @@ class GuardedDocker(DockerEnvironment):
         if self._static_verifier and case_name in ('clean-revision','clean-work-review'):
             match = re.search(r'__verifier__(worker|revision|review)$', raw_session)
             if match is None or match.group(1) not in (('worker','review') if case_name=='clean-work-review' else ('worker','revision')): raise ValueError('invalid clean verifier step identity')
+            self._verifier_step = match.group(1)
+        if self._static_verifier and case_name == 'cross-host-handoff':
+            match = re.search(r'__verifier__(source|target)$', raw_session)
+            if match is None: raise ValueError('invalid handoff verifier step identity')
             self._verifier_step = match.group(1)
         if self._static_verifier:
             snapshot = os.environ.get('PLANAR_T044_CASE_SNAPSHOT')
@@ -89,8 +103,10 @@ class GuardedDocker(DockerEnvironment):
                     case_inventory(root) != digest):
                     raise ValueError('case snapshot identity mismatch')
                 expected = root / ('claude/tests' if host == 'claude' else 'tests')
+                if case_name == 'cross-host-handoff': expected = root / 'rows' / self._handoff_row(record) / 'tests'
             else:
                 expected = Path(__file__).resolve().parents[1] / 'cases' / case_name / ('claude/tests' if host == 'claude' else 'tests')
+                if case_name == 'cross-host-handoff': expected = Path(__file__).resolve().parents[1] / 'cases' / case_name / 'rows' / self._handoff_row(None) / 'tests'
             directory = Path(kwargs['environment_dir'])
             if directory != expected or directory != directory.resolve(strict=True):
                 raise ValueError('unexpected verifier environment directory')
@@ -128,6 +144,14 @@ class GuardedDocker(DockerEnvironment):
             file.flush()
             os.fsync(file.fileno())
 
+    @staticmethod
+    def _handoff_row(record):
+        """The row of the per-row verifier directory: the launcher record's row, which must equal PLANAR_T046_ROW."""
+        row = os.environ.get('PLANAR_T046_ROW')
+        if not isinstance(row, str) or not re.fullmatch(r'[a-z]{2}-[a-z]+', row): raise ValueError('handoff row is required')
+        if record is not None and record.get('row') != row: raise ValueError('launcher row differs from the environment row')
+        return row
+
     @property
     def capabilities(self):
         capabilities = super().capabilities
@@ -136,7 +160,7 @@ class GuardedDocker(DockerEnvironment):
         return capabilities
 
     async def start(self, force_build):
-        if (self._static_verifier or self._case_name == 'installed-role-smoke-v2') and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation','installed-role-smoke-v2') and force_build:
+        if (self._static_verifier or self._case_name in ('installed-role-smoke-v2', 'cross-host-handoff')) and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation','installed-role-smoke-v2','cross-host-handoff') and force_build:
             raise ValueError('portable verifier cannot rebuild')
         await super().start(force_build)
         if self._static_verifier:
@@ -144,10 +168,10 @@ class GuardedDocker(DockerEnvironment):
             result = subprocess.run(['docker', 'inspect', '--format', '{{.HostConfig.NetworkMode}}', cid], capture_output=True, text=True, check=True, timeout=15)
             if result.stdout.strip() != 'none':
                 raise RuntimeError('verifier container is not network-disabled')
-            if self._case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2'):
+            if self._case_name in ('clean-revision', 'clean-work-review', 'native-lineage-portable', 'retained-a-fresh-b', 'clean-retained-a-continuation', 'installed-role-smoke-v2', 'cross-host-handoff'):
                 expected = os.environ.get('PLANAR_T045_VERIFIER_IMAGE_ID')
                 noauth = os.environ.get('PLANAR_T045_NOAUTH_CONTROL') == '1'
-                if noauth and any(os.environ.get(key) for key in (noauth_keys(self._host) if self._case_name == 'installed-role-smoke-v2' else ('CODEX_AUTH_JSON_PATH','CODEX_FORCE_AUTH_JSON','OPENAI_API_KEY','CODEX_API_KEY'))):
+                if noauth and any(os.environ.get(key) for key in (noauth_keys(self._host) if self._case_name in ('installed-role-smoke-v2', 'cross-host-handoff') else ('CODEX_AUTH_JSON_PATH','CODEX_FORCE_AUTH_JSON','OPENAI_API_KEY','CODEX_API_KEY'))):
                     raise ValueError('no-auth control cannot carry authentication')
                 if not expected and not noauth: raise ValueError('reviewed verifier image identity missing')
                 actual = subprocess.run(['docker','inspect','--format','{{.Image}}',cid], capture_output=True, text=True, check=True, timeout=15).stdout.strip()
@@ -155,7 +179,7 @@ class GuardedDocker(DockerEnvironment):
             evidence = Path(os.environ['PLANAR_T044_EVIDENCE_DIR']).resolve(strict=True)
             name = 'verifier-network-'+self._verifier_step+'.json' if self._verifier_step else 'verifier-network.json'
             record = {'execution_id': evidence.name, 'container_id': cid, 'network_mode': 'none'}
-            if self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation','installed-role-smoke-v2'):
+            if self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-retained-a-continuation','installed-role-smoke-v2','cross-host-handoff'):
                 record['image_id'] = actual
             if self._verifier_step:
                 record['step'] = self._verifier_step
@@ -163,14 +187,14 @@ class GuardedDocker(DockerEnvironment):
             (evidence / name).write_text(json.dumps(record))
 
     async def _run_docker_compose_command(self, command, check=True, timeout_sec=None, stdin_data=None, on_output=None):
-        if (self._static_verifier or self._case_name == 'installed-role-smoke-v2') and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-work-review','clean-retained-a-continuation','installed-role-smoke-v2'):
+        if (self._static_verifier or self._case_name in ('installed-role-smoke-v2', 'cross-host-handoff')) and self._case_name in ('native-lineage-portable','retained-a-fresh-b','clean-work-review','clean-retained-a-continuation','installed-role-smoke-v2','cross-host-handoff'):
             if command and command[0] in ('build', 'pull'):
                 raise ValueError('portable verifier cannot build or pull at runtime')
             if command and command[0] == 'up':
                 if any(arg in ('--build', '--pull') or arg.startswith('--pull=') for arg in command[1:]):
                     raise ValueError('portable verifier has conflicting compose flags')
                 command = [*command, '--no-build', '--pull', 'never']
-                path = self._evidence_root / ('agent-compose-up.json' if not self._static_verifier else (('verifier-compose-up-'+self._verifier_step+'.json') if self._case_name=='clean-work-review' else 'verifier-compose-up.json'))
+                path = self._evidence_root / ('agent-compose-up.json' if not self._static_verifier else (('verifier-compose-up-'+self._verifier_step+'.json') if self._case_name in ('clean-work-review','cross-host-handoff') else 'verifier-compose-up.json'))
                 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 with os.fdopen(fd, 'w') as output:
                     json.dump({'execution_id': self._evidence_root.name, 'command': command}, output)
@@ -209,6 +233,8 @@ class GuardedDocker(DockerEnvironment):
                 await process.wait()
 
     async def download_dir(self, source_dir, target_dir):
+        if self._case_name == 'cross-host-handoff' and not self._static_verifier and source_dir in ('/logs/agent', '/workspace/home', '/workspace/repository'):
+            return await self._handoff_download(source_dir, target_dir)
         if source_dir == '/logs/agent' and not self._static_verifier:
             if getattr(self, '_host', 'codex') == 'claude':
                 logs = select_claude_logs(await self._archive(source_dir + '/sessions/projects/.'))
@@ -353,6 +379,96 @@ class GuardedDocker(DockerEnvironment):
             write_tree(Path(target_dir), select_flat_archive(archive, {'reward.txt', 'status.json', 'test-stdout.txt'}))
         else:
             raise RuntimeError('container directory export denied')
+
+    # ------------------------------------------------------------------ cross-host handoff exports
+
+    HANDOFF_EVIDENCE = frozenset({'container.json', 'baseline.json', 'fixture-receipt.json', 'step-source.json', 'step-target.json', 'active.json',
+                                  'watcher.jsonl', 'source-stream.txt', 'source-outcome.json', 'boundary', 'source-credential-scan.json',
+                                  'target-refused.json', 'target-find.json', 'target-census-diff.json', 'target-start.json', 'final', 'logs',
+                                  'export-source.json', 'export-target.json'})
+
+    def _handoff_step(self, marker_path, active):
+        """Which step an export serves, from the host's own marker, and whether it is the refused target branch."""
+        handoff = self._evidence_root / 'handoff'
+        step = 'source' if not marker_path.exists() else 'target'
+        # A refused target wins over a missing source marker: its empty export must not be taken for the source step's evidence.
+        if step == 'source' and active.get('step') == 'source' and (handoff / 'target-refused.json').is_file(): return 'target', True
+        if step == 'source':
+            if active.get('step') != 'source': raise ValueError('handoff active step disagrees with the source export')
+            return step, False
+        if active.get('step') == 'target' and (handoff / 'step-target.json').is_file(): return step, False
+        if active.get('step') == 'source': return step, True
+        raise ValueError('handoff active step disagrees with the target export')
+
+    def _handoff_active(self):
+        handoff = self._evidence_root / 'handoff'
+        path = handoff / 'active.json'
+        if path.is_symlink() or not path.is_file(): raise ValueError('handoff active record missing')
+        active = json.loads(path.read_text())
+        if (not isinstance(active, dict) or active.get('step') not in ('source', 'target') or active.get('host') not in ('claude', 'codex')): raise ValueError('malformed handoff active record')
+        return active
+
+    async def _handoff_download(self, source_dir, target_dir):
+        handoff = self._evidence_root / 'handoff'
+        if handoff.is_symlink() or not handoff.is_dir(): raise ValueError('handoff evidence missing')
+        active = self._handoff_active()
+        if source_dir == '/workspace/repository':
+            # The repository's bytes are captured and hashed by the composite; nothing of it is exported raw.
+            Path(target_dir).mkdir(parents=True, exist_ok=True)
+            return
+        if source_dir == '/logs/agent':
+            step, refused = self._handoff_step(handoff / 'logs' / 'source', active)
+            if refused:
+                write_tree(Path(target_dir), {})
+                marker = handoff / 'logs' / 'target-not-exported.json'
+                marker.parent.mkdir(exist_ok=True)
+                fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, 'w') as output: json.dump({'step': 'target', 'reason': 'refused-before-target-cli'}, output)
+                return
+            if active['host'] == 'claude':
+                logs = select_claude_logs(await self._archive(source_dir + '/sessions/projects/.'))
+            else:
+                logs = select_native_logs(await self._archive(source_dir + '/.'))
+            destination = handoff / 'logs' / step
+            if destination.exists() or destination.is_symlink(): raise ValueError('handoff step logs already collected')
+            write_tree(Path(target_dir), logs)
+            write_tree(destination, logs)
+            return
+        step, refused = self._handoff_step(handoff / 'export-source.json', active)
+        capture_dir = handoff / 'final'
+        if not refused and step == 'target':
+            from handoff_agent import load_handoff_module
+            case = Path(os.environ.get('PLANAR_T044_CASE_SNAPSHOT') or Path(__file__).resolve().parents[1] / 'cases/cross-host-handoff')
+            capture = load_handoff_module(case, 'capture')
+            identity = json.loads((handoff / 'container.json').read_text())
+            cid = await self._platform._resolve_service_container('main')
+            actual = subprocess.run(['docker', 'inspect', '--format', '{{.Id}}', cid], check=True, capture_output=True, text=True, timeout=15).stdout.strip()
+            if actual != identity.get('container_id'): raise ValueError('handoff container identity changed')
+            if not (handoff / 'logs' / 'target').is_dir(): raise ValueError('handoff target logs missing')
+            final = await asyncio.to_thread(capture.take, actual, 'final')
+            capture_dir.mkdir(mode=0o700, exist_ok=False)
+            fd = os.open(capture_dir / 'capture.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'w') as output: output.write(capture.dumps(final))
+        write_tree(Path(target_dir), {})
+        host = Path(target_dir) / '_planar_host'
+        if host.exists() or host.is_symlink(): raise ValueError('host evidence destination exists')
+        host.mkdir(mode=0o700)
+        for entry in sorted(handoff.iterdir()):
+            if entry.name not in self.HANDOFF_EVIDENCE: raise ValueError('unlisted handoff evidence entry')
+            if entry.name == 'active.json': continue
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()): raise ValueError('unsafe handoff evidence entry')
+            (shutil.copytree(entry, host / entry.name, symlinks=False) if entry.is_dir() else shutil.copyfile(entry, host / entry.name))
+        for entry in sorted(self._evidence_root.glob('*-planar-*.json')) + [self._evidence_root / 'launcher.json']:
+            if entry.is_symlink() or not entry.is_file(): raise ValueError('unsafe handoff delegate record')
+            shutil.copyfile(entry, host / entry.name)
+        for item in (host, *host.rglob('*')):
+            if item.is_symlink(): raise ValueError('symlink in handoff verifier input')
+            if item.is_dir(): item.chmod(0o755)
+            elif item.is_file(): item.chmod(0o644)
+            else: raise ValueError('special handoff verifier input')
+        marker = handoff / ('export-' + step + '.json')
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w') as output: json.dump({'step': step, 'refused': refused}, output)
 
     async def download_file(self, source_path, target_path):
         if self._case_name == 'fresh-interrupted-review':

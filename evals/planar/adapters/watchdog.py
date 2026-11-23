@@ -10,9 +10,24 @@ from recover import recover_projects, validate_owned_evidence
 from supervise import supervise
 
 
+HANDOFF_CASE = 'cross-host-handoff'
+HANDOFF_DEADLINE = 3600
+
+
+def admitted_deadline(case, raw):
+    """The reviewed job deadline: 3600 only for the handoff case, 1 to 1500 (default 1500) for every other case."""
+    if case == HANDOFF_CASE:
+        if raw != str(HANDOFF_DEADLINE): raise ValueError('invalid reviewed deadline')
+        return HANDOFF_DEADLINE
+    try: deadline = int('1500' if raw is None else raw)
+    except (TypeError, ValueError): raise ValueError('invalid reviewed deadline') from None
+    if not 1 <= deadline <= 1500: raise ValueError('invalid reviewed deadline')
+    return deadline
+
+
 def process_record(evidence, pid, deadline):
     record = {'pid': pid, 'execution_id': evidence.name}
-    if os.environ.get('PLANAR_T044_CASE') in ('clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation'):
+    if os.environ.get('PLANAR_T044_CASE') in ('clean-revision', 'clean-work-review', 'retained-a-fresh-b', 'clean-retained-a-continuation', HANDOFF_CASE):
         record.update({'started_monotonic_ns': time.monotonic_ns(), 'deadline_seconds': deadline,
                        'absolute_deadline': os.environ.get('PLANAR_T044_ABSOLUTE_DEADLINE')})
     return record
@@ -31,9 +46,7 @@ def main():
     def cleanup():
         recover_projects(evidence)
         marker.unlink()
-    deadline=int(os.environ.get('PLANAR_T044_DEADLINE_SECONDS', '1500'))
-    if not 1 <= deadline <= 1500:
-        raise ValueError('invalid reviewed deadline')
+    deadline=admitted_deadline(os.environ.get('PLANAR_T044_CASE'), os.environ.get('PLANAR_T044_DEADLINE_SECONDS', '1500'))
     absolute = os.environ.get('PLANAR_T044_ABSOLUTE_DEADLINE')
     if absolute:
         remaining = (datetime.fromisoformat(absolute) - datetime.now(timezone.utc)).total_seconds()
