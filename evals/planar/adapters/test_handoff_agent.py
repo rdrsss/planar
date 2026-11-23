@@ -107,12 +107,71 @@ class SetupTests(Base):
         for event in h.events:
             if event[0] == 'host' and event[1][:2] == ['docker', 'inspect']: kinds.append('identity')
             elif event[0] == 'exec' and event[2].endswith('--version'): kinds.append('version')
+            elif event[0] == 'exec' and event[1] == 'root' and 'rm -rf' in event[2]: kinds.append('removal')
+            elif event[0] == 'exec' and event[1] == 'root' and 'ls -d' in event[2]: kinds.append('confirm')
             elif event[0] == 'host' and any(a.endswith('census.py') for a in event[1]): kinds.append('census')
             elif event[0] == 'host' and event[1][:2] == ['docker', 'top']: kinds.append('process-census')
             elif event[0] == 'exec' and 'install_fixture' in event[2]: kinds.append('fixture')
-        self.assertEqual(kinds, ['identity', 'version', 'version', 'census', 'process-census', 'fixture'])
+        # Each root script runs once per host (claude, then codex): the pre-check, the listing kept after the
+        # version checks, the removal, then the confirm.
+        self.assertEqual(kinds, ['identity'] + ['confirm'] * 2 + ['version'] * 2 + ['confirm'] * 2 + ['removal'] * 2
+                         + ['confirm'] * 2 + ['census', 'process-census', 'fixture'])
         self.assertTrue(h.env.uploads)
         self.assertEqual(h.sequence, [], 'setup runs no delegate work')
+
+    async def test_setup_removes_paths_the_version_checks_made(self):
+        h = await self.ready('cx-checks')
+        baseline = h.provenance('baseline.json')
+        self.assertEqual(baseline['version_check_paths'], [HOME_VALUE + '/.codex'])
+        self.assertEqual(baseline['agent_home'], HOME_VALUE)
+        self.assertFalse([p for p in h.host.census_paths if '/.codex' in p], 'the baseline census holds none of the made paths')
+        self.assertFalse(h.env.paths)
+        for row in ('cx-checks', 'xc-checks'):
+            with self.subTest(row=row):
+                h = await self.sourced(row)
+                await h.target()
+                self.assertFalse((h.evidence / 'handoff/target-census-diff.json').exists(), 'T5 diff is empty')
+
+    async def test_setup_refuses_listed_path_before_version_checks(self):
+        for path in (HOME_VALUE + '/.claude.json', '/tmp/codex-secrets'):
+            with self.subTest(path=path):
+                h = Harness(self, 'cx-checks')
+                h.env.paths.add(path)
+                with self.assertRaisesRegex(HandoffRefused, 'baseline is not clean: baseline-not-clean'):
+                    await h.setup()
+                commands = [e[2] for e in h.events if e[0] == 'exec']
+                self.assertFalse([c for c in commands if c.endswith('--version')], 'no version check ran')
+                self.assertFalse([c for c in commands if 'rm -rf' in c], 'no removal ran')
+                self.assertFalse([e for e in h.events if e[0] == 'host' and any(a.endswith('census.py') for a in e[1])])
+                self.assertFalse([c for c in commands if 'install_fixture' in c])
+
+    async def test_setup_refuses_when_removal_leaves_a_listed_path(self):
+        h = Harness(self, 'cx-checks')
+        h.env.survive.add(HOME_VALUE + '/.codex')
+        with self.assertRaisesRegex(HandoffRefused, 'baseline is not clean: setup-removal-incomplete'):
+            await h.setup()
+        commands = [e[2] for e in h.events if e[0] == 'exec']
+        self.assertFalse([e for e in h.events if e[0] == 'host' and any(a.endswith('census.py') for a in e[1])])
+        self.assertFalse([c for c in commands if 'install_fixture' in c])
+
+    async def test_fake_listing_agrees_with_confirm_script(self):
+        from handoff_agent import load_handoff_module
+        transfer = load_handoff_module(CASE, 'transfer')
+        with tempfile.TemporaryDirectory() as temp:
+            home = str(Path(temp).resolve())
+            arg0 = Path(home) / '.codex/tmp/arg0-linux/codex-arg0synthetic'
+            arg0.mkdir(parents=True)
+            for name in ('.lock', 'codex-linux-sandbox', 'apply_patch', 'applypatch'):
+                (arg0 / name).write_text('synthetic\n')
+            script = transfer.confirm_script('codex', home).splitlines()
+            real = subprocess.run(['bash', '-c', '\n'.join(line for line in script if line.startswith(('set -u', 'for p in')))],
+                                  capture_output=True, text=True, check=True).stdout.splitlines()
+            real = [line for line in real if line.startswith(home)]
+            self.assertEqual(real, [home + '/.codex'])
+            h = Harness(self, 'cx-checks')
+            h.env.paths.update({home + '/.codex', home + '/.codex/tmp', str(arg0), *(str(arg0 / n) for n in ('.lock', 'codex-linux-sandbox', 'apply_patch', 'applypatch'))})
+            fake = h.env._listing(transfer.confirm_script('codex', home))
+            self.assertEqual([line for line in fake if line.startswith(home)], real)
 
     async def test_setup_asserts_clean_baseline(self):
         cases = {'an agent log entry': lambda host: host.census_paths.update({'/logs/agent/x': {'t': 'f'}}),
@@ -158,6 +217,54 @@ class SourceTests(Base):
         self.assertTrue((h.evidence / 'handoff/watcher.jsonl').is_file())
         argv = h.spawned[0]
         self.assertEqual(argv[:4], ['docker', 'exec', '--user', 'agent'], 'the watcher runs as the agent user')
+        # the fired-watcher race: S5 still sends the shell kill, it may fail on a gone pid, and that is no defect
+        self.assertIn(['sh', '-c', 'kill 99'], [call[5:8] for call in h.host.calls])
+        self.assertIs(outcome['watcher_stop']['gone'], True)
+        self.assertIsNone(outcome['watcher_stop']['reason'])
+
+    async def test_s5_stops_an_unfired_watcher_through_a_shell_and_confirms_it(self):
+        with patch.object(handoff_agent, 'WATCHER_EXIT_SECONDS', 0.05), patch.object(handoff_agent, 'WATCHER_GONE_PAUSE_SECONDS', 0):
+            h = await self.ready('cx-partial')
+            with self.assertRaisesRegex(HandoffRefused, 'source-undeclared-failure: kill-not-recorded'):
+                await h.source(fired=False)
+        calls = h.host.calls
+        shells = [i for i, argv in enumerate(calls) if argv[5:8] == ['sh', '-c', 'kill 99']]
+        self.assertEqual(len(shells), 1, 'one signal, sent through the shell inside the container')
+        self.assertFalse([argv for argv in calls if len(argv) > 5 and argv[5] == 'kill'], 'the image has no kill executable')
+        self.assertTrue([argv for argv in calls[shells[0] + 1:] if argv[:2] == ['docker', 'top']], 'a docker top read after the signal')
+        outcome = h.provenance('source-outcome.json')
+        self.assertFalse(outcome['declared'])
+        self.assertEqual(outcome['reason'], 'kill-not-recorded')
+        self.assertTrue(outcome['process_scan_ok'])
+        self.assertEqual(outcome['process_scan']['observed'], outcome['process_scan']['baseline'])
+        self.assertIsNone(outcome['watcher'])
+        self.assertEqual(outcome['watcher_stop'], {'signalled': True, 'client_exited': True, 'gone': True, 'reason': None})
+        lines = (h.evidence / 'handoff/watcher.jsonl').read_text().splitlines()
+        self.assertEqual([json.loads(line)['event'] for line in lines], ['ready'])
+
+    async def test_s5_fails_closed_when_the_watcher_is_not_stopped(self):
+        refused = 'source-undeclared-failure: watcher-not-stopped'
+        for mode in ('fails', 'ignored'):
+            with self.subTest(kill_mode=mode), patch.object(handoff_agent, 'WATCHER_EXIT_SECONDS', 0.05), \
+                    patch.object(handoff_agent, 'WATCHER_GONE_PAUSE_SECONDS', 0):
+                h = await self.ready('cx-partial')
+                h.host.kill_mode = mode
+                with self.assertRaisesRegex(HandoffRefused, refused):
+                    await h.source(fired=False)
+                outcome = h.provenance('source-outcome.json')
+                self.assertFalse(outcome['declared'])
+                self.assertEqual(outcome['reason'], 'watcher-not-stopped')
+                self.assertEqual(outcome['watcher_stop'], {'signalled': mode == 'ignored', 'client_exited': False, 'gone': False,
+                                                           'reason': 'watcher-not-stopped'})
+                self.assertFalse(outcome['process_scan_ok'])
+                self.assertEqual(h.processes[0].returncode, -9, 'the fake client was killed')
+        with self.subTest(census='header only'), patch.object(handoff_agent, 'WATCHER_EXIT_SECONDS', 0.05), \
+                patch.object(handoff_agent, 'WATCHER_GONE_PAUSE_SECONDS', 0):
+            h = await self.ready('cx-partial')
+            h.host.top_header_only = True
+            with self.assertRaisesRegex(ValueError, 'process census unavailable'):
+                await h.source(fired=False)
+            self.assertFalse((h.evidence / 'handoff/source-outcome.json').exists())
 
     async def test_watcher_runs_only_on_partial_rows(self):
         stop = await self.sourced('cx-checks')
@@ -288,8 +395,9 @@ class SourceTests(Base):
 
     async def test_source_run_leaves_agent_logs_to_harbors_sync(self):
         h = await self.sourced('cx-checks')
-        touching = [e for e in h.events if e[0] == 'exec' and '/logs/agent' in e[2]]
-        self.assertEqual(touching, [], 'no composite exec command in the source step touches /logs/agent')
+        setup_end = max(i for i, e in enumerate(h.events) if e[0] == 'exec' and 'install_fixture' in e[2])
+        touching = [e for e in h.events[setup_end:] if e[0] == 'exec' and '/logs/agent' in e[2]]
+        self.assertEqual(touching, [], 'no composite exec command in the source step touches /logs/agent (setup\'s root scripts come before)')
 
     async def test_source_requires_setup_and_the_row_instruction(self):
         h = Harness(self, 'cx-checks')
@@ -317,6 +425,7 @@ class TargetTests(Base):
         await h.target()
         self.assertEqual(seen, {'start': True, 'step': True, 'active': {'step': 'target', 'host': 'codex'}, 'prefix': 'target-'})
         removal = [i for i, e in enumerate(h.events) if e[0] == 'exec' and e[1] == 'root' and '-delete' in e[2]]
+        removal = removal[2:]  # setup's two removals (claude, codex) come first; T4 is the next one
         census = [i for i, e in enumerate(h.events) if e[0] == 'host' and any(a.endswith('census.py') for a in e[1])]
         start = h.events.index(('write', 'target-start.json'))
         self.assertTrue(removal and census[-1] > removal[0] and start > census[-1], 'T4, then T5, then T6')
@@ -325,7 +434,9 @@ class TargetTests(Base):
     async def test_t4_removes_logs_and_listed_paths_as_root(self):
         h = await self.sourced('cx-checks')
         await h.target()
-        script = [e[2] for e in h.events if e[0] == 'exec' and e[1] == 'root' and '-delete' in e[2]][0]
+        scripts = [e[2] for e in h.events if e[0] == 'exec' and e[1] == 'root' and '-delete' in e[2]]
+        self.assertEqual(len(scripts), 3, 'setup removes both lists, then T4 removes the source host list')
+        script = scripts[2]
         for needle in ('/logs/agent', '/dev/shm', '/dev/mqueue', '/tmp/planar-smoke-market', HOME_VALUE + '/.claude'):
             self.assertIn(needle, script)
 
@@ -376,6 +487,56 @@ class TargetTests(Base):
         h.host.census_paths['/dev/shm/x'] = {'t': 'f', 's': 1}
         with self.assertRaisesRegex(HandoffRefused, 'T5'):
             await h.target()
+
+    async def test_t5_refuses_other_host_path_left_by_source(self):
+        for row, planted in (('cx-checks', HOME_VALUE + '/.codex/x'), ('xc-checks', HOME_VALUE + '/.claude.json')):
+            with self.subTest(row=row):
+                h = await self.sourced(row)
+                h.host.census_paths[planted] = {'t': 'f', 's': 1}
+                with self.assertRaisesRegex(HandoffRefused, 'T5'):
+                    await h.target()
+                self.assertEqual(self.refusal(h)['reason'], 'census-changed')
+
+    SYNTHETIC_MARKET = ('/tmp/planar-smoke-market', '/tmp/planar-smoke-market/.agents', '/tmp/planar-smoke-market/.agents/plugins',
+                        '/tmp/planar-smoke-market/.agents/plugins/marketplace.json', '/tmp/planar-smoke-market/plugins',
+                        '/tmp/planar-smoke-market/plugins/planar', '/tmp/planar-smoke-market/plugins/planar/plugin.json')
+
+    def plant_synthetic_market(self, h):
+        # What the Codex hook's setup uploads, labelled synthetic: made as `FakeEnvironment._make_version_paths` makes its paths.
+        for path in self.SYNTHETIC_MARKET:
+            h.env.paths.add(path)
+            h.host.census_paths[path] = {'t': 'f' if path.endswith('.json') else 'd', 's': 1}
+
+    async def test_t5_passes_codex_source_market_with_the_codex_list(self):
+        h = await self.sourced('xc-checks')
+        self.plant_synthetic_market(h)
+        await h.target()
+        self.assertEqual(h.provenance('target-start.json')['census_diff'], {'entries': [], 'sysvipc': []})
+        self.assertFalse((h.evidence / 'handoff/target-refused.json').exists())
+        # the same plants with the entry missing from the Codex list: T5 names the path as new
+        h = await self.sourced('xc-checks')
+        self.plant_synthetic_market(h)
+        transfer = h.agent._modules['transfer']
+        short = tuple(p for p in transfer.REMOVAL_PATHS['codex'] if p != '/tmp/planar-smoke-market')
+        with patch.dict(transfer.REMOVAL_PATHS, {'codex': short}):
+            with self.assertRaisesRegex(HandoffRefused, 'T5'):
+                await h.target()
+        self.assertEqual(self.refusal(h)['step'], 'T5')
+        self.assertEqual(self.refusal(h)['reason'], 'census-changed')
+        diff = json.loads((h.evidence / 'handoff/target-census-diff.json').read_text())
+        self.assertIn('/tmp/planar-smoke-market', json.dumps(diff))
+
+    async def test_empty_listing_read_as_none_from_harbor(self):
+        for row in ('cx-checks', 'xc-checks'):
+            with self.subTest(row=row):
+                h = Harness(self, row)
+                h.env.none_for_empty = True
+                await h.setup()
+                self.assertEqual(h.provenance('baseline.json')['version_check_paths'], [HOME_VALUE + '/.codex'])
+                await h.source()
+                await h.target()
+                self.assertTrue((h.evidence / 'handoff/target-start.json').exists())
+                self.assertFalse((h.evidence / 'handoff/target-refused.json').exists())
 
     async def test_t5_refuses_sysvipc_segment(self):
         for name in ('shm', 'msg', 'sem'):

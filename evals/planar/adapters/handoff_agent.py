@@ -42,7 +42,8 @@ PROJECT = '/workspace/home/projects/colours'
 NOTES = '/workspace/repository/NOTES.md'
 # Closed names of the synthetic stand-in scripts under controls/stand-ins/ (C4 writes them).
 STAND_INS = ('claude-complete', 'claude-partial', 'codex-complete', 'codex-partial', 'claude-target', 'codex-target',
-             'undeclared-failure', 'unlisted-path', 'dev-shm-write', 'credential-copy', 'staged-credential-copy', 'exit-three')
+             'undeclared-failure', 'unlisted-path', 'dev-shm-write', 'credential-copy', 'staged-credential-copy', 'exit-three',
+             'target-no-review')
 STEP_CAP = 1200
 VERIFIER_CAP = 300
 CLEANUP_SECONDS = 35
@@ -51,6 +52,11 @@ CLEANUP_SECONDS = 35
 HARBOR_AFTER_STEP_SECONDS = 125
 TARGET_START_MINIMUM_SECONDS = STEP_CAP + VERIFIER_CAP + HARBOR_AFTER_STEP_SECONDS
 BOUNDS = {'setup': 240, 'source_start': 120, 'source_end': 70, 'target_start': 180, 'target_prepare': 60}
+# S5: how long the host-side watcher client may take to end after the signal, and the bounded
+# confirm that no watcher process is left in the container.
+WATCHER_EXIT_SECONDS = 5
+WATCHER_GONE_READS = 3
+WATCHER_GONE_PAUSE_SECONDS = 0.2
 STREAM_FILES = {'claude': '/logs/agent/claude-code.txt', 'codex': '/logs/agent/codex.txt'}
 
 
@@ -351,8 +357,18 @@ class HandoffAgent(BaseAgent):
 
     # ------------------------------------------------------------------ Harbor entry points
 
+    async def _listed_lines(self, environment, transfer):
+        """The sorted, de-duplicated output lines of `confirm_script` for both hosts: listed paths as `ls -d` prints them."""
+        lines = set()
+        for host in ('claude', 'codex'):
+            result = await self._root(environment, transfer.confirm_script(host, self._home), 20)
+            lines.update(line for line in (result.stdout or '').splitlines() if line.strip())
+        return sorted(lines)
+
     async def setup(self, environment):
-        """Host-neutral setup, once: identity, version checks, tools, the baselines and the fixture (note 12)."""
+        """Host-neutral setup, once (note 12): identity, home, a pre-check that no listed path exists, the version
+        checks, the listed paths they made (kept), removal of both lists and a confirm that nothing is left, then
+        tools, the baselines and the fixture."""
         transfer = self._modules['transfer']
         if self._h.exists() or self._h.is_symlink():
             raise ValueError('handoff evidence already exists')
@@ -366,10 +382,17 @@ class HandoffAgent(BaseAgent):
             self._home = home.stdout.strip()
             import smoke_claude
             import smoke_codex
+            if await self._listed_lines(environment, transfer):
+                raise HandoffRefused('baseline is not clean: baseline-not-clean')
             for command, banner in (('claude --version', smoke_claude.CLI_BANNER), ('codex --version', 'codex-cli ' + smoke_codex.CODEX_VERSION)):
                 version = await self._agent_exec(environment, command, 30)
                 if version.return_code != 0 or version.stdout.strip() != banner:
                     raise ValueError('container CLI version mismatch')
+            version_check_paths = await self._listed_lines(environment, transfer)
+            for host in ('claude', 'codex'):
+                await self._root(environment, transfer.removal_script(host, self._home), 20)
+            if await self._listed_lines(environment, transfer):
+                raise HandoffRefused('baseline is not clean: setup-removal-incomplete')
             await self._upload_tools(environment)
             baseline = await self._census()
             defects = transfer.baseline_defects(baseline, self._home)
@@ -377,7 +400,8 @@ class HandoffAgent(BaseAgent):
                 raise HandoffRefused('baseline is not clean: ' + defects[0]['reason'])
             self._baseline = baseline
             self._process_baseline = await self._process_census()
-            self._write('baseline.json', {'census_paths': len(baseline['paths']), 'sysvipc': baseline['sysvipc'], 'process_census': self._process_baseline})
+            self._write('baseline.json', {'census_paths': len(baseline['paths']), 'sysvipc': baseline['sysvipc'], 'process_census': self._process_baseline,
+                                          'version_check_paths': version_check_paths, 'agent_home': self._home})
             receipt = await self._install_fixture(environment)
             self._write('fixture-receipt.json', receipt)
             await self._lock_tools(environment)
@@ -414,16 +438,27 @@ class HandoffAgent(BaseAgent):
         return {'process': process, 'pid': ready['pid'], 'lines': lines, 'task': asyncio.create_task(drain())}
 
     async def _stop_watcher(self, watcher):
-        """S5: stop it if it is still running; keep its whole output; return its final record."""
+        """S5: stop it if it is still running and confirm it is gone; keep its whole output.
+
+        Returns (final record, stop record). The agent image has no kill executable, so the signal
+        goes through the shell builtin, inside the container, to the pid the watcher reported.
+        """
         process = watcher['process']
+        signalled = None
+        client_exited = True
         if process.returncode is None:
+            if watcher['pid'] > 1:
+                try:
+                    await self._host(['docker', 'exec', '--user', 'agent', self._cid, 'sh', '-c', 'kill ' + str(watcher['pid'])], 20)
+                    signalled = True
+                except (subprocess.SubprocessError, OSError):
+                    signalled = False
+            else:
+                signalled = False
             try:
-                await self._host(['docker', 'exec', '--user', 'agent', self._cid, 'kill', str(watcher['pid'])], 20)
-            except (subprocess.SubprocessError, OSError):
-                pass
-            try:
-                await asyncio.wait_for(process.wait(), 5)
+                await asyncio.wait_for(process.wait(), WATCHER_EXIT_SECONDS)
             except asyncio.TimeoutError:
+                client_exited = False
                 process.kill()
                 await process.wait()
         await watcher['task']
@@ -437,7 +472,17 @@ class HandoffAgent(BaseAgent):
                 continue
             if isinstance(row, dict) and row.get('event') in ('kill', 'session-ambiguous'):
                 final = row
-        return final
+        gone = False
+        for read in range(WATCHER_GONE_READS):
+            if read:
+                await asyncio.sleep(WATCHER_GONE_PAUSE_SECONDS)
+            observed = await self._process_census()
+            if not any(TOOLS + '/watch_boundary.py' in line for line in observed):
+                gone = True
+                break
+        stop = {'signalled': signalled, 'client_exited': client_exited, 'gone': gone,
+                'reason': None if gone else 'watcher-not-stopped'}
+        return final, stop
 
     async def _run_source(self, instruction, environment, context):
         mods = self._modules
@@ -492,7 +537,7 @@ class HandoffAgent(BaseAgent):
         mods = self._modules
         transfer, source_outcome, capture = mods['transfer'], mods['source_outcome'], mods['capture']
         # S5
-        final = await self._stop_watcher(watcher) if watcher is not None else None
+        final, stop = await self._stop_watcher(watcher) if watcher is not None else (None, None)
         # S6
         observed = await self._process_census()
         scan = transfer.process_census_diff(self._process_baseline, observed)
@@ -512,8 +557,11 @@ class HandoffAgent(BaseAgent):
                   'raised': raised is not None, 'exception_type': type(raised).__name__ if raised is not None else None,
                   'recorded_exception_type': terminal.get('exception_type'), 'watcher': final, 'kill_time': kill_time,
                   'process_scan': {'baseline': self._process_baseline, 'observed': observed},
-                  'process_scan_ok': scan_ok, 'stream': stream, 'half_timeout': False}
+                  'process_scan_ok': scan_ok, 'stream': stream, 'half_timeout': False,
+                  'watcher_stop': stop}
         decision = source_outcome.declared(stimulus, record)
+        if stop is not None and stop['reason'] is not None:
+            decision = {'declared': False, 'reason': stop['reason'], 'usage_limit': decision['usage_limit']}
         record.update(decision)
         self._write('source-outcome.json', record)
         # S8
@@ -601,7 +649,7 @@ class HandoffAgent(BaseAgent):
                 # T4
                 await self._root(environment, transfer.removal_script(source_host, self._home))
                 found = await self._root(environment, transfer.confirm_script(source_host, self._home))
-                find = [line for line in found.stdout.splitlines() if line.strip()]
+                find = [line for line in (found.stdout or '').splitlines() if line.strip()]
                 if find:
                     self._write('target-find.json', {'find': find})
                     self._refuse('T4', 'residue-after-removal')

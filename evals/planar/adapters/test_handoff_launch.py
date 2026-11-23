@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 import handoff_gate
 import launch
 import watchdog
-from handoff_fakes import AGENT_IMAGE, VERIFIER_IMAGE, bound_case
+from handoff_fakes import AGENT_IMAGE, VERIFIER_IMAGE, bound_case, unbound_case
 
 HANDOFF = 'cross-host-handoff'
 
@@ -33,6 +33,14 @@ class Base(unittest.TestCase):
         digest = patch.object(launch, 'source_digest', return_value='f' * 64); digest.start(); self.addCleanup(digest.stop)
         return case
 
+    def unbound(self):
+        """The case as it stood before C4: both image fields hold the placeholders."""
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        case = unbound_case(Path(tmp.name).resolve())
+        patcher = patch.dict(launch.CASES, {HANDOFF: case}); patcher.start(); self.addCleanup(patcher.stop)
+        digest = patch.object(launch, 'source_digest', return_value='f' * 64); digest.start(); self.addCleanup(digest.stop)
+        return case
+
     def plan(self, **kw):
         kw.setdefault('trial_deadline', 3600); kw.setdefault('row', 'cx-checks'); kw.setdefault('host', 'handoff')
         return launch.plan(HANDOFF, **kw)
@@ -40,6 +48,7 @@ class Base(unittest.TestCase):
 
 class PlanTests(Base):
     def test_dry_run_refuses_the_unbound_image(self):
+        self.unbound()
         with self.assertRaisesRegex(ValueError, 'unbound'):
             self.plan()
 
@@ -120,6 +129,13 @@ class PlanTests(Base):
         self.assertEqual(config['environment']['kwargs'], {'auto_mounting': False})
         self.assertEqual(config['tasks'][0]['path'], str(case / 'rows/xc-partial'))
         self.assertEqual(handoff_gate.configuration_defects(config, 'xc-partial'), [])
+
+    def test_handoff_config_has_no_compose_overlay(self):
+        case = self.bound()
+        for row in ('cx-checks', 'xc-checks', 'cx-partial', 'xc-partial'):
+            with self.subTest(row=row):
+                config = launch.config_for('job', Path('/tmp/j'), case, 'medium', 'handoff', row)
+                self.assertFalse(config['environment'].get('extra_docker_compose'))
 
     def test_task_dir_returns_the_row_directory(self):
         self.assertEqual(launch.task_dir(Path('/c'), 'handoff', 'cx-checks'), Path('/c/rows/cx-checks'))

@@ -5,14 +5,17 @@ Case content and separate verifier for the four real vendor handoffs of TEST-S71
 This directory is model-free content: a frozen fixture, four row definitions, the
 boundary, capture, transfer and stimulus rules, an in-container census and watcher, a
 separate verifier, and their tests (`evals/planar/adapters/test_handoff_case.py`).
-Nothing here starts a model, reads a credential or runs a container. Synthetic
+Nothing the tests here run starts a model, reads a credential or runs a container (the opt-in controls under `controls/` do run containers, with no model and no credential). Synthetic
 inputs in the tests establish fixture and verifier logic only; they cannot show that a
 real source host produced recoverable state (TS-25.4).
 
-The adapter that drives a row (`handoff_agent`), the gate, the release, the launcher
-wiring and the images are later steps of the same task (C3 and C4). The image and
-verifier-image fields of every `rows/*/task.toml` are explicit unbound placeholders
-(`unbound:...`); the launcher must refuse them until those steps bind real IDs.
+The adapter that drives a row (`handoff_agent`), the gate, the release and the launcher
+wiring are in `evals/planar/adapters/`. The image and verifier-image fields of every
+`rows/*/task.toml` are bound to two local image IDs: the agent image
+`sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9` and the verifier
+image `sha256:7016dc02e5cb56569ce5b6cc326368a8cf11989f571399f917b5d44378e4c443` (see
+"Images and the host-transition proof"). The launcher still refuses a placeholder
+(`unbound:...`) and an agent image equal to the verifier image.
 
 ## The gap and the adapter
 
@@ -72,7 +75,13 @@ location, a request to continue T-001, the statement that the previous driver an
 children have stopped, the `minimal` profile, the effort answer and, for Codex, the
 driver-model sentence. `transfer.py` holds the rules:
 
-- the closed removal lists per source host, and the entries removed under `/logs/agent`,
+- `setup` runs, in order, the container identity, the agent home, a pre-check that no listed
+  path exists, both version checks, the removal of both lists and a confirmation that nothing
+  is left, and only then the baseline census (the version check of Codex leaves `~/.codex`,
+  which is removed before the baseline is taken, so the baseline holds no listed path);
+- the closed removal lists per source host (the Claude list includes `/tmp/cc-socks`, which
+  `claude -p` makes; the Codex list includes `/tmp/planar-smoke-market`, which the Codex hook's
+  setup uploads, as the Claude list does for the Claude hook), and the entries removed under `/logs/agent`,
   `/dev/shm` and `/dev/mqueue` (Harbor restores the source's logs into `/logs/agent`
   after the source step, and only the next step's reset empties it);
 - the census diff against the baseline taken in `setup`, with a closed Harbor allow-list
@@ -104,9 +113,15 @@ extends a closed list, with its evidence; the lists are never widened to make a 
 A target session is spent only when the source ended in the row's declared stimulus.
 `source_outcome.declared` decides it from the recorded return code, the exception the
 delegate raised and the one the hook recorded, the watcher's record, the process scan and
-the native stream (`stream_check`). `KILLED_RETURN_CODES` is the empty tuple in this step:
-while it is empty no SIGKILL row can be declared. C4 measures the code `docker exec` returns
-for the killed session and binds it.
+the native stream (`stream_check`). `KILLED_RETURN_CODES = (9,)`: with Harbor's `docker exec`
+prefix around the fixed wrapper, `setsid --fork --wait` returns the signal number of the
+killed child (9), not 128 + 9 and not 137; three measured runs per host each gave 9, and a
+stand-in that exits 3 through `| tee` returned 3. A SIGKILL row is declared only when the
+recorded code is in that tuple.
+On a SIGKILL row, S5 stops a watcher that has not fired with `sh -c 'kill <pid>'` inside
+the container (the image has no `kill` executable), then confirms from `docker top` that no
+`watch_boundary.py` process is left; if one is, the source outcome is undeclared with reason
+`watcher-not-stopped`.
 
 The verifier runs in two phases (`PLANAR_HANDOFF_PHASE`). The source phase grades the
 boundary predicate, `declared`, the recomputed stream check, the workspace scope, the scan
@@ -179,7 +194,53 @@ What C3's export writes beyond those names, all admin-owned: `watcher.jsonl` (pa
 prefixed delegate records (`source-planar-*.json`, `target-planar-*.json`) and, from the launcher, `credential-scan.json`
 (both credentials, `absent` per credential). The task's `/workspace/repository` artifact exports nothing raw: the repository
 reaches the verifier only through the captures. `source-outcome.json` also carries the return code from the hook's
-terminal record, never from a shell result Harbor discards, so a killed session's code is only as good as C4's measurement.
+terminal record, never from a shell result Harbor discards. The host-transition control checks, through Harbor, that
+this record's `return_code` for a killed session is in `KILLED_RETURN_CODES = (9,)`
+(see "Images and the host-transition proof"). `baseline.json` also names `version_check_paths`
+(the listed paths the version checks made, removed before the baseline is taken) and `agent_home`.
+
+## Images and the host-transition proof
+
+The agent image is built from `agent-image/Dockerfile` (the Claude agent image of
+`installed-role-smoke-v2` plus one line that installs the pinned Codex CLI) and the verifier
+image from `rows/cx-checks/tests/`; both are built locally and their IDs recorded:
+
+```sh
+docker build --pull=false --iidfile <agent-iid-file> evals/planar/cases/cross-host-handoff/agent-image
+docker build --pull=false --network=none --iidfile <verifier-iid-file> evals/planar/cases/cross-host-handoff/rows/cx-checks/tests
+```
+
+The agent image ID is `sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9` and the
+verifier image ID `sha256:7016dc02e5cb56569ce5b6cc326368a8cf11989f571399f917b5d44378e4c443`. The
+verifier image holds the same bytes as `rows/cx-checks/tests/` (a rebuild is needed after any
+change there, and the four `task.toml` files are then rebound). Measured in the agent image
+with no network and no credential (`controls/measure_agent_image.py`): Claude Code 2.1.329,
+Codex CLI 0.171.0, Git 2.39.5, user `agent`, `setsid` from util-linux 2.38.1, Python 3.12.12;
+the directories under `/dev` the agent user can write are `/dev/mqueue` and `/dev/shm` only;
+the three `/proc/sysvipc` files hold only their header lines; a path probe of `claude -p` and
+`codex exec` with no credential found every path they made outside `/workspace` on that host's
+removal list (the Claude probe found `/tmp/cc-socks`, now listed). The probe ran the two CLIs and
+not the hooks' setup; both hooks upload `/tmp/planar-smoke-market`, and both removal lists hold it.
+
+`controls/docker_transition.py` is the opt-in host-transition control: real Harbor 0.26.0 jobs
+of the four rows through `watchdog.py`, with synthetic stand-ins (`controls/stand-ins/`) in
+place of the host CLIs, no model and no credential. For every scenario it checks one trial and
+one container across both steps, the 3600 s job deadline, and the agent container's modes,
+read once, read only, from the host with `docker inspect` while the job runs (`mode_defects`:
+the IPC mode is not empty, `host` or `container:`, the network mode is `none`, and the container
+ID and image ID read equal the recorded container and the bound agent image; the network mode
+comes from one Compose overlay passed only by the control, the only difference from
+`launch.config_for`; the production gate admits no such field), the
+`baseline.json` fields above, and `synthetic: true` in each step's launch record. It then
+checks the four positive rows, the undeclared-failure and missed-boundary sources, a path on no
+list, a write under `/dev/shm`, a plain and a staged credential copy, and a target with no
+review. On the two SIGKILL rows it checks that the hook's terminal record and S7 give a
+return code in `KILLED_RETURN_CODES = (9,)`.
+
+The case digest (`launch.case_inventory`) hashes this README, so neither the digest nor any
+result of the control is stated in the case. They are in the accepted proof review of the
+control, which names its scratch records, and each live row's gate binds `case_sha256` from
+the dry-run plan.
 
 ## Candidate
 

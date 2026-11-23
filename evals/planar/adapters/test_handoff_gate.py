@@ -65,9 +65,18 @@ class BindingTests(GateBase):
         snapshot['killed_return_codes'] = []
         with self.assertRaisesRegex(ValueError, 'KILLED_RETURN_CODES is unbound'):
             self.binding(snapshot)
-        # the real case, whose tuple is still empty until C4 measures it
-        self.assertEqual(handoff_gate.killed_codes(launch.ROOT / 'evals/planar/cases' / HANDOFF), ())
+        # the real case, whose tuple C4 bound to the measured code
+        real = handoff_gate.killed_codes(launch.ROOT / 'evals/planar/cases' / HANDOFF)
+        self.assertTrue(real)
+        self.assertEqual(real, (9,))
         self.assertEqual(handoff_gate.killed_codes(self.case), (137,))
+
+    def test_binding_refuses_config_with_compose_overlay(self):
+        config = copy.deepcopy(self.effective)
+        config['environment']['extra_docker_compose'] = ['/scratch/no-network.yaml']
+        # only the canonical hash binding refuses; the key is not recognised by name
+        with self.assertRaisesRegex(ValueError, 'reservation or effective configuration mismatch'):
+            self.binding(effective=config)
 
     def test_gate_refuses_each_open_configuration(self):
         changes = {'verifier.disable': lambda c: c['verifier'].update(disable=True),

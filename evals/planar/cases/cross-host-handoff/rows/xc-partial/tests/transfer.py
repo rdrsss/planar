@@ -25,9 +25,10 @@ ENTRIES_UNDER = ('/logs/agent', '/dev/shm', '/dev/mqueue')
 # (C4's path probe, or a live run refused at T5). Never `~/.gitconfig`, `~/.config/git/`, anything
 # under /etc or /usr, or anything under /workspace.
 REMOVAL_PATHS = {
-    'claude': ('/tmp/planar-smoke-market', '/tmp/planar-inventory.py', '/tmp/claude-*',
+    'claude': ('/tmp/planar-smoke-market', '/tmp/planar-inventory.py', '/tmp/claude-*', '/tmp/cc-socks',
                '~/.claude', '~/.claude.json', '~/.claude.json.backup*'),
-    'codex': ('/installed-agent/codex-home', '/tmp/codex-secrets', '/tmp/planar-inventory.py', '~/.codex'),
+    'codex': ('/installed-agent/codex-home', '/tmp/codex-secrets', '/tmp/planar-inventory.py',
+              '/tmp/planar-smoke-market', '~/.codex'),
 }
 # Harbor-owned entries that may differ from the baseline, each only as an empty directory.
 HARBOR_ALLOW = ('/logs/agent', '/installed-agent')

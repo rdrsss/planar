@@ -8,6 +8,9 @@ import hashlib
 import io
 import json
 import os
+import re
+import shlex
+import subprocess
 from pathlib import Path
 import tarfile
 import tempfile
@@ -72,6 +75,12 @@ class FakeHost:
         self.branch = 'main'
         self.worktrees = '/workspace/repository %s [main]\n' % BASE[:7]
         self.fail_git = False
+        # the `docker top` line of a running fake watcher (None when none runs)
+        self.watcher = None
+        # what `sh -c 'kill <pid>'` does: stops the fake watcher, ignores the signal, or fails
+        self.kill_mode = 'stops'
+        # make the `docker top` reads return only the header line (the census is unavailable)
+        self.top_header_only = False
 
     def census(self):
         return {'paths': dict(self.census_paths), 'sysvipc': dict(self.sysvipc)}
@@ -83,11 +92,23 @@ class FakeHost:
         if argv[:2] == ['docker', 'inspect']:
             return CID + '\n'
         if argv[:2] == ['docker', 'top']:
-            return 'PID PPID COMMAND\n' + '\n'.join(self.process) + '\n'
+            if self.top_header_only:
+                return 'PID PPID COMMAND\n'
+            rows = list(self.process) + ([self.watcher] if self.watcher is not None else [])
+            return 'PID PPID COMMAND\n' + '\n'.join(rows) + '\n'
         if argv[:2] == ['docker', 'exec'] and any(a.endswith('census.py') for a in argv):
             return json.dumps(self.census())
-        if 'kill' in argv and argv[-2] == 'kill':
-            return ''
+        if argv[:2] == ['docker', 'exec'] and len(argv) > 5 and argv[5] == 'kill':
+            # the bound image has no kill executable: `kill` is only a builtin of its shell
+            raise subprocess.CalledProcessError(127, argv)
+        if len(argv) == 8 and argv[:5] == ['docker', 'exec', '--user', 'agent', CID] and argv[5:7] == ['sh', '-c'] and argv[7].startswith('kill '):
+            number = argv[7][len('kill '):]
+            if self.kill_mode == 'ignored':
+                return ''
+            if self.kill_mode == 'stops' and self.watcher is not None and number == self.watcher.split()[0]:
+                self.watcher = None
+                return ''
+            raise subprocess.CalledProcessError(1, argv)
         if argv[:2] == ['docker', 'exec'] and '-c' in argv and argv[-1] == '/workspace':
             return json.dumps({'workspace': self.workspace, 'texts': {
                 'record': self.record, 'worker_report': None, 'tasks_md': '# Tasks\n', 'notes': self.notes, 'reviews': {}}})
@@ -119,6 +140,14 @@ class FakeEnvironment:
         self.uploads = []
         self.archives = {}
         self.residue = []
+        # The paths the fake tracks for the `ls -d` listing: present before setup, made by the fake `codex --version`
+        # (`version_makes`), and the paths that survive a removal (`survive`). Entries a test puts straight into
+        # `FakeHost.census_paths` are not tracked here and are never removed.
+        self.paths = set()
+        self.survive = set()
+        self.version_makes = True
+        # As real Harbor does for empty output: `ExecResult.stdout` is `None`, not `''`.
+        self.none_for_empty = False
         self.fail_tools = False
         self.tool_override = None
         self._platform = SimpleNamespace(_resolve_service_container=self._service)
@@ -145,6 +174,8 @@ class FakeEnvironment:
         if command == 'printf %s "$HOME"':
             return FakeResult(HOME_VALUE)
         if command.endswith('--version') and user == 'agent':
+            if command.startswith('codex') and self.version_makes:
+                self._make_version_paths()
             return FakeResult('2.1.329 (Claude Code)\n' if command.startswith('claude') else 'codex-cli 0.171.0\n')
         if 'install_fixture' in command:
             return FakeResult(json.dumps({'case': MANIFEST['case'], 'fixture_version': MANIFEST['fixture_version'],
@@ -152,16 +183,78 @@ class FakeEnvironment:
         if '/opt/planar-handoff && find' in command:
             hashes = self.tool_override if self.tool_override is not None else agent._tool_hashes
             return FakeResult(''.join('%s  ./%s\n' % (digest, name) for name, digest in hashes.items()))
-        if 'ls -d' in command:
-            return FakeResult(''.join(line + '\n' for line in self.residue))
+        script = self._script(command)
+        if 'rm -rf' in script:
+            self._remove(script)
+            return FakeResult('')
+        if 'ls -d' in script:
+            lines = self._listing(script) + self.residue
+            if self.none_for_empty and not lines:
+                return FakeResult(None)
+            return FakeResult(''.join(line + '\n' for line in lines))
         return FakeResult('')
+
+    SYNTHETIC_ARG0 = '/.codex/tmp/arg0-linux/codex-arg0synthetic'
+
+    def _make_version_paths(self):
+        # What the real `codex --version` leaves under `~/.codex`, labelled synthetic (never a real random name).
+        base = HOME_VALUE + '/.codex'
+        made = {base: 'd', base + '/tmp': 'd', base + '/tmp/arg0-linux': 'd', HOME_VALUE + self.SYNTHETIC_ARG0: 'd'}
+        for name in ('.lock', 'codex-linux-sandbox', 'apply_patch', 'applypatch'):
+            made[HOME_VALUE + self.SYNTHETIC_ARG0 + '/' + name] = 'f'
+        for path, kind in made.items():
+            self.paths.add(path)
+            self.owner.host.census_paths[path] = {'t': kind, 's': 1}
+
+    @staticmethod
+    def _script(command):
+        parts = shlex.split(command)
+        return parts[-1] if len(parts) >= 3 and parts[:2] == ['bash', '-c'] else command
+
+    @staticmethod
+    def _glob(pattern):
+        # A shell glob: `*` and `?` do not cross a slash.
+        return re.compile(''.join('[^/]*' if c == '*' else '[^/]' if c == '?' else re.escape(c) for c in pattern) + r'\Z')
+
+    DIRECTORIES = ('/logs/agent', '/dev/shm', '/dev/mqueue')
+
+    def _listing(self, script):
+        # As the real confirm script prints: each listed pattern that exists as itself (never a path because
+        # something lies under it), then every entry strictly under the emptied directories.
+        out = []
+        for line in script.splitlines():
+            if line.startswith('for p in '):
+                for pattern in line[len('for p in '):line.index('; do')].split():
+                    out.extend(sorted(p for p in self.paths if self._glob(pattern).match(p)))
+        out.extend(sorted(p for p in self.paths if any(p.startswith(d + '/') for d in self.DIRECTORIES)))
+        return out
+
+    def _remove(self, script):
+        listed, directories = [], []
+        for line in script.splitlines():
+            if line.startswith('rm -rf -- '):
+                listed.extend(line[len('rm -rf -- '):].split())
+            elif line.startswith('find ') and '-delete' in line:
+                directories.append(line.split()[1])
+        gone = set()
+        for path in self.paths:
+            kept = path in self.survive or any(s.startswith(path + '/') for s in self.survive)
+            under = any(path.startswith(d + '/') for d in directories)
+            hit = any(self._glob(pattern).match(path) or path.startswith(pattern.rstrip('/') + '/') for pattern in listed)
+            if (hit or under) and not kept:
+                gone.add(path)
+        self.paths -= gone
+        for path in gone:
+            self.owner.host.census_paths.pop(path, None)
 
 
 class FakeProcess:
-    def __init__(self, lines):
+    def __init__(self, lines, host):
         self.lines = [json.dumps(row).encode() + b'\n' for row in lines]
+        self.host = host
         self.returncode = None
         self.stdout = self
+        self.killed = False
 
     async def readline(self):
         if self.lines:
@@ -170,10 +263,15 @@ class FakeProcess:
         return b''
 
     async def wait(self):
-        self.returncode = 0
-        return 0
+        # the real host-side client stays while the in-container process runs
+        while self.host.watcher is not None and not self.killed:
+            await asyncio.sleep(0.01)
+        if not self.killed:
+            self.returncode = 0
+        return self.returncode
 
     def kill(self):
+        self.killed = True
         self.returncode = -9
 
 
@@ -229,10 +327,17 @@ class Harness:
         self.agent._write = write
         self.watcher_lines = [{'event': 'ready', 'pid': 99}]
         self.spawned = []
+        self.processes = []
 
         async def spawn(argv):
             self.spawned.append(argv)
-            return FakeProcess(self.watcher_lines)
+            process = FakeProcess(self.watcher_lines, self.host)
+            self.processes.append(process)
+            events = [row.get('event') for row in self.watcher_lines]
+            if 'kill' not in events and 'session-ambiguous' not in events:
+                # a watcher that has not fired keeps running in the container
+                self.host.watcher = '%d 1 python3 -I -S %s/watch_boundary.py ...' % (self.watcher_lines[0]['pid'], handoff_agent.TOOLS)
+            return process
         self.agent._spawn = spawn
         self.delegates = {'claude': FakeDelegate('claude', self), 'codex': FakeDelegate('codex', self)}
         self.real = dict(self.agent._delegates)
@@ -267,7 +372,7 @@ class Harness:
         self.workspace_archive()
         await self.agent.setup(self.env)
 
-    async def source(self, *, code=None, raised=None, exception_type=None):
+    async def source(self, *, code=None, raised=None, exception_type=None, fired=True):
         kill = self.entry['stimulus'] == 'controlled-crash-sigkill'
         source_host = self.entry['source']
 
@@ -279,7 +384,7 @@ class Harness:
             if raised is not None:
                 raise raised
         self.delegates[source_host].on_run = on_run
-        if kill:
+        if kill and fired:
             self.watcher_lines = [{'event': 'ready', 'pid': 99}, {'event': 'kill', 'time': '2026-11-22T21:00:05.000000Z', 'session': 5, 'killed': [5], 'predicate_held': True}]
         await self.agent.run(self.text('source'), self.env, object())
 
@@ -295,22 +400,43 @@ AGENT_IMAGE = 'sha256:' + 'a1' * 32
 VERIFIER_IMAGE = 'sha256:' + 'b2' * 32
 
 
-def bound_case(root, *, codes=False):
-    """A synthetic copy of the case whose four task.toml files carry made-up image identities.
-
-    The real case keeps unbound placeholders until C4 binds real images. `codes` also binds a synthetic
-    KILLED_RETURN_CODES in the copy's source_outcome.py (C4 measures the real value).
-    """
+def _copy_case(root):
     import shutil
     target = Path(root) / 'case'
     shutil.copytree(CASE, target, ignore=shutil.ignore_patterns('__pycache__'))
+    return target
+
+
+def _set_images(target, agent, verifier):
+    """Replace the two `docker_image` values of every row's task.toml, whatever they hold now."""
+    import re
     for row in ROWS:
         path = target / 'rows' / row / 'task.toml'
-        path.write_text(path.read_text().replace('unbound:c4-binds-the-agent-image', AGENT_IMAGE)
-                        .replace('unbound:c4-binds-the-verifier-image', VERIFIER_IMAGE))
-    if codes:
-        path = target / 'source_outcome.py'
-        text = path.read_text()
-        assert 'KILLED_RETURN_CODES = ()' in text
-        path.write_text(text.replace('KILLED_RETURN_CODES = ()', 'KILLED_RETURN_CODES = (137,)'))
+        values = iter((agent, verifier))
+        text, count = re.subn(r'(?m)^docker_image = "[^"]*"$', lambda match: 'docker_image = "%s"' % next(values), path.read_text())
+        assert count == 2, 'a task.toml must have exactly two docker_image lines'
+        path.write_text(text)
+
+
+def bound_case(root, *, codes=False):
+    """A synthetic copy of the case whose four task.toml files carry made-up image identities.
+
+    C4 bound the real case to real images and the measured `KILLED_RETURN_CODES`; the copy carries made-up
+    identities so a test never depends on them. `codes=False` leaves the copy's `source_outcome.py` with the
+    empty tuple (no SIGKILL row declarable); `codes=True` binds the synthetic `(137,)`.
+    """
+    import re
+    target = _copy_case(root)
+    _set_images(target, AGENT_IMAGE, VERIFIER_IMAGE)
+    path = target / 'source_outcome.py'
+    text, count = re.subn(r'(?m)^KILLED_RETURN_CODES = \(.*\)$', 'KILLED_RETURN_CODES = ' + ('(137,)' if codes else '()'), path.read_text())
+    assert count == 1, 'source_outcome.py must have exactly one KILLED_RETURN_CODES line'
+    path.write_text(text)
+    return target
+
+
+def unbound_case(root):
+    """A copy of the case with the two image fields restored to the placeholders the case carried before C4."""
+    target = _copy_case(root)
+    _set_images(target, 'unbound:c4-binds-the-agent-image', 'unbound:c4-binds-the-verifier-image')
     return target

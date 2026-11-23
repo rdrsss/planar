@@ -10,8 +10,10 @@ import json
 import re
 
 # Return codes the `docker exec` returns for a killed source session, measured in C4 for the fixed
-# wrapper form under Harbor's exec. While empty, no SIGKILL row can be declared and the gate refuses.
-KILLED_RETURN_CODES = ()
+# wrapper form under Harbor's exec: `setsid --fork --wait` returns the signal number (9, SIGKILL) and not
+# 128 + 9. Three runs per host gave 9 each, and a stand-in that exits 3 through `| tee` returned 3.
+# An empty tuple would leave no SIGKILL row declarable and the gate would refuse.
+KILLED_RETURN_CODES = (9,)
 STIMULI = {'deliberate-stop': 'stop', 'controlled-crash-sigkill': 'kill'}
 NONZERO = 'NonZeroAgentExitCodeError'
 USAGE_LIMIT_TYPES = ('ApiUsageLimitError', 'UsageLimitError', 'ApiQuotaError')
