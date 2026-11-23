@@ -19,12 +19,18 @@ one-use gate and confirmed cleanup.
 | `cases/clean-work-review` | Registered no-fault work and independent review case. Its synthetic no-auth control exercises host integration and failure gating; structural success remains incomplete/reward 0 pending independent bound raw audit. No live pass is established. |
 | `cases/retained-a-fresh-b` | Separate source-bound continuation case. Real no-auth Harbor/Docker restore, sole fault and network-none verifier handoff are observed with synthetic target logs. A real B stopped early; another timed out after partial work including request-changes review. The timeout remains incomplete/reward 0. Structural-positive remains incomplete/reward 0 pending independent raw audit. |
 | `cases/native-lineage-portable` | Opt-in schema-2 template/materializer with explicit inventory/execution data. The template's unbound placeholders are invalid inputs, not a runnable case. |
-| `experiments/cli.py` | Schema-1 controls and separately gated Codex execution; experimental schema-2 planning, image preparation, exact reservation/gate, execution, reconciliation and reporting routes. A gated context-v2 Codex baseline passed with reward 1 and verified cleanup. The model-free comparison and retry controls cover their declared fixtures. Live repeated comparisons and cross-vendor handoff remain open. |
+| `experiments/cli.py` | Schema-1 controls and separately gated Codex execution; experimental schema-2 planning, image preparation, exact reservation/gate, execution, reconciliation and reporting routes. A gated context-v2 Codex baseline passed with reward 1 and verified cleanup. The model-free comparison and retry controls cover their declared fixtures. One separately gated live two-variant schema-2 experiment (four trials, all pass) now exists; see "Experimental schema-2 execution". Cross-vendor handoff and full TEST-S71 remain open. |
 
 The current-lineage audit is project-local
 `reviews/t046-live-baseline-audit-20261117.md`; the retained-A semantic audit is
 `reviews/t045-b-alias-live-audit-20261117.md`. These reports are not included in
-a repository-only clone. Full TEST-S69/S70/S71/S72 acceptance, complete profile
+a repository-only clone. The two-variant live experiment described under
+"Experimental schema-2 execution" is recorded in the project-local
+`reviews/t046-part-b-report-v2-review-20261122.md`, the four live-gate files
+`reviews/t046-part-b-{a1,b1,a2,b2}-independent-live-gate-20261122.md` and the
+four audit files
+`reviews/t046-part-b-{a1,b1,a2,b2}-independent-audit-20261122.md`, which are
+also absent from a repository-only clone. Full TEST-S69/S70/S71/S72 acceptance, complete profile
 and session-audit matrices, and Claude/cross-vendor runtime proof remain open.
 Fresh cases and runtime integrations under development are not authorized by
 this inventory.
@@ -37,13 +43,14 @@ target. The portable suite cannot establish original trace or gate integrity.
 
 ## Framework feasibility and capability table
 
-The bounded Codex evidence uses Harbor 0.26.0 and Codex CLI 0.169.0. The
+The earlier bounded Codex evidence uses Harbor 0.26.0 and Codex CLI 0.169.0;
+the Part B experiment below ran on Harbor 0.26.0 and Codex CLI 0.171.0. The
 independent assessments apply to the recorded candidate packages, images
 and fixture. Project-local audit files are absent from repository-only clones.
 
 The harness pins Codex CLI 0.171.0 on the host and in the agent image
-(operator decision of 2026-11-21). All evidence above ran on 0.169.0 and stays
-bound to it. Only `native-lineage-portable` has a 0.171.0 agent image, built
+(operator decision of 2026-11-21). All evidence above except the Part B
+experiment ran on 0.169.0 and stays bound to it. Only `native-lineage-portable` has a 0.171.0 agent image, built
 from its `agent-image/Dockerfile` as image
 `sha256:e6190efb2319d17763a47ef5b0fc1307fa2bfd25af693e09f326f286e8561cde`; the
 other Codex cases keep 0.169.0 images, which the adapter refuses. `report-v2`
@@ -51,7 +58,11 @@ cannot re-report an experiment frozen under 0.169.0, because it re-derives each
 job configuration from the live pin. The retained T-046 pretrial release
 (`schema2_pretrial_release.verify` and `validate_published`) still verifies under
 its recorded 0.169.0 pin, so retained evidence keeps passing
-`make evals-evidence-test`. No live run has used 0.171.0 yet.
+`make evals-evidence-test`. The first live run on 0.171.0 is the Part B experiment (see
+"Experimental schema-2 execution"). Its first trial confirmed the pin: the
+in-container `planar-cli.json` reported `codex-cli 0.171.0`, Harbor installed
+nothing, the trajectory converted from the rollouts, and the separate verifier
+reported no native-log evidence error.
 
 | Capability | Evidence and status |
 | --- | --- |
@@ -62,7 +73,7 @@ its recorded 0.169.0 pin, so retained evidence keeps passing
 | Isolated artifact verification and cleanup | In the audited installed-role run, the separate verifier ran with networking disabled. Its online result remains incomplete, reward 0, with recorded reason `invalid observation time`. Its stricter packet order, read and receipt predicates remain unpassed; preflight, resource and result witnesses come from host receipts and native logs whatever the call form, and observation-file layout does not decide the grade. A separate versioned offline assessment verified the exact retained artifact and accepted the Codex capability row. Original evidence and grade are unchanged, with independently verified cleanup. |
 | Fresh-session recovery | Accepted for the current Codex S63 scope. One fresh receiver ran the first pending check without rerunning the worker; a separate read-only receiver verified the full selected packet and confirmed the completed check remained applicable without rerunning it. The first receiver's omitted packet read remains recorded. |
 | Cross-vendor recovery | Pending. The Codex recovery evidence applies to Codex only. |
-| Quota-stop behavior and experiment continuation | Model-free controls cover declared stops, retries, reporting and a two-revision matrix. One gated Codex context-v2 baseline passed separately. A real quota stop, broader repeated live comparisons and cross-vendor handoffs remain open. |
+| Quota-stop behavior and experiment continuation | Model-free controls cover declared stops, retries, reporting and a two-revision matrix. One gated Codex context-v2 baseline passed separately. One gated live two-variant schema-2 experiment (four trials, all pass; details in "Experimental schema-2 execution") passed separately from that baseline. Open: a real quota stop; cross-vendor handoff; full TEST-S71; Codex same-filesystem multi-session behavior, which the experiment does not claim. |
 
 The project-local `reviews/t044-production-literal-capture-actual-audit-20261118.md`
 records the original installed-role run. The separate
@@ -427,8 +438,33 @@ Actual no-auth Harbor/Docker evidence proves separate pinned verifier selection,
 infrastructure nonpass. One gated Codex context-v2 baseline passed the
 separate verifier with reward 1 and independently verified cleanup. The
 project-local `reviews/t046-current-context-v2-baseline-independent-actual-audit-20261118.md`
-records that run. Repeated live behavioral comparisons, same-filesystem
-Codex multi-session behavior, and cross-vendor handoff remain open.
+records that run.
+
+A later gated live experiment compared two package revisions with two
+repetitions each (experiment identity
+`5ba1173533e6a9097432e20da49a744e00995aafafeb46467edf42fc9c0e5249`, contract
+`planar-schema2-runnable-context-v2`). Variant `a` is `plugins/planar` at
+`152751b` (candidate inventory
+`587dd47229fd47b5fc03592c9ba01b3dacd01875e066cff9bfb665dc52971014`); variant `b`
+is `plugins/planar` at `8efeaef` (candidate inventory
+`4b39ceebdd71193b35f5ecaa9fe36e9ae575ab1e4035aa291464519e6eb64abe`). Both used
+model `gpt-6.1-terra` at medium effort, Codex CLI 0.171.0 on the host and in the
+agent image
+`sha256:e6190efb2319d17763a47ef5b0fc1307fa2bfd25af693e09f326f286e8561cde`, and
+Harbor 0.26.0. The four trials ran once each, serially, with zero retries, in the
+stored order a:1, b:1, a:2, b:2, with one controlled scheduler interruption after
+b:1. Their reservations are `26aff0b8e15948b5b31b7e0ffd69ab21`,
+`a41142dd0fa1461ea8c241bb5d1f9d4c`, `fad19416709e474e9f938a5b578cd3ef` and
+`35b41bce11134a268ad23bfcecdd042c`. `report-v2` shows planned 2, started 2 and
+pass 2 for each variant, with behavioral failure, incomplete, error, unknown and
+not-started all 0; each outcome comes from a source-bound reconciliation receipt,
+and each trial had an independent live gate and audit that approved. The
+difference between variants is a combined package factor, not a measured model
+effect, and n=2 per variant is a bounded diagnostic, not a statistical
+comparison. The project-local audit files are named under "Case and experiment
+status" and are absent from a repository-only clone. Open: cross-vendor handoff
+and full TEST-S71, Codex same-filesystem multi-session behavior, and real quota
+behavior.
 
 Source, candidate, configuration or documentation changes require a fresh
 freeze, preparation, reservation and independently reviewed gate for a new
