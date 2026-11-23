@@ -149,6 +149,27 @@ class CleanupTests(Evidence):
                 self.cleanup()
 
 
+    def test_the_normal_cleanup_refuses_a_credential_present_terminal(self):
+        self.edit('launcher-terminal.json', status='credential_present', finished_at='2026-11-23T00:00:00+00:00')
+        with self.assertRaisesRegex(ValueError, 'supervisor terminal missing'):
+            self.cleanup()
+
+    def test_the_not_credited_cleanup_takes_only_the_scan_terminal(self):
+        def run(argv, **k): return SimpleNamespace(returncode=0, stdout='')
+        good = {'execution_id': EID, 'status': 'credential_present', 'return_code': 0, 'finished_at': '2026-11-23T00:00:00+00:00'}
+        write(self.evidence / 'launcher-terminal.json', good)
+        self.assertEqual(release.live_cleanup(self.evidence, TRIAL, self.gate, not_credited=True, run=run)['resources'], 'absent')
+        cases = (('completed status', {**good, 'status': 'completed'}, None), ('return code 1', {**good, 'return_code': 1}, None),
+                 ('no finished_at', {k: v for k, v in good.items() if k != 'finished_at'}, None), ('a differing key', {**good, 'extra': 1}, None),
+                 ('the watchdog interrupted', good, {'execution_id': EID, 'status': 'interrupted', 'return_code': 0}))
+        for label, terminal, watchdog in cases:
+            with self.subTest(label), self.assertRaisesRegex(ValueError, 'supervisor terminal missing'):
+                write(self.evidence / 'launcher-terminal.json', terminal)
+                if watchdog: write(self.evidence / 'watchdog-terminal.json', watchdog)
+                release.live_cleanup(self.evidence, TRIAL, self.gate, not_credited=True, run=run)
+            self.build()
+
+
 class StepLogTests(unittest.TestCase):
     def make(self, files):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
@@ -253,6 +274,219 @@ class ReviewAndMarkerTests(unittest.TestCase):
             token = codex_run._ACTIVE_ADMISSION.set(records.resolve()); self.addCleanup(codex_run._ACTIVE_ADMISSION.reset, token)
             with patch.object(launch, 'reviews_root', return_value=root), patch.object(launch, 'jobs_root', return_value=root / 'jobs'):
                 self.assertFalse(release.validate_published(start, path, marker), 'no evidence tree: derive fails, so the account stays blocked')
+
+
+class NotCredited(Evidence):
+    """R1's pinned not-credited release, derived over synthetic bytes. Every token-like value starts with `synthetic-`."""
+    row = 'cx-checks'
+    OTHER = 'planar-t044-' + '8' * 32
+    _cache = {}
+    ORIGINAL = {name: copy.deepcopy(getattr(release, name)) for name in dir(release) if name.startswith('NOT_CREDITED_')}
+
+    def build(self):
+        if not hasattr(self, 'pins'): self.prepare()
+        self.lay(EID, present=True)
+
+    def prepare(self):
+        experiments = str(launch.EVALS / 'planar/experiments')
+        sys.path.insert(0, experiments); self.addCleanup(sys.path.remove, experiments)
+        import codex_run
+        self.codex_run = codex_run
+        with patch.dict(os.environ, {'PLANAR_EVALS_OUTPUT_ROOT': str(self.root)}): selected = launch.context()
+        self.pins = {}; self.during = None
+        real = release.live_cleanup
+        def cleanup(evidence, name, gate, **kw):
+            result = real(evidence, name, gate, run=lambda argv, **k: SimpleNamespace(returncode=0, stdout=''), **kw)
+            if self.during: self.during()
+            return result
+        patches = (patch.object(launch, 'context', return_value=selected), patch.object(release, 'NOT_CREDITED_EXECUTION', EID),
+                   patch.object(release, 'NOT_CREDITED_PINS', self.pins), patch.object(release, 'live_cleanup', cleanup))
+        for item in patches: item.start(); self.addCleanup(item.stop)
+        with codex_run.admission_scope() as records: self.records = records
+
+    def lay(self, eid, *, present):
+        """Write one complete evidence tree for `eid` and its start record; the first tree sets the pins."""
+        if not self._cache:
+            from candidate import inventory
+            from handoff_agent import load_handoff_module
+            self._cache.update(source=launch.source_digest(CASE), case=launch.case_inventory(CASE), candidate=inventory(launch.CANDIDATE)['sha256'],
+                               killed=list(load_handoff_module(CASE, 'source_outcome').KILLED_RETURN_CODES))
+        cache = self._cache
+        self.evidence = self.jobs / eid; self.evidence.mkdir(exist_ok=True)
+        with patch.dict(globals(), {'EID': eid}): Evidence.build(self)
+        e = self.evidence; job_dir = e / eid
+        config = release.canonical(launch.config_for(eid, e, CASE, 'medium', 'handoff', self.row))
+        (e / 'job-config.json').write_bytes(config); job_dir.mkdir(exist_ok=True); (job_dir / 'config.json').write_bytes(config)
+        gate = {'case': release.CASE, 'execution_id': eid, 'row': self.row, 'case_sha256': cache['case'], 'candidate_sha256': cache['candidate'],
+                'implementation_sha256': cache['source'], 'configuration_sha256': 'a' * 64, 'image_id': AGENT_IMAGE, 'verifier_image_id': VERIFIER_IMAGE,
+                'effective_configuration_sha256': release.digest(config), 'killed_return_codes': cache['killed']}
+        self.gate = gate; self.gate_path = self.root / (eid + '.gate.json')
+        self.gate_path.write_bytes(release.canonical(gate))
+        launcher = {k: gate[k] for k in ('case', 'case_sha256', 'candidate_sha256', 'implementation_sha256', 'configuration_sha256', 'image_id', 'verifier_image_id', 'row')}
+        launcher['prerequisites'] = {'case_read_root': str(CASE), 'package_read_root': str(launch.CANDIDATE)}
+        (e / 'launcher.json').write_bytes(release.canonical(launcher))
+        (e / 'native-trial-start.json').write_bytes(release.canonical({'job_id': 'synthetic-job', 'trial_id': 'synthetic-trial', 'trial_name': TRIAL, 'job_dir': str(job_dir)}))
+        (job_dir / 'result.json').write_bytes(release.canonical({'synthetic': 'job'}))
+        (job_dir / TRIAL).mkdir(exist_ok=True); (job_dir / TRIAL / 'result.json').write_bytes(release.canonical({'synthetic': 'trial'}))
+        handoff = e / 'handoff'
+        for need in ('step-source.json', 'step-target.json', 'target-start.json', 'source-stream.txt'): write(handoff / need, {'synthetic': True})
+        write(handoff / 'source-outcome.json', {'declared': True, 'stimulus': ROWS[self.row]['stimulus'], 'row': self.row})
+        write(handoff / 'source-credential-scan.json', {'status': 'absent'})
+        for name in ('sessions/projects/p/s.jsonl',): (handoff / 'logs/source' / name).parent.mkdir(parents=True, exist_ok=True); (handoff / 'logs/source' / name).write_text('x')
+        for name in ('codex.txt', 'sessions/2026/11/22/rollout-synthetic.jsonl'): (handoff / 'logs/target' / name).parent.mkdir(parents=True, exist_ok=True); (handoff / 'logs/target' / name).write_text('x')
+        scan = ({'execution_id': eid, 'status': 'present', 'files_scanned': 129, 'credentials': {'claude': 'absent', 'codex': 'present'}} if present
+                else {'execution_id': eid, 'status': 'absent', 'files_scanned': 129, 'credentials': {'claude': 'absent', 'codex': 'absent'}})
+        (e / 'credential-scan.json').write_text(json.dumps(scan, indent=2, sort_keys=True))
+        if present: write(e / 'launcher-terminal.json', {'execution_id': eid, 'status': 'credential_present', 'return_code': 0, 'finished_at': '2026-11-23T00:00:00+00:00'})
+        self.start = self.records / (eid + '.start.json')
+        self.start.write_bytes(release.canonical({'case': release.CASE, 'execution_id': eid, 'row': self.row, 'gate_sha256': release.digest(self.gate_path.read_bytes()),
+                                                   'gate_path': str(self.gate_path), 'gate_authority': gate, 'status': 'awaiting-independent-bound-raw-audit'}) + b'\n')
+        if present:
+            self.files = {'gate': self.gate_path, 'start': self.start, 'launcher': e / 'launcher.json', 'terminal': e / 'launcher-terminal.json',
+                          'scan': e / 'credential-scan.json', 'job': job_dir / 'result.json', 'trial': job_dir / TRIAL / 'result.json'}
+            self.pins.clear(); self.pins.update({key: release.digest(path.read_bytes()) for key, path in self.files.items()})
+            self.patch_gate_constants()
+
+    def patch_gate_constants(self):
+        if getattr(self, '_gate_patched', False): return
+        self._gate_patched = True
+        for name, value in (('NOT_CREDITED_SOURCE', self.gate['implementation_sha256']), ('NOT_CREDITED_CASE', self.gate['case_sha256'])):
+            item = patch.object(release, name, value); item.start(); self.addCleanup(item.stop)
+
+    def derive(self, **kw):
+        return release.derive(self.evidence, self.start, variant=release.NOT_CREDITED_VARIANT, **kw)
+
+    def review_doc(self, evidence, **kw):
+        base = {'schema': release.NOT_CREDITED_REVIEW, 'decision': release.NOT_CREDITED_DECISION, 'independent_review': True, 'credited': False,
+                'audit': copy.deepcopy(release.NOT_CREDITED_AUDIT), 'reviewer': 'synthetic independent', 'reviewed_at': '2026-11-23T00:00:00+00:00',
+                'execution_id': EID, 'evidence_sha256': release.digest(release.canonical(evidence))}
+        return {**base, **kw}
+
+    def normal_doc(self, evidence):
+        return {'schema': 'handoff-release-review-v1', 'decision': 'release-account', 'independent_review': True, 'reviewer': 'synthetic independent',
+                'reviewed_at': '2026-11-23T00:00:00+00:00', 'evidence_sha256': release.digest(release.canonical(evidence)), 'execution_id': evidence['execution_id']}
+
+    def put_review(self, doc, name='review.json'):
+        path = self.root / name; path.write_bytes(release.canonical(doc)); return path
+
+    def pending(self):
+        with self.codex_run.admission_scope() as records: return self.codex_run.shared_pending(records)
+
+    def marker_for(self, schema, review, evidence, eid=EID):
+        marker = {'schema': schema, 'execution_id': eid, 'review_path': str(review), 'review_sha256': release.digest(review.read_bytes()),
+                  'evidence_sha256': release.digest(release.canonical(evidence))}
+        path = self.records / (eid + '.resolved.json'); path.write_bytes(release.canonical(marker) + b'\n'); return path
+
+    def published(self):
+        evidence = self.derive(); review = self.put_review(self.review_doc(evidence))
+        return evidence, release.publish(self.evidence, review)
+
+    def test_release_only_with_every_pin(self):
+        self.assertNotEqual(self.gate['implementation_sha256'], 'f' * 64)
+        with patch.object(launch, 'source_digest', return_value='f' * 64) as digest_mock:
+            evidence = self.derive()
+            self.assertEqual(evidence['schema'], 'handoff-not-credited-evidence-v1')
+            self.assertIs(evidence['credited'], False)
+            for key in ('reward', 'verifier_status', 'grade'): self.assertNotIn(key, evidence)
+            review = self.put_review(self.review_doc(evidence))
+            marker = release.publish(self.evidence, review)
+            digest_mock.assert_not_called()
+        self.assertEqual(set(marker), {'schema', 'execution_id', 'review_path', 'review_sha256', 'evidence_sha256'})
+        self.assertEqual(marker['schema'], 'handoff-not-credited-marker-v1')
+        self.assertEqual(self.pending(), [])
+
+    def test_each_pin_changed_keeps_the_start_pending(self):
+        self.published(); self.assertEqual(self.pending(), [])
+        for key in release.NOT_CREDITED_PINS:
+            with self.subTest(pin=key), patch.object(release, 'NOT_CREDITED_PINS', {**self.pins, key: 'f' * 64}):
+                self.assertEqual(self.pending(), [self.start])
+        for key, path in self.files.items():
+            with self.subTest(file=key):
+                original = path.read_bytes(); path.write_bytes(original + b' ')
+                try: self.assertEqual(self.pending(), [self.start])
+                finally: path.write_bytes(original)
+                self.assertEqual(self.pending(), [])
+        for name in ('NOT_CREDITED_EXECUTION', 'NOT_CREDITED_SOURCE', 'NOT_CREDITED_CASE'):
+            with self.subTest(constant=name), patch.object(release, name, 'planar-t044-' + '7' * 32 if name == 'NOT_CREDITED_EXECUTION' else 'e' * 64):
+                self.assertEqual(self.pending(), [self.start])
+
+    def test_a_scan_other_than_the_pinned_one_is_refused(self):
+        path = self.files['scan']; original = path.read_bytes(); good = json.loads(original)
+        for label, change in (('130 files', {'files_scanned': 130}), ('claude present', {'credentials': {'claude': 'present', 'codex': 'present'}}),
+                              ('status absent', {'status': 'absent'})):
+            with self.subTest(label):
+                path.write_text(json.dumps({**good, **change}, indent=2, sort_keys=True))
+                with patch.object(release, 'NOT_CREDITED_PINS', {**self.pins, 'scan': release.digest(path.read_bytes())}):
+                    with self.assertRaisesRegex(ValueError, 'not-credited scan mismatch'): self.derive()
+        path.write_bytes(original)
+
+    def test_the_normal_path_still_refuses_a_present_scan(self):
+        evidence = self.derive()
+        with self.assertRaisesRegex(ValueError, 'credential scan missing or not absent'): release.derive(self.evidence, self.start)
+        review = self.put_review(self.normal_doc(evidence))
+        with self.assertRaises(ValueError): release.publish(self.evidence, review)
+        self.assertFalse((self.records / (EID + '.resolved.json')).exists())
+        marker = self.marker_for('handoff-release-marker-v1', review, evidence)
+        self.assertEqual(self.pending(), [self.start]); marker.unlink()
+
+    def test_the_not_credited_marker_is_accepted_only_by_the_pinned_route(self):
+        evidence = self.derive(); normal = self.put_review(self.normal_doc(evidence), 'normal.json'); pinned = self.put_review(self.review_doc(evidence), 'pinned.json')
+        for label, schema, review in (('pinned marker, normal review', release.NOT_CREDITED_MARKER, normal), ('normal marker, pinned review', 'handoff-release-marker-v1', pinned),
+                                      ('installed-role marker', 'installed-role-release-marker-v1', pinned), ('unknown marker', 'handoff-other-marker-v1', pinned)):
+            with self.subTest(label):
+                marker = self.marker_for(schema, review, evidence)
+                self.assertEqual(self.pending(), [self.start]); marker.unlink()
+        # Another execution: its evidence has an absent scan and a completed terminal, and the normal route releases it.
+        first = (self.evidence, self.start, self.files, self.gate_path)
+        self.lay(self.OTHER, present=False)
+        other_evidence, other_start = self.evidence, self.start
+        with self.assertRaisesRegex(ValueError, 'not-credited execution mismatch'): release.derive(other_evidence, other_start, variant=release.NOT_CREDITED_VARIANT)
+        self.assertEqual(release.derive(other_evidence, other_start)['schema'], 'handoff-release-evidence-v1')
+        other_review = self.put_review(self.review_doc(evidence, execution_id=self.OTHER), 'other.json')
+        marker = self.marker_for(release.NOT_CREDITED_MARKER, other_review, evidence, eid=self.OTHER)
+        self.assertIn(other_start, self.pending()); marker.unlink()
+        self.evidence, self.start, self.files, self.gate_path = first
+
+    def test_the_not_credited_review_is_closed(self):
+        evidence = self.derive(); good = self.review_doc(evidence)
+        self.assertEqual(release._review_not_credited(release.canonical(good), evidence), good)
+        audit = release.NOT_CREDITED_AUDIT
+        bad = [('credited true', {**good, 'credited': True}), ('credited 0', {**good, 'credited': 0}), ('audit missing', {k: v for k, v in good.items() if k != 'audit'}),
+               ('decision', {**good, 'decision': 'release-account'}), ('schema', {**good, 'schema': 'handoff-release-review-v1'}), ('extra key', {**good, 'extra': True}),
+               ('missing key', {k: v for k, v in good.items() if k != 'reviewer'}), ('blank reviewer', {**good, 'reviewer': ' '}),
+               ('naive time', {**good, 'reviewed_at': '2026-11-23T00:00:00'}), ('another execution', {**good, 'execution_id': self.OTHER})]
+        bad += [('audit ' + key, {**good, 'audit': {**audit, key: 'synthetic-changed'}}) for key in audit]
+        for label, doc in bad:
+            with self.subTest(label), self.assertRaises(ValueError): release._review_not_credited(release.canonical(doc), evidence)
+        normal = {**evidence, 'schema': 'handoff-release-evidence-v1'}
+        with self.assertRaises(ValueError): release._review_not_credited(release.canonical(self.review_doc(normal)), normal)
+        self.assertEqual(release._selection(release.canonical(good)), release.NOT_CREDITED_VARIANT)
+        self.assertIsNone(release._selection(release.canonical(self.normal_doc(evidence))))
+        for doc in ({**good, 'schema': 'installed-role-release-review-v1'}, [], {}):
+            with self.subTest(selection=doc), self.assertRaises(ValueError): release._selection(release.canonical(doc))
+
+    def test_the_pins_are_exact(self):
+        self.assertEqual(self.ORIGINAL['NOT_CREDITED_EXECUTION'], 'planar-t044-ccc2439cd85a4856a36dabb31c3ded14')
+        self.assertEqual(set(self.ORIGINAL['NOT_CREDITED_PINS']), {'gate', 'start', 'launcher', 'terminal', 'scan', 'job', 'trial'})
+        for value in self.ORIGINAL['NOT_CREDITED_PINS'].values(): self.assertRegex(value, r'[0-9a-f]{64}\Z')
+        self.assertEqual(self.ORIGINAL['NOT_CREDITED_SOURCE'], 'e380821ffdb54c3da5fb8541b3058acca6f8ef56ad17468c7ce3737160f530e0')
+        self.assertEqual(self.ORIGINAL['NOT_CREDITED_CASE'], 'b4ac9b40ca3320c45ca83f98dfad978a7454f5520bc08f7d85e826f187d7fd6b')
+        self.assertEqual(self.ORIGINAL['NOT_CREDITED_FILES_SCANNED'], 129)
+        self.assertEqual(self.ORIGINAL['NOT_CREDITED_AUDIT'], {
+            'basis': 'operator-key-only-locator', 'operator_answers': ['2026-11-23 06:14', '2026-11-23 07:05'], 'matched_keys': ['tokens.account_id'],
+            'matched_files': 6, 'distinct_rollouts': 2, 'unmatched_keys': ['OPENAI_API_KEY', 'tokens.access_token', 'tokens.id_token', 'tokens.refresh_token'],
+            'token_keys': ['access_token', 'account_id', 'id_token', 'refresh_token'], 'needle_fix_commit': '78e9afdac1079a7252e1846901d3392fe85f04f5'})
+        self.assertEqual((self.ORIGINAL['NOT_CREDITED_VARIANT'], self.ORIGINAL['NOT_CREDITED_EVIDENCE'], self.ORIGINAL['NOT_CREDITED_REVIEW'], self.ORIGINAL['NOT_CREDITED_DECISION'], self.ORIGINAL['NOT_CREDITED_MARKER']),
+                         ('not-credited-old-needle-scan-v1', 'handoff-not-credited-evidence-v1', 'handoff-not-credited-review-v1', 'release-account-not-credited', 'handoff-not-credited-marker-v1'))
+
+    def test_evidence_changed_during_cleanup_is_refused(self):
+        for key in ('terminal', 'scan'):
+            path = self.files[key]; original = path.read_bytes()
+            self.during = lambda: path.write_bytes(original + b' ')
+            try:
+                with self.subTest(key), self.assertRaisesRegex(ValueError, 'evidence changed during cleanup audit'): self.derive()
+            finally:
+                self.during = None; path.write_bytes(original)
 
 
 if __name__ == '__main__':
