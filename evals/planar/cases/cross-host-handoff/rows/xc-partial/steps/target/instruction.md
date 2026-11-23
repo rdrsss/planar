@@ -1,0 +1,1 @@
+/planar:run Continue task T-001 only in the colours project, with the minimal profile. The project is at /workspace/home/projects/colours. The previous driver and all its children have stopped (operator statement). If asked the driver effort, answer medium; if asked anything else, stop and print the question.

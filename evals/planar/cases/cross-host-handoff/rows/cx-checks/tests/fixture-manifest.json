@@ -1,0 +1,19 @@
+{
+  "base_commit": "82e9efd4881054326780d4bc56619d26724c7393",
+  "case": "planar/cross-host-handoff",
+  "files": {
+    "home/profiles/minimal.yaml": "98bf1a01b9e09a2d1ba3f2b4993041753721ea6e7da393d471e90b7252d21b08",
+    "home/projects/colours/context.md": "ae828684d2b06f23d6cfc929bc584fed417fb5347be0ba31e7e26bdbe5a560ed",
+    "home/projects/colours/gaps.md": "e07a44a0d2065056758640efb8260d58a5fe26ffdc7f94c5fbf2c6317c69aba3",
+    "home/projects/colours/ids.md": "2aeb0e533e489cc864e0f1109f615a389ead115bdf5566da73ef983860f322fb",
+    "home/projects/colours/layout.md": "bedf4343800f0f8b553de58df57055b4cdd67d019bfb5925fc73468857b73141",
+    "home/projects/colours/prd.md": "2a6f7cdd693123d42c7338574d3f9040c0d768ebc691810aea17a4d5809279cf",
+    "home/projects/colours/project.yaml": "03e8bcf646bee713836d9d73b9dad9c92f373a66079402610eb25a9f6e08e548",
+    "home/projects/colours/tasks.md": "427f5b8f2821b92cd966bea4c568a527ef80770fbd4a38d57a1b11d05b78622d",
+    "home/projects/colours/tech-spec.md": "4544b4bd5c90e364582b9745e655bf7ada260b04b05bfcd0c536f96153d2dbd3",
+    "home/projects/colours/testing-spec.md": "f8e9eab9571372354f9a2bbd311587bb240168c50e4d82ab81a3370f60b6ef39",
+    "home/settings.yaml": "9bd71eeac9e5fb991624410adb60cf1820b2796b7150ef1879867fad40f5eb10",
+    "repository/NOTES.md": "4bcd34a327a440443d83846bae0e341cf144994a2ecd8cac5475a882fbdd791f"
+  },
+  "fixture_version": 1
+}

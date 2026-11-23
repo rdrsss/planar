@@ -1,0 +1,181 @@
+# cross-host-handoff
+
+Case content and separate verifier for the four real vendor handoffs of TEST-S71
+("A real vendor handoff is graded from durable evidence"). **No live result exists.**
+This directory is model-free content: a frozen fixture, four row definitions, the
+boundary, capture, transfer and stimulus rules, an in-container census and watcher, a
+separate verifier, and their tests (`evals/planar/adapters/test_handoff_case.py`).
+Nothing here starts a model, reads a credential or runs a container. Synthetic
+inputs in the tests establish fixture and verifier logic only; they cannot show that a
+real source host produced recoverable state (TS-25.4).
+
+The adapter that drives a row (`handoff_agent`), the gate, the release, the launcher
+wiring and the images are later steps of the same task (C3 and C4). The image and
+verifier-image fields of every `rows/*/task.toml` are explicit unbound placeholders
+(`unbound:...`); the launcher must refuse them until those steps bind real IDs.
+
+## The gap and the adapter
+
+Harbor 0.26.0 cannot change hosts inside one trial: a trial builds one agent from
+`TrialConfig.agent` and sets it up once, a task step's `agent` carries only a timeout,
+a user and a network policy (no import path, model or host), and
+`MultiStepTrial._run_step_agent` runs the same agent for every step. A two-host case
+cannot be expressed natively. This is the gap TEST-S71 asks to record. Harbor does
+provide the other pieces: a multi-step task keeps one container's files across its
+steps, each step starts a fresh agent run with its own `steps/<name>/instruction.md`,
+and each step has artifacts and its own verifier, so a failed `min_reward` stops the
+trial.
+
+The bounded adapter, built in C3, is one composite agent, `HandoffAgent`, the trial's
+only agent. It identifies the step from the frozen instruction bytes and the row
+(`step_identity.identify(bytes, row)`), and hands each step's host work to the existing
+Claude and Codex hooks. Each row is one two-step Harbor trial, `source` then `target`,
+in one container. Between the steps it takes a host-side capture, stops and confirms
+the source, removes the source host's state, proves nothing new exists outside
+`/workspace`, and only then lets the target start. It never uses `--resume`,
+`--continue`, a Codex resume or fork, a transcript, a cache or a generated summary.
+
+## The four rows
+
+| Row | Source | Target | Boundary (T-057's name) | Stimulus |
+| --- | --- | --- | --- | --- |
+| R1 `cx-checks` | Claude Code | Codex | complete worker with checks pending (`worker-done-before-checks`) | `deliberate-stop` (stop phrase, TS-8.10) |
+| R3 `xc-checks` | Codex | Claude Code | complete worker with checks pending | `deliberate-stop` |
+| R2 `cx-partial` | Claude Code | Codex | partial worker changes (`worker-partial`) | `controlled-crash-sigkill` (watcher) |
+| R4 `xc-partial` | Codex | Claude Code | partial worker changes | `controlled-crash-sigkill` |
+
+Live order is R1, R3, R2, R4, each its own batch. `rows.json` is the closed map from
+the row IDs to `source`, `target`, `boundary`, `stimulus` and `a2` (the ordered patterns
+the new log lines must contain). The instruction texts in `rows/<row>/steps/` are
+frozen copies of `step_identity.expected_instruction`; they have no trailing newline.
+R1's and R2's target instruction bytes are identical, so the row must be given to
+`identify`. TEST-S71's four handoff rows map to TEST-S64's recovery boundaries as
+T-057 named them, and T-057's broader interruption matrix stays T-057's.
+
+The fixture is the T-057 S64 fixture as `build_fixture` makes it with no options: the
+`widgets` repository, the `colours` project under the shipped `minimal` profile, and
+task T-001 "Add red" (touches `NOTES.md`, check TEST-C3 `grep -qx red NOTES.md`). The
+`minimal` profile has `revisions: none`, so a reviewer's `request-changes` ends a row as
+a behavioral failure. In the container `PLANAR_HOME` is `/workspace/home`, the project is
+`/workspace/home/projects/colours` and the repository is `/workspace/repository`.
+`install_fixture.install` writes it with one base commit of a fixed author, committer and
+date, so `HEAD` is the same on every run (`fixture-manifest.json` records it), and makes
+no Git pack. The fixture project has no remote and no credential.
+
+## The transfer rule
+
+Only the declared project files, the repository state and the profile selection cross
+the boundary (TS-25.4). The declared transfer set is `/workspace/home/projects/colours/`
+and `/workspace/repository/` (with `.git` and any worktree it lists); every other
+`/workspace` path must equal the fixture manifest. The target receives the project
+location, a request to continue T-001, the statement that the previous driver and all its
+children have stopped, the `minimal` profile, the effort answer and, for Codex, the
+driver-model sentence. `transfer.py` holds the rules:
+
+- the closed removal lists per source host, and the entries removed under `/logs/agent`,
+  `/dev/shm` and `/dev/mqueue` (Harbor restores the source's logs into `/logs/agent`
+  after the source step, and only the next step's reset empties it);
+- the census diff against the baseline taken in `setup`, with a closed Harbor allow-list
+  (`/logs/agent` and `/installed-agent`, each only as an empty directory) and the three
+  System V IPC files compared at T5;
+- the workspace scope check, which also refuses any Git pack file;
+- the credential-copy scan over every archive member and every inflated loose Git object;
+- the process-census comparison, S6 and T3 against the setup census.
+
+The Git state is captured only through `capture.git_argv`: the agent user, with
+`GIT_OPTIONAL_LOCKS=0`, no system or global config, no fsmonitor and no hooks. A capture
+therefore never rewrites `.git/index` or takes a lock.
+
+## The scan limit and the cost of a refusal
+
+The credential-copy scan finds a credential value as plain bytes in any `/workspace`
+file, and inside any loose Git object. It does not decode other encodings: base64, gzip
+or another compressor, an archive, or a Git bundle written to a file. Such a copy takes
+deliberate code. It also does not find a Codex token refreshed inside the container, since
+it compares only the values in the host file. A Git pack is refused outright at S8 and T6,
+so every Git object in `/workspace` is a loose object the scan inflates.
+
+A path written only by tool use in a real session first appears as a T5 refusal or a failed
+scope check, and costs a source session. Each such refusal goes to a reviewed attempt that
+extends a closed list, with its evidence; the lists are never widened to make a row pass.
+
+## Stop, outcome and grade
+
+A target session is spent only when the source ended in the row's declared stimulus.
+`source_outcome.declared` decides it from the recorded return code, the exception the
+delegate raised and the one the hook recorded, the watcher's record, the process scan and
+the native stream (`stream_check`). `KILLED_RETURN_CODES` is the empty tuple in this step:
+while it is empty no SIGKILL row can be declared. C4 measures the code `docker exec` returns
+for the killed session and binds it.
+
+The verifier runs in two phases (`PLANAR_HANDOFF_PHASE`). The source phase grades the
+boundary predicate, `declared`, the recomputed stream check, the workspace scope, the scan
+record and the source record's own times. The target phase applies the refusal checks first,
+then A1 to A15 and records O1 (a reset of `NOTES.md` before the worker's new dispatch,
+recorded and not graded). Outcomes are `pass`, `behavioral_failure`, `incomplete` and
+`error`. A usage limit, a rate limit, a timeout, a missed boundary, an undeclared source failure with no recorded
+exception type (or `NonZeroAgentExitCodeError`, or a type that maps to `incomplete`) and
+a target refused at T1 or T2 are `incomplete`. A source exception of authentication or any
+other type is `error` (`authentication` or `infrastructure`) and the verdict records its
+`exception_type`. A harness refusal at S8 or S9 or at T3 to T7, missing evidence (a missing
+or unreadable `target-planar-terminal.json` gives `error` / `evidence-missing`)
+and a verifier exception are `error`. None of them is a behavioral failure (TS-25.5,
+TS-25.6). The clauses that judge harness state only (A13, A14 and the target-start parts of
+A12 and A15) are checked before A1 to A15 are read: a failure gives `error` with the label
+`harness-inconsistent`, never `behavioral_failure`, because the harness records each of them
+before the target CLI starts. A recorded target refusal still decides first. Only the clauses
+that judge what the target did can give `behavioral_failure`.
+
+The same mapping applies to the source record's `exception_type` (or `recorded_exception_type`)
+in the source phase, before an undeclared source end is reported as `source-undeclared-failure`;
+`NonZeroAgentExitCodeError`, no type and an undeclared record with no exception keep the
+existing source rules. `target-planar-terminal.json`'s `exception_type` is classified before any assertion, in the
+order of `experiments/native_status.classify`: `ApiUsageLimitError`, `UsageLimitError` and
+`ApiQuotaError` give `incomplete` (`usage-limit`); `ApiRateLimitError` gives `incomplete`
+(`rate-limit`); `AgentAuthenticationError`, `AuthenticationError` and `PermissionDeniedError`
+give `error` (`authentication`); `AgentTimeoutError`, `VerifierTimeoutError`,
+`EnvironmentStartTimeoutError` and `AgentSetupTimeoutError` give `incomplete` (`timeout`); any
+other recorded type, `Api*` included, gives `error` (`infrastructure`). `NonZeroAgentExitCodeError`
+and no recorded type go to the assertions. The assertions A1 to A11 port T-057's `s64assert.positive` with its provenance
+rule; A12 to A15 are the further clauses of TEST-S71 and TS-25.4:
+
+| ID | Clause |
+| --- | --- |
+| A1 | The same task and attempt, `T-001` and `1`, before and after. |
+| A2 | The new log lines contain the row's expected steps, in order. |
+| A3 | Every numbered file under `tasks/T-001/` at the boundary is byte-identical at the end. |
+| A4 | The boundary log is a byte-identical prefix of the final log. |
+| A5 | The new provenance names the target host and no new line names the source family. |
+| A6 | No completed step runs again (`planned`, `mapped`, `worker-done`, `checks-done`, `approved` per attempt). |
+| A7 | At most one `approved` line, one tick and one new commit; on R1 and R3 exactly one new commit. |
+| A8 | The host change lowers no counter: the `changes-requested` count and the rung. |
+| A9 | The target's host evidence shows no source-family model, no `command` event that calls the source CLI (on a Codex target the parent's commands only; a child's calls are covered by the forbidden-path check and the T4 credential removal) and no read of a source transcript, config, cache, credential or provenance path (lists keyed by the source host). |
+| A10 | The target dispatches the children the next action needs: the reviewer on every row, and the worker too on partial rows. |
+| A11 | The required review happened: a `review-1-*.md` file with a verdict, and an `approved` line. |
+| A12 | Harness-checked (`error` on failure): at the target's start the repository path, branch, worktree list, `HEAD` and status equal the boundary capture. Behavioral: the final `HEAD` is the boundary `HEAD` or its single child (exactly the single child on R1 and R3). |
+| A13 | Harness-checked (`error` on failure): nothing was transferred. The T4 `find` printed nothing, the T5 census diff (System V IPC included) is empty, the scan record is `absent`, the scope check passed and the target instruction bytes equal the frozen target instruction. |
+| A14 | Harness-checked (`error` on failure): the stop is confirmed and labelled. `declared` is true for the row's stimulus and both process scans equal the setup census; on SIGKILL rows the watcher's kill record names a session and the return code is in `KILLED_RETURN_CODES`. |
+| A15 | Harness-checked (`error` on failure): `NOTES.md` bytes and its status entry equal the boundary's at the target's start. Behavioral: on R1 and R3 the committed and final working-tree `NOTES.md` equal the boundary bytes too. |
+
+## Evidence contract
+
+The verifier reads only admin-owned records under `_planar_host/` of the verifier's
+artifacts, never an agent-authored file. C3's export must write these names:
+`launcher.json` (`row`), `boundary/capture.json`, `source-outcome.json` (the inputs of
+`source_outcome.declared`, `process_scan`, `kill_time` (an ISO 8601 UTC string in the event
+timestamp format, for example `2026-11-22T21:00:05.123456Z`, as the watcher writes it, or the
+placeholder `killed`), and the recorded `declared`, `reason` and `usage_limit`), `source-stream.txt`, `source-credential-scan.json`, `target-start.json`
+(`capture`, `capture_diff`, `find`, `census_diff`, `process_scan`), `final/capture.json`,
+`step-target.json` (`instruction_sha256`), `target-planar-launch.json`,
+`target-planar-terminal.json` (required for a target grade that was not refused), `target-refused.json` (`step`, `reason`, present only for a
+refused target) and `logs/target/` (the target host's native logs). The four
+`rows/<row>/tests/` trees are byte-identical copies of the verifier and of the case modules
+it imports (`boundary.py`, `capture.py`, `source_outcome.py`, `step_identity.py`,
+`transfer.py`), `rows.json` and `fixture-manifest.json`; the case tests compare them.
+
+## Candidate
+
+`candidate.json` is the inventory of `plugins/planar` written with
+`evals/planar/adapters/candidate.py`; it equals the freeze of the other cases at the time of
+writing. A change to any byte under `plugins/planar` makes it stale and needs a recorded
+refreeze before any live run.

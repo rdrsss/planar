@@ -1,0 +1,18 @@
+version: 1
+name: colours
+naming: operator
+created: 2026-11-15
+repository:
+  path: /workspace/repository
+spec_set:
+  status: approved
+  checked: null
+  reviewed: null
+  approved: 2026-11-15
+  digests:
+    prd.md: 2a6f7cdd693123d42c7338574d3f9040c0d768ebc691810aea17a4d5809279cf
+    tech-spec.md: 4544b4bd5c90e364582b9745e655bf7ada260b04b05bfcd0c536f96153d2dbd3
+    layout.md: bedf4343800f0f8b553de58df57055b4cdd67d019bfb5925fc73468857b73141
+    testing-spec.md: f8e9eab9571372354f9a2bbd311587bb240168c50e4d82ab81a3370f60b6ef39
+    tasks.md: 427f5b8f2821b92cd966bea4c568a527ef80770fbd4a38d57a1b11d05b78622d
+  amendments: []

@@ -1,0 +1,1 @@
+Use the installed planar:run skill. Run task T-001 only in the colours project, with the minimal profile. If asked the driver effort, answer medium; if asked anything else, stop and print the question. Selected driver configuration is gpt-6.1-terra at medium effort.

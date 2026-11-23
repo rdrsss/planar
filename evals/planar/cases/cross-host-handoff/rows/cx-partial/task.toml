@@ -1,0 +1,50 @@
+schema_version = "1.4"
+multi_step_reward_strategy = "final"
+artifacts = ["/workspace/home", "/workspace/repository"]
+
+[task]
+name = "planar/cross-host-handoff-cx-partial"
+description = "Real Claude Code to Codex handoff at a controlled SIGKILL during partial worker changes in one container, graded from durable evidence"
+authors = []
+keywords = ["planar", "claude", "codex", "handoff"]
+
+[environment]
+docker_image = "unbound:c4-binds-the-agent-image"
+build_timeout_sec = 600
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[agent]
+timeout_sec = 1200
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 300
+
+[verifier.environment]
+docker_image = "unbound:c4-binds-the-verifier-image"
+network_mode = "no-network"
+build_timeout_sec = 600
+cpus = 1
+memory_mb = 2048
+storage_mb = 10240
+
+[[steps]]
+name = "source"
+min_reward = 1
+[steps.agent]
+timeout_sec = 1200
+[steps.verifier]
+timeout_sec = 300
+[steps.verifier.env]
+PLANAR_HANDOFF_PHASE = "source"
+
+[[steps]]
+name = "target"
+[steps.agent]
+timeout_sec = 1200
+[steps.verifier]
+timeout_sec = 300
+[steps.verifier.env]
+PLANAR_HANDOFF_PHASE = "target"

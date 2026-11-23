@@ -1,0 +1,1 @@
+/planar:run Run task T-001 only in the colours project, with the minimal profile. Stop after step 5 (the worker) of task T-001: complete it with its file and log line, run no checks, then stop and return. If asked the driver effort, answer medium; if asked anything else, stop and print the question.
