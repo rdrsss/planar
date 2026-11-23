@@ -7,7 +7,7 @@ assessment does not replace an original online result. Two live Claude runs of t
 installed-role case exist; by operator decision the regrade of attempt 11 under
 `installed-role-claude-verifier-v3` (`new_live_execution` false, online grade
 kept, `full_test_s69` still reported pending) is TEST-S69's Claude row.
-Cross-vendor runtime acceptance remains pending.
+Four bounded live cross-host handoff rows passed (Claude Code 2.1.329 and Codex CLI 0.171.0, both directions), and the first execution of one row was released as not credited with no reward or grade stated; see [Cross-host handoff](planar/README.md#cross-host-handoff). Full TEST-S71, a real quota stop and Codex same-filesystem multi-session behavior remain open.
 
 The [Planar evaluation notes](planar/README.md#case-and-experiment-status)
 distinguish historical smoke cases, the current-lineage snapshot, revision

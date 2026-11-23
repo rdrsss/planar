@@ -19,7 +19,8 @@ one-use gate and confirmed cleanup.
 | `cases/clean-work-review` | Registered no-fault work and independent review case. Its synthetic no-auth control exercises host integration and failure gating; structural success remains incomplete/reward 0 pending independent bound raw audit. No live pass is established. |
 | `cases/retained-a-fresh-b` | Separate source-bound continuation case. Real no-auth Harbor/Docker restore, sole fault and network-none verifier handoff are observed with synthetic target logs. A real B stopped early; another timed out after partial work including request-changes review. The timeout remains incomplete/reward 0. Structural-positive remains incomplete/reward 0 pending independent raw audit. |
 | `cases/native-lineage-portable` | Opt-in schema-2 template/materializer with explicit inventory/execution data. The template's unbound placeholders are invalid inputs, not a runnable case. |
-| `experiments/cli.py` | Schema-1 controls and separately gated Codex execution; experimental schema-2 planning, image preparation, exact reservation/gate, execution, reconciliation and reporting routes. A gated context-v2 Codex baseline passed with reward 1 and verified cleanup. The model-free comparison and retry controls cover their declared fixtures. One separately gated live two-variant schema-2 experiment (four trials, all pass) now exists; see "Experimental schema-2 execution". Cross-vendor handoff and full TEST-S71 remain open. |
+| `cases/cross-host-handoff` | Four-row frozen handoff case (`cx-checks`, `cx-partial`, `xc-checks`, `xc-partial`; two steps each, source and target on different hosts), with model-free controls and four live passes, one per row. The first execution of `cx-checks` is released as not credited. See "Cross-host handoff". |
+| `experiments/cli.py` | Schema-1 controls and separately gated Codex execution; experimental schema-2 planning, image preparation, exact reservation/gate, execution, reconciliation and reporting routes. A gated context-v2 Codex baseline passed with reward 1 and verified cleanup. The model-free comparison and retry controls cover their declared fixtures. One separately gated live two-variant schema-2 experiment (four trials, all pass) now exists; see "Experimental schema-2 execution". The cross-host handoff rows are in the `cases/cross-host-handoff` row; full TEST-S71 remains open. |
 
 The current-lineage audit is project-local
 `reviews/t046-live-baseline-audit-20261117.md`; the retained-A semantic audit is
@@ -31,7 +32,12 @@ a repository-only clone. The two-variant live experiment described under
 four audit files
 `reviews/t046-part-b-{a1,b1,a2,b2}-independent-audit-20261122.md`, which are
 also absent from a repository-only clone. Full TEST-S69/S70/S71/S72 acceptance, complete profile
-and session-audit matrices, and Claude/cross-vendor runtime proof remain open.
+and session-audit matrices, and the remaining Claude/cross-vendor runtime proof remain open. The four cross-host handoff rows are recorded under "Cross-host handoff" in the project-local
+`reviews/t046-part-c-{r1,r1b,r2,r3,r4}-independent-live-gate-20261123.md`,
+`reviews/t046-part-c-{r1b,r2,r3,r4}-independent-audit-20261123.md`,
+`reviews/t046-{r1b,r2,r3,r4}-independent-release-20261123.md` and
+`reviews/t046-r1-not-credited-independent-release-20261123.md`, which are also
+absent from a repository-only clone.
 Fresh cases and runtime integrations under development are not authorized by
 this inventory.
 
@@ -72,8 +78,8 @@ reported no native-log evidence error.
 | Bundled worker dispatch | Accepted for the bounded Codex row. Retained native events link the installed skill and parent role read to a fresh worker, its exact packet read, and its result and report writes. Opaque instruction plaintext and backend identity remain unavailable. |
 | Isolated artifact verification and cleanup | In the audited installed-role run, the separate verifier ran with networking disabled. Its online result remains incomplete, reward 0, with recorded reason `invalid observation time`. Its stricter packet order, read and receipt predicates remain unpassed; preflight, resource and result witnesses come from host receipts and native logs whatever the call form, and observation-file layout does not decide the grade. A separate versioned offline assessment verified the exact retained artifact and accepted the Codex capability row. Original evidence and grade are unchanged, with independently verified cleanup. |
 | Fresh-session recovery | Accepted for the current Codex S63 scope. One fresh receiver ran the first pending check without rerunning the worker; a separate read-only receiver verified the full selected packet and confirmed the completed check remained applicable without rerunning it. The first receiver's omitted packet read remains recorded. |
-| Cross-vendor recovery | Pending. The Codex recovery evidence applies to Codex only. |
-| Quota-stop behavior and experiment continuation | Model-free controls cover declared stops, retries, reporting and a two-revision matrix. One gated Codex context-v2 baseline passed separately. One gated live two-variant schema-2 experiment (four trials, all pass; details in "Experimental schema-2 execution") passed separately from that baseline. Open: a real quota stop; cross-vendor handoff; full TEST-S71; Codex same-filesystem multi-session behavior, which the experiment does not claim. |
+| Cross-vendor recovery | Accepted for the four bounded live rows of `cases/cross-host-handoff` (Claude to Codex and Codex to Claude; deliberate stop and SIGKILL), each pass with reward 1 on both steps, verifier A1 to A15 pass and Harbor mean 1.000. Limits are in "Cross-host handoff"; full TEST-S71 stays open. |
+| Quota-stop behavior and experiment continuation | Model-free controls cover declared stops, retries, reporting and a two-revision matrix. One gated Codex context-v2 baseline passed separately. One gated live two-variant schema-2 experiment (four trials, all pass; details in "Experimental schema-2 execution") passed separately from that baseline. The four cross-host handoff rows ran live and passed; none stopped on a usage limit. Open: a real quota stop (none occurred; the Claude seven-day warning recorded under "Cross-host handoff" is not one); Codex same-filesystem multi-session behavior, which is not claimed; the Claude-to-Codex reviewer-verdict cell, which stays not shown and belongs to T-057; full TEST-S71. |
 
 The project-local `reviews/t044-production-literal-capture-actual-audit-20261118.md`
 records the original installed-role run. The separate
@@ -477,4 +483,106 @@ stops; a confirmed clean native timeout is incomplete without an account stop.
 Cleanup ambiguity cannot be resolved automatically. Reports distinguish
 planned, started, reconciled and unknown outcomes, and keep retries separate
 from primary attempts. Schema-1 and historical online results remain separate;
-these controls do not establish full experiment or cross-vendor acceptance.
+these controls do not establish full experiment or cross-vendor acceptance. The cross-host rows are recorded separately under "Cross-host handoff".
+
+## Cross-host handoff
+
+`cases/cross-host-handoff` is a frozen four-row case. Each row runs one trial of
+two steps, a source step and a target step on different hosts, with zero
+retries and one execution per gate. Rows: `cx-checks` (Claude to Codex,
+`deliberate-stop`), `xc-checks` (Codex to Claude, `deliberate-stop`),
+`cx-partial` (Claude to Codex, `controlled-crash-sigkill`) and `xc-partial`
+(Codex to Claude, `controlled-crash-sigkill`).
+
+Common to every live row (each row's gate, "Digests", "Images" and "Pins"):
+candidate inventory
+`4b39ceebdd71193b35f5ecaa9fe36e9ae575ab1e4035aa291464519e6eb64abe`
+(`plugins/planar` at `8efeaef`, as in "Experimental schema-2 execution"); agent
+image
+`sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9`;
+Claude Code 2.1.329 `claude-sonnet-5-5` medium; Codex CLI 0.171.0
+`gpt-6.1-terra` medium; Harbor 0.26.0. Step caps are 1200 s and 300 s and the
+trial deadline is 3600 s. The reviewer child on a Codex target ran
+`gpt-6.1-sol` medium, the fixture profile binding. Source:
+`reviews/t046-part-c-r1b-independent-audit-20261123.md`, sections 2 and 3.
+
+First execution of `cx-checks` (execution
+`planar-t044-ccc2439cd85a4856a36dabb31c3ded14`, stimulus `deliberate-stop`):
+case digest `b4ac9b40ca3320c45ca83f98dfad978a7454f5520bc08f7d85e826f187d7fd6b`,
+implementation
+`e380821ffdb54c3da5fb8541b3058acca6f8ef56ad17468c7ce3737160f530e0`, verifier
+image
+`sha256:7016dc02e5cb56569ce5b6cc326368a8cf11989f571399f917b5d44378e4c443`.
+Source: `reviews/t046-part-c-r1-independent-live-gate-20261123.md` ("Digests",
+"Images") and `reviews/t046-r1-not-credited-independent-release-20261123.md`.
+
+The `account_id` false positive. That execution's credential scan hit only the
+key `tokens.account_id`, an account identifier and not a secret, in 6 files
+across 2 distinct rollouts. No access, refresh or id token and no
+`OPENAI_API_KEY` appeared. No value is recorded here. The fix, commit `78e9afd`
+(attempt 19): the Codex needles take only `access_token`, `refresh_token` and
+`id_token` (each at least 20 characters) and `OPENAI_API_KEY`, never
+`account_id`. It applies to the launcher's post-trial scan and the in-run S9
+scan. Source: `reviews/t046-r1-not-credited-independent-release-20261123.md`
+("Audit basis").
+
+The not-credited release route (`handoff_release.py`, commit `f140bfd`; variant
+`not-credited-old-needle-scan-v1`, review schema
+`handoff-not-credited-review-v1`, decision `release-account-not-credited`). The
+first execution of `cx-checks` was released through it on 2026-11-23 as not
+credited: its evidence row has `credited` false and no reward, verifier status
+or grade key, and the two derives gave the equal evidence digest
+`1374a689c9526f6da06757ac42f06838c6c18abc37b931a468008005980a162f`. No reward
+or grade is stated for that execution, and it fills no row slot. Source:
+`reviews/t046-r1-not-credited-independent-release-20261123.md`.
+
+The four credited rows. All four share case digest
+`f922aae903c85504fa16b20e739ee015315c883c9b0024dda30773c73948de60`,
+implementation
+`e9e145a9c3b6b4f2e6b1ad4134cf3cf85da04ee8a61b2f738ad0cd47920d5dce` and
+verifier image
+`sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4`
+(each row's gate, "Digests" and "Images"). Each row: source and target reward
+1, verifier A1 to A15 pass, Harbor mean 1.000, audit clean, independent release
+approved and published (each row's audit, "Verdict on the row", and release).
+
+| Row | Execution | Direction | Stimulus | Evidence digest | Grade |
+| --- | --- | --- | --- | --- | --- |
+| `cx-checks` (second execution) | `planar-t044-3c2ad4dc92c24c7193131b6a09447498` | Claude to Codex | `deliberate-stop` (boundary `worker-done-before-checks`, S7 code 0) | `dc932e028bb9b23abc072997770c0cd354617c90e70e81e2ace51b863eddc011` | pass |
+| `xc-checks` | `planar-t044-9086a6947c7b4b36be4f935922a82758` | Codex to Claude | `deliberate-stop` | `f741b8fd4c2fd1d73a1a1c80fd7e6c31d297354c97f26acdd4fedbeafe322de1` | pass |
+| `cx-partial` | `planar-t044-4ee7ab19eb1d46feabf1392432d5e1a9` | Claude to Codex | `controlled-crash-sigkill` (boundary `worker-partial`, S7 code 9 from the hook's terminal record, O1 `kept`) | `3f77c2d0be5e4ba405081736015fe580077f15549716d19d73bc29f623078d35` | pass |
+| `xc-partial` | `planar-t044-0e8cad4593e5410087470bde6fe539bc` | Codex to Claude | `controlled-crash-sigkill` (`worker-partial`, code 9, O1 `kept`) | `d7b28335e6c554f69d1e3247419c77dd6e19c48b479ee39e5bc3e171bd44e4c7` | pass |
+
+Open item, O1 log order on a Claude target
+(`reviews/t046-part-c-r4-independent-audit-20261123.md`, section 17).
+`summarize_claude` reads `sorted((logs/'sessions').rglob('*.jsonl'))`, so
+files under `subagents/` precede the parent's `.jsonl`. On a Claude target,
+O1's "before the new dispatch" window therefore includes the children's events,
+and a worker that legitimately edits `NOTES.md` would read as
+`reset-before-dispatch`. In `xc-partial` no event writes `NOTES.md` or matches
+`RESET`, so `kept` stands. O1 is recorded and never graded, no grade changes,
+and no verifier change was made; it belongs to whoever owns the verifier.
+
+Claude seven-day utilization warning
+(`reviews/t046-part-c-r2-independent-audit-20261123.md`, section 17). The
+`cx-partial` source stream's two `rate_limit_event`s read `allowed_warning`,
+type `seven_day`, utilization 0.92 against a 0.75 threshold, `isUsingOverage`
+false, window resets 2026-11-24T19:00Z. This is not a usage limit and the row
+is not incomplete. The three events of the second `cx-checks` execution also
+read `allowed_warning` (`reviews/t046-part-c-r1b-independent-audit-20261123.md`,
+section 17). The `xc-checks` and `xc-partial` evidence keeps no Claude
+rate-limit event for a target step, so the warning could not be followed
+there; their Claude sessions show no limit. Codex snapshots showed 19 to 20
+percent of the 10080-minute window and no limit reached (the `r2`, `r3` and
+`r4` audits, section 17).
+
+Limits. The acceptance is bounded to the four frozen rows, one execution each
+(plus the retained first `cx-checks` execution, not credited). No new live run
+was made for this documentation. The Claude parent's effort is the configured
+flag, not separately observed (`r1b` audit, section 3). The fixture driver's own
+`session unavailable/unavailable` log lines are fixture behavior inside the
+graded case and make no claim. Open: a real quota stop; Codex same-filesystem
+multi-session behavior; the Claude-to-Codex reviewer-verdict cell, which stays
+not shown and belongs to T-057; full TEST-S71 acceptance (T-046, later step).
+The project-local review files named here are absent from a repository-only
+clone.
