@@ -155,13 +155,21 @@ def claude_needles(token):
     return [token.strip().encode('utf-8')]
 
 
+CODEX_SECRET_TOKENS = ('access_token', 'refresh_token', 'id_token')
+
+
 def codex_needles(auth_json_text):
-    """Every string value of at least 20 characters in `tokens`, and OPENAI_API_KEY if set."""
+    """The values of tokens.access_token, tokens.refresh_token and tokens.id_token of at least 20
+    characters, and OPENAI_API_KEY if set; never tokens.account_id, an account identifier the
+    Codex host writes into its own logs."""
     data = json.loads(auth_json_text)
     out = []
     tokens = data.get('tokens') if isinstance(data, dict) else None
     if isinstance(tokens, dict):
-        out += [v.encode('utf-8') for v in tokens.values() if isinstance(v, str) and len(v) >= 20]
+        for name in CODEX_SECRET_TOKENS:
+            value = tokens.get(name)
+            if isinstance(value, str) and len(value) >= 20:
+                out.append(value.encode('utf-8'))
     key = data.get('OPENAI_API_KEY') if isinstance(data, dict) else None
     if isinstance(key, str) and key:
         out.append(key.encode('utf-8'))

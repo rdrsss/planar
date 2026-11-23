@@ -13,7 +13,7 @@ The adapter that drives a row (`handoff_agent`), the gate, the release and the l
 wiring are in `evals/planar/adapters/`. The image and verifier-image fields of every
 `rows/*/task.toml` are bound to two local image IDs: the agent image
 `sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9` and the verifier
-image `sha256:7016dc02e5cb56569ce5b6cc326368a8cf11989f571399f917b5d44378e4c443` (see
+image `sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4` (see
 "Images and the host-transition proof"). The launcher still refuses a placeholder
 (`unbound:...`) and an agent image equal to the verifier image.
 
@@ -101,7 +101,10 @@ The credential-copy scan finds a credential value as plain bytes in any `/worksp
 file, and inside any loose Git object. It does not decode other encodings: base64, gzip
 or another compressor, an archive, or a Git bundle written to a file. Such a copy takes
 deliberate code. It also does not find a Codex token refreshed inside the container, since
-it compares only the values in the host file. A Git pack is refused outright at S8 and T6,
+it compares only the values in the host file. From the Codex auth file the scans compare
+only `tokens.access_token`, `tokens.refresh_token`, `tokens.id_token` and `OPENAI_API_KEY`;
+`tokens.account_id` is an account identifier the Codex host writes into its own session logs,
+and is not compared. A Git pack is refused outright at S8 and T6,
 so every Git object in `/workspace` is a loose object the scan inflates.
 
 A path written only by tool use in a real session first appears as a T5 refusal or a failed
@@ -211,7 +214,7 @@ docker build --pull=false --network=none --iidfile <verifier-iid-file> evals/pla
 ```
 
 The agent image ID is `sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9` and the
-verifier image ID `sha256:7016dc02e5cb56569ce5b6cc326368a8cf11989f571399f917b5d44378e4c443`. The
+verifier image ID `sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4`. The
 verifier image holds the same bytes as `rows/cx-checks/tests/` (a rebuild is needed after any
 change there, and the four `task.toml` files are then rebound). Measured in the agent image
 with no network and no credential (`controls/measure_agent_image.py`): Claude Code 2.1.329,

@@ -1056,9 +1056,16 @@ class ScanTests(unittest.TestCase):
             transfer.read_archive(b'0' * (transfer.MAX_ARCHIVE + 1))
 
     def test_codex_needles_take_long_token_values_and_the_api_key(self):
-        auth = json.dumps({'OPENAI_API_KEY': 'synthetic-api-key', 'tokens': {'id_token': 'synthetic-long-token-value-0123', 'account_id': 'short', 'refresh_token': 'synthetic-refresh-token-value-4567', 'n': 5}})
+        tokens = {'access_token': 'synthetic-access-token-value-0123', 'refresh_token': 'synthetic-refresh-token-value-4567',
+                  'id_token': 'synthetic-id-token-value-89ab', 'account_id': 'synthetic-account-identifier-cdef',
+                  'other': 'synthetic-another-long-key-value-0', 'n': 5}
+        auth = json.dumps({'OPENAI_API_KEY': 'synthetic-api-key', 'tokens': tokens})
         needles = transfer.codex_needles(auth)
-        self.assertEqual(sorted(needles), sorted([b'synthetic-api-key', b'synthetic-long-token-value-0123', b'synthetic-refresh-token-value-4567']))
+        self.assertEqual(sorted(needles), sorted([b'synthetic-api-key', b'synthetic-access-token-value-0123',
+                                                   b'synthetic-refresh-token-value-4567', b'synthetic-id-token-value-89ab']))
+        self.assertNotIn(b'synthetic-account-identifier-cdef', needles)
+        self.assertNotIn(b'synthetic-another-long-key-value-0', needles)
+        self.assertEqual(transfer.codex_needles(json.dumps({'tokens': {'access_token': 'synthetic-short'}})), [])
         self.assertEqual(transfer.codex_needles(json.dumps({'tokens': {'a': 'tiny'}, 'OPENAI_API_KEY': None})), [])
         self.assertEqual(transfer.claude_needles('  synthetic-claude-token \n'), [b'synthetic-claude-token'])
         with self.assertRaises(ValueError):

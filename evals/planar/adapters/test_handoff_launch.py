@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, patch
 import handoff_gate
 import launch
 import watchdog
+from handoff_agent import load_handoff_module
 from handoff_fakes import AGENT_IMAGE, VERIFIER_IMAGE, bound_case, unbound_case
 
 HANDOFF = 'cross-host-handoff'
@@ -229,6 +230,51 @@ class CredentialOrderTests(Base):
             # the Claude-only form is unchanged
             plain = launch.credential_scan(evidence, token, 'planar-t044-' + '4' * 32)
             self.assertNotIn('credentials', plain)
+
+    def _codex_scan_fixture(self, root):
+        names = {'access_token': 'synthetic-access-token-value-0123', 'refresh_token': 'synthetic-refresh-token-value-4567',
+                 'id_token': 'synthetic-id-token-value-89ab', 'account_id': 'synthetic-account-identifier-cdef'}
+        token = root / 'token'; token.write_text('sk-ant-oat01-' + 'q' * 40 + '\n')
+        codex = root / 'auth.json'; codex.write_text(json.dumps({'auth_mode': 'chatgpt', 'tokens': names}))
+        evidence = root / 'evidence'; (evidence / 'sessions').mkdir(parents=True)
+        (evidence / 'sessions' / 'rollout-synthetic.jsonl').write_text(json.dumps({'account_id': names['account_id'], 'event': 'session'}) + '\n')
+        return names, token, codex, evidence
+
+    def test_credential_scan_ignores_the_codex_account_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            names, token, codex, evidence = self._codex_scan_fixture(root)
+            (evidence / 'clean.txt').write_text('clean')
+            eid = 'planar-t044-' + '5' * 32
+            record = launch.credential_scan(evidence, token, eid, codex_auth_path=codex)
+            self.assertEqual((record['status'], record['credentials'], record['files_scanned']),
+                             ('absent', {'claude': 'absent', 'codex': 'absent'}, 2))
+            self.assertNotIn(names['account_id'], json.dumps(record))
+            self.assertNotIn(names['account_id'].encode(), (evidence / 'credential-scan.json').read_bytes())
+            transfer = load_handoff_module(launch.CASES[HANDOFF], 'transfer')
+            members = [(p.name, p.read_bytes()) for p in sorted(evidence.rglob('*')) if p.is_file() and p.name != 'credential-scan.json']
+            result = transfer.scan(members, transfer.codex_needles(codex.read_text()))
+            self.assertEqual(result['status'], 'absent')
+
+    def test_credential_scan_finds_a_codex_access_token(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            names, token, codex, evidence = self._codex_scan_fixture(root)
+            transfer = load_handoff_module(launch.CASES[HANDOFF], 'transfer')
+            eid = 'planar-t044-' + '5' * 32
+            for field in ('access_token', 'refresh_token', 'id_token'):
+                with self.subTest(field=field):
+                    leak = evidence / 'leak.txt'
+                    leak.write_text('before ' + names[field] + ' after')
+                    record = launch.credential_scan(evidence, token, eid, codex_auth_path=codex)
+                    self.assertEqual((record['status'], record['credentials']), ('present', {'claude': 'absent', 'codex': 'present'}))
+                    self.assertNotIn(names[field], json.dumps(record))
+                    members = [('sessions/rollout-synthetic.jsonl', (evidence / 'sessions' / 'rollout-synthetic.jsonl').read_bytes()),
+                               ('leak.txt', leak.read_bytes())]
+                    result = transfer.scan(members, transfer.codex_needles(codex.read_text()))
+                    self.assertEqual(result['status'], 'credential-hit')
+                    self.assertEqual(result['paths'], ['leak.txt'])
+                    leak.unlink()
 
 
 class EnvironmentBlockTests(Base):
