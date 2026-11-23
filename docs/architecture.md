@@ -16,10 +16,17 @@ changes with it.
 > Codex installation, explicit installed skill use and one tracked minimal
 > task loop are verified. A fresh Codex session resumed a task at its first
 > check after worker completion. A separate read-only session verified the
-> selected packet and completed check. Still pending: cross-host handoff in
-> both directions, automatic Codex skill activation and complete plaintext
-> role-prompt delivery, the evaluation experiments, and an acceptance run of
-> the final checks over all tasks.
+> selected packet and completed check. Four bounded live cross-host handoff
+> rows are accepted, in both directions (deliberate stop and SIGKILL). T-046
+> closes Part B and Part C's four cross-host handoff rows (Claude to Codex and
+> Codex to Claude; deliberate stop and SIGKILL), with the TS-25.2
+> host-transition proof and the local TS-25.5 report. Open: full cross-vendor
+> TEST-S71 acceptance, deferred under TS-25.5; the Claude-to-Codex
+> reviewer-verdict cell, which belongs to T-057 and is not shown;
+> multi-session behavior, which is not claimed. The facts and limits are in
+> `evals/planar/README.md`, "Cross-host handoff". Still pending: automatic
+> Codex skill activation and complete plaintext role-prompt delivery, and an
+> acceptance run of the final checks over all tasks.
 
 For how the pieces are used, see [methodology.md](methodology.md).
 
@@ -245,26 +252,35 @@ Task records, numbered artifacts, approved specs and the working tree carry
 recovery state across sessions and hosts. The receiving session verifies the
 approval, tree, profile and attribution, reconciles complete files with their
 logs (a record that disagrees with its files is corrected, and the driver, the
-session or the orchestrator, logs the mismatch as a gap itself), and reports the next unfinished step before dispatch. It requires the
-previous driver and children to have stopped, but no old chat or source-vendor
-model call. Without confirmation that they stopped, it dispatches nothing and
-asks once. Changed digests, an unrelated tree or ambiguous changes stop it
-before any file is reset, restored or deleted. Ambiguous changes are the
-unattributed changes of the loop reference (paths the replicate step wrote are
-attributed); they are checked in whichever working tree the run uses and put to
-the operator before any record, header, gap or `decisions.md` write. Partial work is retained; a partial worker, check or review is
-restarted according to its boundary, while completed applicable evidence and
-pending check batches are preserved. Approval and commit bookkeeping is
-reconciled without duplication. A required unavailable host check stays pending
-and blocks approval. A profile switch affects future dispatches only and must
-retain required stages; blocking one clears no revision or stall limit and does
-not unblock a blocked task. Live interrupted handoff in both directions remains
-unverified. A Codex recovery check used a restored Git candidate with the
-original commit, product bytes and task history. A fresh installed session ran
-the first outstanding check and preserved the worker and approval records.
-The selected worker packet stayed unread in that session. A separate read-only
-session read the complete packet, verified the retained check against the same
-candidate and identified review as the next pending stage.
+session or the orchestrator, logs the mismatch as a gap itself), and reports
+the next unfinished step before dispatch. It requires the previous driver and
+children to have stopped, but no old chat or source-vendor model call. Without
+confirmation that they stopped, it dispatches nothing and asks once. Changed
+digests, an unrelated tree or ambiguous changes stop it before any file is
+reset, restored or deleted. Ambiguous changes are the unattributed changes of
+the loop reference (paths the replicate step wrote are attributed); they are
+checked in whichever working tree the run uses and put to the operator before
+any record, header, gap or `decisions.md` write. Partial work is retained; a
+partial worker, check or review is restarted according to its boundary, while
+completed applicable evidence and pending check batches are preserved.
+Approval and commit bookkeeping is reconciled without duplication. A required
+unavailable host check stays pending and blocks approval. A profile switch
+affects future dispatches only and must retain required stages; blocking one
+clears no revision or stall limit and does not unblock a blocked task. Live
+interrupted handoff is accepted for four bounded rows, one credited execution
+each. T-046 closes Part B and Part C's four cross-host handoff rows (Claude to
+Codex and Codex to Claude; deliberate stop and SIGKILL), with the TS-25.2
+host-transition proof and the local TS-25.5 report. Open: full cross-vendor
+TEST-S71 acceptance, deferred under TS-25.5; the Claude-to-Codex
+reviewer-verdict cell, which belongs to T-057 and is not shown; multi-session
+behavior, which is not claimed. See `evals/planar/README.md`, "Cross-host
+handoff", for the facts and limits. A Codex recovery check used a restored Git
+candidate with the original commit, product bytes and task history. A fresh
+installed session ran the first outstanding check and preserved the worker and
+approval records. The selected worker packet stayed unread in that session. A
+separate read-only session read the complete packet, verified the retained
+check against the same candidate and identified review as the next pending
+stage.
 
 ### Resource lifecycle
 

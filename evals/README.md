@@ -7,7 +7,7 @@ assessment does not replace an original online result. Two live Claude runs of t
 installed-role case exist; by operator decision the regrade of attempt 11 under
 `installed-role-claude-verifier-v3` (`new_live_execution` false, online grade
 kept, `full_test_s69` still reported pending) is TEST-S69's Claude row.
-Four bounded live cross-host handoff rows passed (Claude Code 2.1.329 and Codex CLI 0.171.0, both directions), and the first execution of one row was released as not credited with no reward or grade stated; see [Cross-host handoff](planar/README.md#cross-host-handoff). Full TEST-S71, a real quota stop and Codex same-filesystem multi-session behavior remain open.
+Four bounded live cross-host handoff rows passed (Claude Code 2.1.329 and Codex CLI 0.171.0, both directions), and the first execution of one row was released as not credited with no reward or grade stated; see [Cross-host handoff](planar/README.md#cross-host-handoff). T-046 closes Part B and Part C's four cross-host handoff rows (Claude to Codex and Codex to Claude; deliberate stop and SIGKILL), with the TS-25.2 host-transition proof and the local TS-25.5 report. Open: full cross-vendor TEST-S71 acceptance, deferred under TS-25.5; the Claude-to-Codex reviewer-verdict cell, which belongs to T-057 and is not shown; multi-session behavior, which is not claimed. A real quota stop also remains open.
 
 The [Planar evaluation notes](planar/README.md#case-and-experiment-status)
 distinguish historical smoke cases, the current-lineage snapshot, revision

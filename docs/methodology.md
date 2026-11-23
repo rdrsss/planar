@@ -16,10 +16,17 @@ document changes with it.
 > invocation and one tracked minimal task loop have bounded verification. A
 > fresh installed Codex session resumed a task at its first check after worker
 > completion. A separate read-only session verified the selected packet and
-> completed check. Still pending: cross-host handoff in both directions,
-> automatic Codex skill activation and complete plaintext role-prompt
-> delivery, the evaluation experiments, and an acceptance run of the final
-> checks over all tasks.
+> completed check. Four bounded live cross-host handoff rows are accepted, in
+> both directions (deliberate stop and SIGKILL). T-046 closes Part B and Part
+> C's four cross-host handoff rows (Claude to Codex and Codex to Claude;
+> deliberate stop and SIGKILL), with the TS-25.2 host-transition proof and the
+> local TS-25.5 report. Open: full cross-vendor TEST-S71 acceptance, deferred
+> under TS-25.5; the Claude-to-Codex reviewer-verdict cell, which belongs to
+> T-057 and is not shown; multi-session behavior, which is not claimed. The
+> facts and limits are in `evals/planar/README.md`, "Cross-host handoff".
+> Still pending: automatic Codex skill activation and complete plaintext
+> role-prompt delivery, and an acceptance run of the final checks over all
+> tasks.
 
 For the parts the method uses, see [architecture.md](architecture.md).
 
@@ -317,17 +324,23 @@ installed Codex session demonstrated this transition on a restored scratch
 candidate using the prior task records and attributable uncommitted change.
 The driver reads the complete selected packet before resuming any stage and
 preserves applicable completed checks. A partial worker is restarted with the
-same packet and a note about partial changes. An unfinished check or review
-is rerun, retaining completed independent results for the same candidate.
-Pending check batches retain their completed results. The driver reconciles a
+same packet and a note about partial changes. An unfinished check or review is
+rerun, retaining completed independent results for the same candidate. Pending
+check batches retain their completed results. The driver reconciles a
 completed file with a stale log and finishes interrupted approval or commit
-bookkeeping without duplicates.
-Past evidence, verdicts, attempts and revision limits survive a host change.
-A compatible profile change affects future dispatches; an incompatible one
-blocks the affected dispatch, and clears no revision or stall limit and does
-not unblock a blocked task. A required check on an unavailable source host
-stays pending and blocks approval. Live cross-host recovery in both directions
-remains to be verified.
+bookkeeping without duplicates. Past evidence, verdicts, attempts and revision
+limits survive a host change. A compatible profile change affects future
+dispatches; an incompatible one blocks the affected dispatch, and clears no
+revision or stall limit and does not unblock a blocked task. A required check
+on an unavailable source host stays pending and blocks approval. Live
+cross-host recovery is accepted for four bounded rows, one credited execution
+each. T-046 closes Part B and Part C's four cross-host handoff rows (Claude to
+Codex and Codex to Claude; deliberate stop and SIGKILL), with the TS-25.2
+host-transition proof and the local TS-25.5 report. Open: full cross-vendor
+TEST-S71 acceptance, deferred under TS-25.5; the Claude-to-Codex
+reviewer-verdict cell, which belongs to T-057 and is not shown; multi-session
+behavior, which is not claimed. See `evals/planar/README.md`, "Cross-host
+handoff", for the facts and limits.
 
 ## Changing a spec after approval
 
