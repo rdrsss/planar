@@ -14,8 +14,8 @@ it before the affected action.
 
 Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35, PRD-R50 and PRD-N6;
 TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.6, TS-7.7, TS-7.8, TS-24.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
-TS-8.10 to TS-8.12, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-9.7, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-19.1 to TS-19.4,
-TS-11.4, TS-27.1, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.6, TS-21.6, TS-21.1, TS-21.2, TS-21.5 and TS-23; layout
+TS-8.10 to TS-8.15, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-9.7, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-17.13, TS-18.5 to TS-18.7, TS-19.1 to TS-19.4, TS-19.12, TS-19.13,
+TS-11.4, TS-27.1, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.10, TS-21.6, TS-21.1, TS-21.2, TS-21.5, TS-7.9 and TS-23 (TS-23.16); layout
 entry LAY-1.3.5.
 
 You are the session the operator is talking to. Do these steps in order.
@@ -36,6 +36,10 @@ a step names a reference, read that file in full and follow it exactly.
   operator does those.
 - **Paths.** Absolute paths are kept out of packets, reports, checks files
   and records as `${CLAUDE_PLUGIN_ROOT}/references/packets.md` says.
+- **Preflight and complete reads (TS-8.13).** Follow `${CLAUDE_PLUGIN_ROOT}/references/packets.md`,
+  "Preflight and complete reads", before each worker or reviewer dispatch;
+  write each preflight observation as a `session-<invocation-id>-<sequence>.md`
+  file (LAY-3.23), no other name.
 - **A refusal is final.** When an opening check fails, write nothing and
   create nothing. Your whole final reply is the plain statement that check
   gives, followed, only when `<home>` is not the default, by the one-line
@@ -75,6 +79,7 @@ From the operator's words take:
 - **Answers given in advance**, if any ("if asked X, answer Y"). Keep each
   with the question it is for. It is used only as section 5 says.
 - **Autonomy**, if the operator asks for an autonomous run.
+- **An allowance**, if the request gives one ("with an allowance of 6").
 - **The mode**, if the operator asks for skill or workflow mode.
 
 ## 2. Resolve home, settings, project, policy and profile
@@ -111,8 +116,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/settings.md` and
    says workflows are disabled; TS-9.3), and the project's `replication` setting. Never assume a
    rule's value; use the one resolved here wherever the loop names the rule.
 6. Resolve autonomy from the operator's request for this run or
-   `autonomy.enabled`, and the `autonomy.escalations` allowance from settings.
-   Keep these resolved values for the whole run.
+   `autonomy.enabled`, and the allowance: the request's, else
+   `autonomy.escalations` from settings. Never edit the settings file to raise
+   an allowance (TS-20.7). Keep these values and the allowance's source for
+   the whole run.
 7. Writing nothing, resolve the name of the profile in force ("Profile in force") and find
    its file as `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Resolving a
    profile to a file", says. Shipped profiles are
@@ -246,8 +253,7 @@ round", items 3 to 5, and the `worktree` rule in
 For workflow mode, after the opening checks, start the saved workflow `planar:run-loop` with the working tree and
 project directory, asked tasks, stop instruction, resolved autonomy and allowance, run start time, frozen profile
 configuration and `driverOptions` from the TS-17.10 workflow orchestrator binding as the workflow handoff specifies,
-passed as the Workflow tool's `args` JSON value, not a string. Record the start time as the run heading in
-`decisions.md` first (on a continuation, after item 1's handoff verification finds no stop). Derive the run ID from that
+passed as the Workflow tool's `args` JSON value, not a string. Write the run heading first, as "The run heading" below says. Derive the run ID from that
 heading time as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Record the outcome", defines it, and pass the same run
 start time to every fresh driver. The workflow follows the handoff in `${CLAUDE_PLUGIN_ROOT}/references/loop.md`,
 "Workflow handoff". It asks the orchestrator for each next step, makes the dispatches named, and returns when the run
@@ -267,11 +273,18 @@ When the profile has `driver: session`, you are the driver: the "orchestrating a
 items 1 to 9 still describe what the driver does, and the orchestrator does them. The session confirms driver model and
 effort only as driver and in skill mode as run (after item 5's TS-9.3 fallback); in `workflow` mode the orchestrator
 gets them through `driverOptions`, so the session asks no effort question. Take them from host configuration or the
-session's start; ask once, only when neither shows them, after the home and settings reads. After the opening checks
-succeed and before dispatching a driver, record the start time as the run heading in `decisions.md`; on a continuation
-only after item 1's handoff verification finds no stop. Pass that same time and the resolved autonomy enabled value and
-allowance to each fresh orchestrator, together with the frozen profile source path, digest, version, host, selected
-bindings and their source paths. Pass the same frozen configuration in the workflow run context.
+session's start; ask once, only when neither shows them, after the home and settings reads.
+
+**The run heading.** After the opening checks succeed, and on a continuation after item 1's handoff verification finds no
+stop, and before dispatching a driver, write the run heading and the autonomy line to `decisions.md` in one shell command,
+in the form of `${CLAUDE_PLUGIN_ROOT}/references/escalation.md`, "Autonomy on", with the time from `date -u` (TS-7.9).
+Read the heading's time back from the file with `grep` and `tail -1` and pass it as the run start time. Then, for a run
+that is to take every remaining task to the end, do the readiness pass (`loop.md`, "Readiness pass"): it asks for every
+external prerequisite in one question, including the live host sessions a task's measurements need and the operator's
+reinstall and restart before a new role's first dispatch. In every run, name the installed `codex` and `claude` versions
+beside each recorded authorization that names one. Write the answer to a flagged task's configuration question as the readiness line `- <time> readiness: configuration <task ID>: <yes|no>`. Pass the run start time, the resolved autonomy enabled value and the
+allowance with its source to each fresh orchestrator, together with the plugin root path and the frozen profile source
+path, digest, version, host, selected bindings and their source paths. Pass the same frozen configuration in the workflow run context.
 
 1. **Read once.** Read `${CLAUDE_PLUGIN_ROOT}/references/loop.md` in full,
    and the references it needs for the bookkeeping:
@@ -313,10 +326,8 @@ bindings and their source paths. Pass the same frozen configuration in the workf
    not widen the run yourself. The run ends when every asked task is
    ticked, or when none of them can be taken.
 5. **Dispatches.** Dispatch the `implement` stage's agent and each reviewer
-   as the subagent type worked out in check 1, with the prompt the packets
-   reference gives under "Dispatch": the absolute paths of the working tree,
-   of the packet and of that dispatch's own start record, the instruction to
-   work in the working tree, a reviewer's focus, and nothing else about the
+   as the subagent type worked out in check 1, filling the template in
+   `loop.md`, "Dispatch templates" (TS-23.16), and nothing else about the
    task. Pass model and effort as hosts.md says: on Claude the family alias as `model` and
    the profile effort as `effort`, both explicitly ("Claude dispatch identity"), on Codex the pinned full ID (TS-24.4). A resumed worker also gets the "Resume" note.
 6. **Session audit.** Before each dispatch or driver step, and before each
@@ -359,21 +370,22 @@ bindings and their source paths. Pass the same frozen configuration in the workf
     the complete bundled `agents/orchestrator.md` instructions to a fresh,
     separate context as the host reference requires. Preserve the role's
     restrictions and output ownership, and stop if the host cannot honour
-    them or the required pins. Give it only the prompt the loop reference gives
-    under "What each agent is given": the absolute paths of
-    the working tree and of the project directory, the tasks the operator
-    asked for and any stop instruction from section 1, plus the resolved autonomy
-    enabled value, allowance and run start time, and the frozen run configuration
-    (source profile path and digest, schema version, selected host and role
-    bindings with their source paths), and nothing else. On a
+    them or the required pins. Give it only the orchestrator template of
+    `loop.md`, "Dispatch templates", filled in, with the plugin root path. On a
     restart it handles pending escalations before forming a round, as the
-    loop reference says. It then drives one round and returns the task IDs finished and any task
-    waiting for the operator (TS-9.1). Then:
-    - if a task waits for the operator, go to section 5;
+    loop reference says. It takes the tasks of its round through their steps
+    and returns after an approval or at any stop, with the task IDs finished
+    and any task waiting for the operator (TS-19.12, TS-9.1). Then:
+    - if a task waits for the operator, or the orchestrator returned with the
+      question of a flagged task (`loop.md`, step 1 item 4), ask it in section
+      5 and act on the answer; or if the approval return names a flagged task
+      and its answer: on yes, after that task's approval and commit start the
+      new run from section 2, with a new heading, a fresh freeze and a fresh
+      allowance; on no, stop for the operator after that task;
     - otherwise, if asked tasks remain unticked and the stop instruction
-      does not end the run, dispatch a fresh orchestrator the same way, as
-      the loop reference's "Who acts" says, with the same resolved autonomy
-      values, run start time and frozen run configuration;
+      does not end the run, dispatch a fresh orchestrator the same way, with
+      the same resolved autonomy values, run start time and frozen run
+      configuration;
     - otherwise the run has ended: go to section 6.
 
     Before dispatching each orchestrator, write a new numbered
@@ -388,8 +400,8 @@ bindings and their source paths. Pass the same frozen configuration in the workf
 Follow the communication and last-observation contract in
 `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` (TS-9.6, LAY-3.25). Before
 dispatch state the bounded milestone, owner and input need; relay observed
-transitions while this parent turn is active. On a normal round return,
-continue authorized work by dispatching the next round; report continuation
+transitions while this parent turn is active. On an approval return,
+continue authorized work by dispatching the next orchestrator; report continuation
 only after observing a live successor. Reconcile the snapshot with live host
 state on resume. Before ending this turn report the actual state, next owner
 and action, pending acceptance and cleanup. Host support may not provide a
@@ -399,23 +411,17 @@ post-turn notification; do not promise one without an established mechanism.
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/escalation.md` and follow it for
 autonomy, the allowance and the decisions that always need the operator.
-Each operator start or restart of `run` has a fresh allowance; count this run's `D-` entries across all
-rounds, including those driven by fresh orchestrators. With autonomy on, the
-driver dispatches the profile's decider for each eligible escalation within
-the allowance, passing the project directory, task record, cited sections and
-question. Use its configured model and effort. If the profile names no
-decider, stop for the operator. The driver records the answer and seals any
-amendment as the loop and escalation references say; a decider answer that
-cites a spec section is sealed in this run at once, not at a later driver
-start. A decision to stop, an
-exhausted allowance, a second stall, or a never-delegated decision goes to the
-operator. A return to the operator for an escalation does not end the run
-when you, in the same reply in which you record the operator's answer,
-dispatch a fresh driver or, under `driver: session`, continue the loop
-yourself: that continues the same run, under the same heading, start time and
-allowance. A new invocation of `run` by the operator is a new run. Never
-delegate approval of a spec set, a push or merge, a change of policy, profile
-or settings, or a host model mismatch.
+Each operator start or restart of `run` has a fresh allowance, the request's or
+the settings' (TS-20.7); count this run's `D-` entries other than a decision to
+stop across all rounds. With autonomy on, the driver dispatches the profile's
+decider for each eligible escalation, as the escalation reference says. A
+decision to stop, an exhausted allowance, a second stall (except the
+documentation-wording and map-coverage stalls of TS-20.10) or a never-delegated
+decision goes to the operator, and so do the plan-length question (TS-18.7) and
+the configuration question (TS-19.13). A return to the operator does not end
+the run when you, in the same reply in which you record the answer, dispatch a
+fresh driver or, under `driver: session`, continue the loop yourself; a new
+invocation of `run` by the operator is a new run.
 
 **A question or a blocked task.** First do what the loop's step 15 says:
 the `question` or `blocked` line is in the record, and every other task of
@@ -441,8 +447,12 @@ the round has finished its steps. Then:
    `answered` line to the task's record: what was asked and where (the
    review file and its question, `plan.md`, or the `blocked` line), the
    answer or decision in the operator's words, and where it is recorded
-   (the spec that owns the cited section, or this record only). Then go on
-   in the same reply. Under `driver: session`, return to the loop
+   (the spec that owns the cited section, or this record only). An answer that
+   sets a stop condition is recorded with its scope and expiry; when it states
+   neither, say in the same reply that it covers this task until the end of
+   this run (TS-20.10). For a configuration question asked during the run, also append the answer after the last line of `decisions.md` as
+   `loop.md`, step 1 item 4, gives it, in one quoted heredoc with the time from `date -u` (TS-7.9). Then go on in the
+   same reply. Under `driver: session`, return to the loop
    reference's "At the start of every run", which seals an answer that
    cites a spec section before the digests are compared again, and
    continue the rounds from step 1; write to a spec only there. Under
@@ -487,13 +497,3 @@ When the run ends, for whatever reason, your final reply states:
 
 Take all of it from the task list, the records and `git log`, not from
 memory.
-
-## Packet preflight and complete reads (TS-8.13)
-
-Follow the canonical packets reference before each worker or reviewer dispatch,
-including immutable evidence and immediate review-candidate freshness checks.
-Read oversized required evidence in sequential bounded ranges with version/hash
-coverage; recover truncated ranges and preserve full earlier reviews. Unread
-ranges remain work. Preserve durable progress across turns and report a stop
-through the loop's communication rules. Write each preflight observation as a
-`session-<invocation-id>-<sequence>.md` file (LAY-3.23), no other name.

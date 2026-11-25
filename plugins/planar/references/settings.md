@@ -2,7 +2,7 @@
 
 The single definition of the Planar settings file: every key, its default, and
 how `<home>`, the policy in force and the profile in force are resolved.
-Implements PRD-R22 and PRD-R26 and TS-4 (TS-4.1 to TS-4.8).
+Implements PRD-R22 and PRD-R26, TS-4 (TS-4.1 to TS-4.8) and TS-20.7.
 
 ## The file
 
@@ -11,6 +11,8 @@ the ordinary Read tool. The operator edits it; you never do unless asked.
 
 - Every key is optional. With no file, or a missing key, use the default.
 - Never rewrite or "fix" the settings file unasked.
+- Never edit the settings file to raise an allowance: an allowance for one run
+  is given in the run request and recorded with the run (TS-20.7).
 - Planar puts no files in a project's repository unless the operator turns on
   replication for that project (see `replication` below).
 
@@ -76,7 +78,7 @@ projects: {}
 | `profile` | string | name of a profile | `minimal` | The profile in force for projects that name none. |
 | `policy` | string | name in `policies` | `default` | The policy in force for projects that name none. |
 | `autonomy.enabled` | boolean | `true`, `false` | `false` | Whether unattended (autonomous) running is allowed. |
-| `autonomy.escalations` | integer | whole number | `3` | How many decisions an autonomous run may take for the operator. |
+| `autonomy.escalations` | integer | whole number | `3` | How many decisions an autonomous run may take for the operator. An allowance given in the run request replaces it for that run only (TS-20.7). |
 | `policies` | map | policy name to rules | built-in `default` | Named rule sets; see Policies. |
 | `projects` | map | project name to overrides | `{}` | Per-project overrides; see Projects. |
 

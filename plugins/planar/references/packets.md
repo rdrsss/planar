@@ -3,8 +3,9 @@
 The single definition of the five files that pass work between agents in the
 execution loop: the worker packet, the worker report, the checks file, the
 reviewer packet and the review. Implements PRD-R9 to PRD-R13, TS-8 (TS-8.1 to
-TS-8.5, TS-8.7, TS-8.8, TS-8.11 to TS-8.13), TS-19.5, TS-19.7, TS-19.8, TS-23
-and layout entry LAY-1.5.7. Follow it whenever you write or read one of these
+TS-8.5, TS-8.7, TS-8.8, TS-8.11 to TS-8.15), TS-18.6, TS-19.5, TS-19.7,
+TS-19.8, TS-23 (with the dispatch templates of TS-23.16) and layout entry
+LAY-1.5.7. Follow it whenever you write or read one of these
 files. Where the files live, who writes each and the
 task record are in the project and task record references
 (${CLAUDE_PLUGIN_ROOT}/references/project.md,
@@ -137,12 +138,17 @@ with a fresh start record that names its predecessor.
 
 ## Dispatch
 
-Give the agent exactly this, and no other detail of the task:
+The wording of each dispatch is the role's template in
+`${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "Dispatch templates" (TS-23.16).
+The bullets below are what those templates carry. Give the agent exactly this,
+and no other detail of the task:
 
 - the path of the working tree and the path of its packet, and an instruction
   to work in the working tree;
 - for the worker, each reviewer and the check-runner of a task, the path of
   its own start record, beside the packet path (TS-7.6, TS-23.4);
+- the path of the plugin root, so that the agent can read its agent
+  definition (TS-23.16);
 - for a reviewer, its focus (`spec-fit`, `correctness` or `all`; the profiles
   reference says what each judges,
   ${CLAUDE_PLUGIN_ROOT}/references/profiles.md).
@@ -154,7 +160,8 @@ tree in the same way. What else each of them is given is in the loop reference
 
 Example: "Work in the working tree at `<working tree path>`. Your packet is
 `<packet path>`. Your start record is `<start record path>`; check it first.
-Read the packet first and follow it." None of these paths is ever written
+Read the packet first and follow it. Before acting, read your agent definition,
+`<plugin root path>/agents/<role>.md`." None of these paths is ever written
 into a packet or report. An agent writes its own file (report or review) in the
 directory that holds its packet.
 
@@ -188,7 +195,17 @@ order:
    `## Previous checks`: that attempt's `checks-<n>.md`, whole, in a tilde
    fence, then its `checks-<n>-rerun.md` in a second tilde fence if there is
    one (TS-8.11). Omit the section otherwise.
-10. The last line: `status: complete`.
+10. Only when the profile has no map stage and the previous attempt ended on a
+    failed check, `## Checker rules`, holding this fixed instruction
+    (TS-18.6): if the failure lies in one of the checker's own rules
+    (verifier, grader, scanner or test code that matched an output's wording
+    or layout rather than its evidence), name the kind of rule and fix every
+    rule of that kind in that checker within `touches`; list any you keep,
+    with the reason, in your report. Omit the section otherwise.
+11. The last line: `status: complete`.
+
+For an empty change the map declared (TS-8.15), the packet is rendered as
+usual and not dispatched, and the check-runner takes the checks from it.
 
 Embed a diff or another Markdown file inside a fence of four tildes (`~~~~`),
 which a three-backtick fence inside the content cannot close; use a longer run
@@ -355,7 +372,8 @@ mode, as `checks-<n>.md`, after the worker is done and before any reviewer is
 dispatched. Run the checks of the task, the common ones included: the command
 checks on every attempt, and the scenario checks the loop reference says run
 on this attempt (${CLAUDE_PLUGIN_ROOT}/references/loop.md, "Step 7. Run the
-checks") (TS-8.12). Take nothing from the worker's report.
+checks") (TS-8.12). Run them in the order of TS-8.14: command checks, then
+scenario checks, then live rows. Take nothing from the worker's report.
 
 In a parallel round a failed check is run a second time, as the loop reference
 says ("Step 16"). That run is written to `checks-<n>-rerun.md`, in the format
@@ -397,9 +415,11 @@ rerun file; pending batches remain in the task directory as evidence.
   reviewer` row) is not run here; the reviewer packet carries it.
 
 Sections, in this order: `# Checks: <task-id>, attempt <n>`; one `## <ID>` per
-check; `Passed: <n>, failed: <n>`; the last line, `status: complete`. Under each
+check; `Passed: <n>, failed: <n>`, with `, not run: <n>` added when any check
+did not run (TS-8.14); the last line, `status: complete`. Under each
 check, `Kind: command` or `Kind: scenario`, `Result: passed` or `Result:
-failed`, then the record. Write the command as run from the working tree
+failed`, then the record. A check that did not run has `Result: not run:
+<reason>`, for example `not run: an earlier check failed`. Write the command as run from the working tree
 root and never write that root's path.
 
 Example:

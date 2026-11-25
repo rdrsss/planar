@@ -202,9 +202,19 @@ basic profiles add two before them:
   have changed. If the planner finds a task cannot be done as specified, it
   says so before any coding starts. Once the question is answered, the task
   is planned again, for that task only, and the planner is given the answer.
+  A plan that passes 1,000 lines goes to the operator before the task's next
+  design review, map or worker, as a question whether the scope stands or is
+  split or reduced; the decider never answers it.
 - **Map.** Before a task is coded, a mapper writes its symbol map: what to
   change, where new code goes and what to imitate. The worker may change
-  only what the map names.
+  only what the map names. From the second attempt the mapper is given a
+  hunk table of the task's change so far and accounts for every hunk, in a
+  second map in the same attempt if the first missed one; it also checks its
+  map against the earlier reviews. After a failed check caused by one of the
+  checker's own rules, the map names the kind of rule and lists every rule of
+  that kind, and the attempt fixes them together. When a map says a task
+  needs no change, no worker or reviewer is dispatched: the checks run, and
+  if they pass the task is approved with nothing to commit.
 
 Tasks are taken from the task list in order. Under a parallel profile, all
 the tasks that are ready and touch different files are coded at the same
@@ -227,8 +237,9 @@ and does not approve its own work.
 
 ### 3. The checks are run independently
 
-The checks named in the testing spec for this task are run by someone other
-than the worker: whoever drives the loop in skill mode, a check-runner agent
+The checks named in the testing spec for this task are run, cheapest first
+(command checks, then scenario checks, then live rows that spend a
+subscription account's allowance), by someone other than the worker: whoever drives the loop in skill mode, a check-runner agent
 in workflow mode. The worker's own report of the results is not used. When
 the last task is approved, the same runner runs every task's command checks
 once more on the finished work; in workflow mode the check runner returns
@@ -253,7 +264,9 @@ results from that independent run.
 
 Each reviewer returns one verdict, with findings that cite spec sections. A
 profile may have several reviewers looking at different things; if any of
-them asks for changes, the task goes back.
+them asks for changes, the task goes back. When the only requests for change
+came from the correctness reviewer, the next attempt is judged by one
+reviewer on that binding instead of all of them.
 
 | Verdict | What happens next |
 | --- | --- |
@@ -379,9 +392,19 @@ the operator is shown each one.
 
 By default a run stops whenever a decision is the operator's. If the
 operator asks for an autonomous run, a decider agent takes those decisions
-instead, up to a set number per run, and records each with its reasoning.
-The decider never approves a spec set, pushes, merges or changes settings.
-At the end of the run the operator is shown what was decided.
+instead, up to a set number per run, and records each with its reasoning, one
+decision per entry. The operator may give an allowance in the request that
+starts the run; it replaces the configured number for that run only and the
+settings file is left alone, and a decision to stop does not count against
+it. The decider never approves a spec set, pushes, merges or changes settings.
+Before a run that is to take every task to the end, a readiness pass asks in
+one question for whatever the tasks need from outside the project, lists any
+installed host tool that differs from the version a task's checks pin, and
+flags a task that would change the profile the run was frozen on, and records the answer under the run heading. An answer
+that sets a stop condition is recorded with its scope and expiry, by default
+that task until the end of the run. A stall over documentation wording or map
+coverage alone still goes to the decider. Dispatch prompts are filled in from
+fixed templates. At the end of the run the operator is shown what was decided.
 
 ## Skill mode and workflow mode
 
@@ -429,8 +452,8 @@ rules and their host capability limits (TS-19.9).
 Before dispatch the driver names the next bounded milestone, its owner and
 any needed input. While a parent turn is active it reports observed progress,
 failures and stops, including the next boundary. A coordinator returns its
-result and evidence to its parent; a normal round return lets the session start
-the next authorized round. Planned work alone does not mean an actor is still
+result and evidence to its parent; an approval return lets the session start
+the next orchestrator. Planned work alone does not mean an actor is still
 running. The final report identifies who actually continues, or why work has
 stopped, plus pending acceptance and cleanup.
 

@@ -4,9 +4,11 @@ The single definition of the task record: its format, its states, who writes
 it, and how to resume from it. Implements PRD-R19 (task record), PRD-R35 (run
 records), TS-7 (TS-7.1 to TS-7.7 and TS-7.9 to TS-7.11, with the comparison
 rule of TS-9.4, the gap rule of TS-12, the Claude dispatch qualifiers of
-TS-24.8 and the Codex provenance of TS-24.4), TS-8.11, TS-8.14 (the `not run`
-word), TS-17.14 (the design gate's closing line) and TS-23 (TS-23.3, TS-23.5
-and TS-23.14) and layout entries LAY-1.5.6 and LAY-3.23. Follow it whenever
+TS-24.8 and the Codex provenance of TS-24.4), TS-7.3 (resume), TS-8.11,
+TS-8.14 (the `not run` word), TS-8.15 (an empty change), TS-17.14 (the design
+gate's closing line), TS-18.5 (the second map), TS-18.7 (the plan-length
+question), TS-20.10 (stop conditions) and TS-23 (TS-23.3, TS-23.5 and
+TS-23.14) and layout entries LAY-1.5.6, LAY-3.23 and LAY-3.29. Follow it whenever
 you create, update or read a record.
 
 ## Where it lives
@@ -126,8 +128,17 @@ six fields separated by ` | `, in this order:
    `(repeats attempt <m>)` after it (TS-8.11). `approved`: that all reviewers
    approved, then `commit <short hash>` when the task's change was committed,
    `not committed` when the policy commits nothing, or
-   `no change, not committed` when the task's change is empty (TS-23.14).
-   A check's result follows its exit status, or for a scenario its `Then`
+   `no change, not committed` when the task's change is empty (TS-23.14), or
+   `empty change, no worker or review; no change, not committed` when the map
+   declared an empty change and its checks passed (TS-8.15). A
+   `packet-rendered` line for an empty change has the result
+   `worker-packet-<n>.md; empty change, no worker dispatched` (TS-8.15). A
+   second map's `mapped` line names `map-<n>-2.md`; when that map still
+   leaves a hunk unaccounted for, its result is
+   `map-<n>-2.md; incomplete: <hunk IDs>; map-wrong restart`, and a map that
+   says no change after a failed empty-change check has the result
+   `map-<n>.md; no change after a failed empty-change check; map-wrong restart`
+   (TS-18.5, TS-8.15). A check's result follows its exit status, or for a scenario its `Then`
    steps. A check that did not pass is `failed`. A check that did not run is
    `not run: <reason>`, the one word of TS-8.14, and is neither passed nor
    failed. A failure the driver attributes to another cause is still
@@ -136,7 +147,10 @@ six fields separated by ` | `, in this order:
    not all run, so that it waits with those checks `not run`. An `answered`
    line names who answered: the operator only when the operator gave the
    answer, otherwise the session's ruling or the decider's `D-<n>` entry,
-   named as such (TS-7.10).
+   named as such (TS-7.10). An `answered` line that sets a stop condition adds
+   `stop condition: <scope>; expires: <expiry>`, the scope being the task and
+   the check, finding or step it covers. When the operator states neither, it
+   is `stop condition: <task-id>; expires: end of run <run-id>` (TS-20.10).
 
 For Codex preserve these six fields. Dispatched-agent actor model and effort
 are the configured full ID and effort; the result includes
@@ -411,14 +425,18 @@ instead, and a task leaves `pending` for the first of `planned`, `mapped` and
 | (none) | `pending` | The orchestrating actor creates the record. |
 | `pending` | `planned` | The planner finished: `plan.md` is complete. |
 | `planned` | `planned` | The planner planned the task again or refreshed its plan. The attempt number does not change. |
-| `planned` | `question` | The plan ends `status: question`, or still ends `status: not-ready` although the task is ready. Nothing is dispatched for the task. |
-| `question` | `planned` | A planner's question was answered and the planner planned the task again. The attempt number does not change. |
+| `planned` | `question` | The plan ends `status: question`, or still ends `status: not-ready` although the task is ready, or the plan first passed 1,000 lines and the scope question was raised (TS-18.7). Nothing is dispatched for the task. |
+| `question` | `planned` | A planner's question was answered and the planner planned the task again, or the plan-length question was answered and the plan refreshed. The attempt number does not change. |
+| `planned` | `blocked` | A design gate stalled (TS-17.14). |
+| `blocked` | `planned` | The stall was decided, the plan refreshed and the gate is held again. |
 | `planned` | `mapped` | The mapper finished: `map-<n>.md` is complete. |
 | `mapped` | `packet-rendered` | The orchestrating actor wrote `worker-packet-<n>.md`. |
 | `packet-rendered` | `worker-done` | The worker returned: `worker-report-<n>.md` is complete. |
+| `packet-rendered` | `checks-done` | An empty change: the packet was rendered and no worker dispatched, and `checks-<n>.md` is complete (TS-8.15). |
 | `worker-done` | `mapped` | The worker's report ends `status: map-wrong`. A new attempt starts and the mapper runs again. |
 | `worker-done` | `checks-done` | All required checks at the first boundary have results and `checks-<n>.md` is complete. The state is `checks-done` whether checks passed or failed; pending batches leave it `worker-done`. |
 | `checks-done` | `review-packet-rendered` | Every check passed and `reviewer-packet-<n>.md` was written. |
+| `checks-done` | `approved` | An empty change and every check passed: no review (TS-8.15). Tick the task's checkbox. |
 | `checks-done` | `changes-requested` | A check failed (in a parallel round, failed again on its second run). No reviewer is dispatched. A check that also failed on the previous attempt is marked as a repeat in the log line. |
 | `review-packet-rendered` | `reviewed` | Every reviewer of the attempt returned a complete review. |
 | `reviewed` | `approved` | Every reviewer approved. Tick the task's checkbox. `approved` is the end state. |
@@ -429,13 +447,17 @@ instead, and a task leaves `pending` for the first of `planned`, `mapped` and
 | `changes-requested` | `mapped` | The next attempt begins. |
 | `changes-requested` | `blocked` | A profile limit was reached, or the loop stalled on the same finding. |
 | `worker-done` | `blocked` | The cap on map-wrong restarts was reached. |
+| `mapped` | `mapped` | The first map left a hunk unaccounted for, so the second map `map-<n>-2.md` is written in the same attempt (TS-18.5). |
+| `mapped` | `mapped` | The second map is still incomplete, or a no-change map followed a failed empty-change check: a map-wrong restart. A new attempt starts on the same rung (TS-18.5, TS-8.15). |
+| `mapped` | `blocked` | Such a restart would pass the cap of two (TS-18.5, TS-17.6; the TS-7 diagram draws no such edge). |
 | `question` | `mapped` | A reviewer's question was answered. |
 | `blocked` | `mapped` | A decision was made on how to go on. |
 
 Rules that apply to the table:
 
 - Going back to `mapped` always starts a new attempt: add 1 to `attempt`,
-  update `base` and `rung`, and write new numbered files.
+  update `base` and `rung`, and write new numbered files. The exception is the
+  second map of the first `mapped` row above, which stays in the same attempt.
 - Before setting `question` or `blocked`, append its log line with the question
   or the reason. These two states stop the loop and hand the task to the
   operator, or to the decider in an autonomous run. The escalation reference
@@ -520,7 +542,10 @@ record naming the interrupted invocation as its predecessor (TS-7.6), and a
 note that the working tree may hold a partial change. A complete worker report
 resumes at checks. An incomplete review is run again from its start with the
 same reviewer packet and a fresh start record naming its predecessor; retain
-completed independent results for the same candidate (TS-7.3).
+completed independent results for the same candidate (TS-7.3). An attempt
+whose `packet-rendered` line records an empty change resumes at its checks,
+never at a worker, and once those checks have passed at approval, never at a
+review (TS-7.3, TS-8.15).
 Preserve prior verdicts, attempt history and counters: changing host alone is
 not a failed review. Never run a complete step again. Resume works only from the
 record and the files; a workflow's own run cache is not used.

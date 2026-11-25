@@ -389,7 +389,13 @@ task's state and a log of every step, written only by whoever is driving
 the loop, so it has a single writer even when tasks run in parallel. Beside it are the files those steps
 produced: each packet, each worker report, each set of check results and
 each review, numbered by attempt. Nothing in a task directory is edited or
-deleted after it is written; a new attempt gets new files.
+deleted after it is written; a new attempt gets new files. A map that leaves
+a hunk of the task's change unaccounted for is followed, in the same attempt,
+by a second map file. When a map says a task needs no change, the worker
+packet is still rendered but no worker or reviewer is dispatched: the checks
+run, and if they pass the task is approved with nothing to commit, and an
+interrupted attempt of this kind resumes at its checks or its approval, never
+at a worker or a review.
 
 Each new dispatch or driver step has a project-local invocation and append-only
 start and observation links in the six-field log. Immutable session observation
@@ -447,10 +453,10 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | --- | --- | --- |
 | Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. | Judge the content. |
 | Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency (including each changed section against the open task that builds it), or feasibility (a run note is a spike, not a source); or through a lens such as API, security or data. An unaccounted changed section and an unsettled spike an open task depends on are blockers. The profile says which run. | Rewrite the specs. |
-| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it drives one round and returns, and the session starts a fresh one for the next round; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
+| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
-| Decider | In an autonomous run, takes a decision that would otherwise go to the operator and records its reasoning. | Approve specs, push, merge, or change settings. |
+| Decider | In an autonomous run, takes a decision that would otherwise go to the operator and appends it, one decision per entry, with its reasoning. | Approve specs, push, merge, or change settings. |
 | Worker | Implements one task from its packet and returns the change. | Approve its own work. |
 | Check runner | In workflow mode, runs a task's checks and records the full output in the task's checks file; for the final checks it returns its results without writing a file. | Change anything else. |
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
@@ -467,7 +473,15 @@ workflow makes the dispatches it names, whatever the driver.
 A plan and a symbol map are constraints, not hints. The worker's packet
 carries both, the worker changes only what the map names, and the reviewer
 checks the change against the map. A worker that finds its map wrong stops
-and says so; the map is redone, and the worker does not go exploring.
+and says so; the map is redone, and the worker does not go exploring. From
+the second attempt the mapper is given a table of the hunks of the task's
+change so far and accounts for each one, and it checks its map against the
+earlier reviews. After a failed check whose cause is one of the checker's own
+rules, such as a test that matched an output's wording, the map names the
+kind of rule and lists every rule of that kind, and the attempt fixes them
+together. A plan that passes 1,000 lines goes to the operator, who decides
+whether the task's scope stands or is split or reduced; the decider never
+answers that.
 
 ### When the operator is needed
 
@@ -476,7 +490,20 @@ objection, a task that keeps failing review. By default the run stops and
 the session asks. The operator can instead ask for an **autonomous** run.
 Then a decider agent takes those decisions, up to an allowed number per
 run, and writes each one down with its reasoning for the operator to read
-afterwards.
+afterwards. The operator may give an allowance for one run in the request that
+starts it; it replaces the configured number for that run only and the
+settings file is left alone, and a decision to stop for the operator does not
+count against it. Before a run that is to take every task to the end, a
+readiness pass lists what each task needs from outside the project and asks
+for whatever is missing in one question; it compares each installed host tool
+with the version a task's checks pin and lists any drift, and it flags a task
+that would change the profile the run was frozen on, asking whether to start a
+new run after it; the answer is recorded under the run heading. An answer that sets a stop condition for later events is
+recorded with its scope and expiry, by default that task until the end of the
+run, and while it covers an event the decider is not asked. Under autonomy a
+stall whose only repeated findings are documentation wording or map coverage
+still goes to the decider. Every dispatch prompt is filled in from a fixed
+template of the loop reference, which gives the plugin root path for the agent definition, so a brief adds nothing outside its slots.
 
 ## Two ways to run the loop
 

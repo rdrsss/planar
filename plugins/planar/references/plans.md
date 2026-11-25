@@ -2,8 +2,8 @@
 
 The single definition of the two files that constrain a worker: the plan
 (`plan.md`) and the symbol map (`map-<n>.md`). Implements PRD-R29 and PRD-R30,
-TS-18 (TS-18.1 to TS-18.4), TS-23.11 and the reference layout entry
-LAY-1.5.10. Follow it
+TS-18 (TS-18.1 to TS-18.7), TS-8.15, TS-23.11 and the reference layout entries
+LAY-1.5.10 and LAY-3.29. Follow it
 whenever you write, refresh or read a plan or a map.
 
 Both files live in the task's own directory, `tasks/<task-id>/`, in the project
@@ -92,6 +92,16 @@ written again after an answered question takes the same form: a
 `## Refresh <YYYY-MM-DD>` section and the new status line, with all earlier
 text kept.
 
+### A plan past 1,000 lines (TS-18.7)
+
+`wc -l tasks/<task-id>/plan.md`, refresh sections included, measures the plan.
+When it first passes 1,000 lines, the driver asks the operator, before the
+task's next design review, map or worker, whether the task's scope stands, is
+split into further tasks or is reduced. The decider never answers it (TS-20.4).
+It is asked once for a task, unless the answer sets another length, which then
+replaces 1,000 for that task. A split or a reduction goes through the
+amendment route (TS-21.3, TS-26). Keep a plan no longer than the task needs.
+
 ### Example
 
 ```markdown
@@ -126,7 +136,10 @@ status: ready
 
 The mapper writes `tasks/<task-id>/map-<n>.md`. It runs only when the profile
 has a `map` stage, once for each attempt of a task, before that attempt's
-worker packet is written. There is one map per attempt, not one per round.
+worker packet is written. There is one map per attempt, not one per round,
+except that a map which leaves a hunk unaccounted for (TS-18.5) is followed in
+the same attempt by a second map, `map-<n>-2.md`, with the heading
+`# Map: <task-id>, attempt <n>, second map`; `map-<n>.md` is never rewritten.
 `<n>` is the number of the attempt the map is for. The task record reference
 defines how attempts are numbered.
 
@@ -148,11 +161,25 @@ A map has these parts, in this order:
 3. `## New code`: where each new file, symbol or section goes, as the file and
    the symbol or heading it follows. Write "None." if the task adds nothing.
    Every path is within `touches`.
-4. `## Imitate`: the neighbouring code to copy the style and structure of, as
+4. `## Hunks`, from attempt 2: one bullet for each row of the hunk table in
+   the mapper's start record, `- H<k>: kept|changed|reverted. <few words>`
+   (TS-18.5). Every row is accounted for. Before it returns, the mapper reads
+   every earlier review of the task and checks its map against their findings.
+5. `## Checker rules`, only on the attempt after a failed check whose failure
+   lies in one of the checker's own rules (TS-18.6). Such a rule is a rule in
+   verifier, grader, scanner or test code that matched the wording or layout
+   of an output rather than its evidence. The first line names the kind, for
+   example literal text or line layout. Then one bullet for each rule of that
+   kind in that checker, within `touches`: `path:line`, then `fix`, or
+   `keep: <reason>`.
+6. `## Imitate`: the neighbouring code to copy the style and structure of, as
    `path:line`, with a few words on what to copy. These paths may be anywhere
    in the working tree, inside `touches` or not, and are read-only: the worker
    reads them and does not change them.
-5. The status line, always last: `status: done`.
+7. The status line, always last: `status: done`.
+
+A map says **no change** when `## Change` and `## New code` are both "None."
+For such a map the loop's rule for an empty change applies (TS-8.15).
 
 Be exact and short. A line number and a symbol name are enough; do not
 paste code.
@@ -193,3 +220,7 @@ The mapper then runs again for that task with the worker's report and writes
 `map-<n+1>.md`. This is a new attempt number but not a revision round. After two
 such restarts the task is `blocked`; see the escalation reference
 (${CLAUDE_PLUGIN_ROOT}/references/escalation.md) for what happens then.
+
+A second map that still leaves a hunk unaccounted for, and a map that says no
+change after a failed empty-change check, are also map-wrong restarts (TS-18.5,
+TS-8.15), counted toward the same cap of two.

@@ -4,8 +4,8 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
-and the reference layout entries LAY-1.5.8 and LAY-3.8.
+TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.13, TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-26.5
+and the reference layout entries LAY-1.5.8, LAY-3.8 and LAY-3.29.
 
 This file gives the order of the steps and the rules that belong to the loop
 itself. Formats and rules defined elsewhere are linked at the step that uses
@@ -42,11 +42,24 @@ in-run `spec_check`, in the escalation step. The check-runner runs on
 `driver_execution` under `driver: orchestrator` (TS-17.10). No role borrows
 another's binding.
 
-Under `driver: orchestrator` in skill mode, an orchestrator agent drives one
-round only. It returns to the session after every round, and the session
-dispatches a fresh orchestrator agent for the next (TS-9.1). Nothing passes
-from one to the next except the task records and the session's explicit run
-context, which is the orchestrator row under "What each agent is given".
+Under `driver: orchestrator` in skill mode, one orchestrator dispatch takes
+the tasks of its round through their steps in the order of "Order within a
+round". It returns to the session as soon as a task of the round is approved
+(after step 13, its commit included), or at any stop: an escalation, a
+`blocked` task, a stop point, a refused dispatch, or the question of step 1
+item 4. The end of a round is not a return point. A task sent back joins a
+later round, and the same orchestrator goes on into that round, through ready
+tasks, until an approval or a stop. When no task is left to take it goes to
+"After the last task" or returns. It starts a new round only once every task
+of the current round is settled, as step 16 lists, and a task whose attempt
+ended at a map-wrong restart counts as settled (TS-19.8). The session
+dispatches a fresh orchestrator, which continues the round's other tasks from
+their records, so no orchestrator carries more than one task's full context
+past its approval (TS-9.1, TS-19.12). Nothing passes from one to the next
+except the task records and the session's explicit run context, which is the
+orchestrator row under "What each agent is given". In workflow mode each call
+already ends at the next dispatches, and under `driver: session` there is no
+return.
 
 Whichever it is, the driver:
 
@@ -98,23 +111,96 @@ working tree.
 ### What each agent is given
 
 Every dispatch gives the agent the path of the working tree and tells it to
-work there (TS-19.7). Besides that path, give:
+work there (TS-19.7), and the path of the plugin root, so that it can read its
+agent definition. Besides those paths, give:
 
 | Agent | Also given |
 | --- | --- |
-| orchestrator | the path of the project directory; the tasks the operator asked for and any stop instruction; the resolved autonomy enabled value, escalation allowance and run start time; the frozen profile source path, digest, version, host, selected bindings and their source paths; in workflow mode also the call number and the results of the dispatches the script made last |
-| planner | the path of the project directory and, when it is to plan or replan particular tasks, their task IDs (and, for a task whose question was answered, the answer); given no task IDs it plans every task that has no `plan.md` (TS-23.4) |
-| mapper | the path of the project directory, the task ID and the attempt number |
+| orchestrator | the path of the project directory; the path of the plugin root, which it passes on to every dispatch it makes; the tasks the operator asked for and any stop instruction; the resolved autonomy enabled value, escalation allowance with its source (the run request, the settings or the default, TS-20.7) and run start time; the frozen profile source path, digest, version, host, selected bindings and their source paths; in workflow mode also the call number and the results of the dispatches the script made last |
+| planner | the path of the project directory and, when it is to plan or replan particular tasks, their task IDs (and, for a task whose question was answered, the answer); on a refresh after a design gate's `request-changes` or a decision on a gate stall, the path of the gate's latest report (TS-17.14, TS-23.4); given no task IDs it plans every task that has no `plan.md` (TS-23.4) |
+| mapper | the path of the project directory, the task ID and the attempt number; from attempt 2, the path of its own start record, which holds the hunk table and, for a second map, the missed hunk IDs and the output path `map-<n>-2.md` (TS-18.5, TS-7.6); on the attempt after a failed check, the path of that `checks-<n>.md` (TS-18.6, TS-8.15) |
 | worker | the path of its worker packet and of its own start record (TS-7.6) |
-| check-runner | the path of the attempt's worker packet and of its own start record, which says whether the run is the first or the second; for the final check ("After the last task"), the path of the project directory and no start record |
+| check-runner | the path of the attempt's worker packet (for an empty change, the packet that was rendered and not dispatched, TS-8.15) and of its own start record, which says whether the run is the first or the second; for the final check ("After the last task"), the path of the project directory and no start record |
 | reviewer | the path of the reviewer packet, the path of its own start record, and its focus |
-| decider | the path of the project directory, the path of the task record, the cited sections and the question (TS-20.2); dispatched on the profile's `decider` binding |
+| decider | the path of the project directory, the path of the task record, the cited sections and the question (TS-20.2); for a stall, the driver's classification of it (TS-20.10); dispatched on the profile's `decider` binding |
 | spec-checker | for a decider amendment's check, the path of the project directory and the report number (TS-21.6); dispatched on the profile's `spec_check` binding |
 
-Give nothing else. The wording for the worker and the reviewers is in
-`${CLAUDE_PLUGIN_ROOT}/references/packets.md`, "Dispatch". These paths are
-written in the dispatch only, never in a packet, a report or a record. No
-packet holds invocation identity.
+Give nothing else. The wording of each dispatch is its template, below.
+These paths are written in the dispatch only, never in a packet, a report or a
+record. No packet holds invocation identity.
+
+### Dispatch templates (TS-23.16)
+
+Every prompt for the orchestrator, planner, mapper, worker, check-runner,
+reviewer and decider is filled in from the template for its role below. The
+driver fills it in, or the session for the orchestrator. The wording follows
+the example sentence of `${CLAUDE_PLUGIN_ROOT}/references/packets.md`,
+"Dispatch".
+
+- A template has one slot for each input of the table above, a mandatory slot
+  for the start record's path where TS-7.6 requires one, and the line "Before
+  acting, read your agent definition, `<plugin root path>/agents/<role>.md`."
+  The plugin root path is the plugin root the driver itself loaded
+  (`${CLAUDE_PLUGIN_ROOT}` resolved), filled in like the other path slots.
+- A prompt adds nothing outside its slots: no diagnosis, no advice on the fix
+  and no rule that is not in the specs or references.
+- A brief that departs from a template, or a contract conflict found while
+  writing one, is recorded in the task record as a `session-observed` line. It
+  is not resolved silently in the brief.
+- A path slot names as existing only a file the driver has checked in the same
+  turn, by a read or `test -f`. A file still to be written is named as one,
+  with the path it will have (TS-17.15).
+- The decider amendment's spec-checker, the gate reviewer and the auditor are
+  outside these templates (TS-23.16, TS-17.12).
+
+Orchestrator:
+
+```text
+Work in the working tree at <working tree path>. The project directory is <project directory path>. Take <asked tasks>. <stop instruction, when the operator gave one>. Return as soon as a task of the round is approved (after step 13, its commit included) or at any stop. The end of a round is not a return point. Start a new round only once every task of the current round is settled. Autonomy: <on|off>; allowance: <n>, from <the run request|settings autonomy.escalations|the default>. The run started at <run start time>. The frozen configuration is <profile source path, digest, version, host, selected bindings and their source paths>. <In workflow mode: call number <n>; the results of the last dispatches are <results>.> Before acting, read your agent definition, <plugin root path>/agents/orchestrator.md.
+```
+
+Planner:
+
+```text
+Work in the working tree at <working tree path>. The project directory is <project directory path>. Plan <task IDs | every task that has no plan>. <The answer to the question on the task, or the path of the design gate's latest report, when one is given.> Before acting, read your agent definition, <plugin root path>/agents/planner.md.
+```
+
+Mapper:
+
+```text
+Work in the working tree at <working tree path>. The project directory is <project directory path>. Map task <task ID>, attempt <n>. <From attempt 2: Your start record is <start record path>; check it first.> <On the attempt after a failed check: The failed checks are in <checks-<n>.md path>. If the failure lies in a checker's own rule, fix its class as plans.md, "Checker rules", says.> Before acting, read your agent definition, <plugin root path>/agents/mapper.md.
+```
+
+Worker:
+
+```text
+Work in the working tree at <working tree path>. Your packet is <worker packet path>. Your start record is <start record path>; check it first. <On a resume only: The working tree may hold a partial change.> Read the packet first and follow it. Before acting, read your agent definition, <plugin root path>/agents/worker.md.
+```
+
+Check-runner:
+
+```text
+Work in the working tree at <working tree path>. Your packet is <worker packet path>. Your start record is <start record path>; check it first. Read the packet first and follow it. Before acting, read your agent definition, <plugin root path>/agents/check-runner.md.
+```
+
+For the final check the check-runner template gives the project directory in
+place of the packet and the start record:
+
+```text
+Work in the working tree at <working tree path>. The project directory is <project directory path>. Run the final check. Before acting, read your agent definition, <plugin root path>/agents/check-runner.md.
+```
+
+Reviewer:
+
+```text
+Work in the working tree at <working tree path>. Your packet is <reviewer packet path>. Your start record is <start record path>; check it first. Your focus is <focus>. Read the packet first and follow it. Before acting, read your agent definition, <plugin root path>/agents/reviewer.md.
+```
+
+Decider:
+
+```text
+Work in the working tree at <working tree path>. The project directory is <project directory path>. The task record is <task record path>. The cited sections are <section IDs and their text>. The question is <the question, or the blocked reason>. <For a stall: The driver classifies it as <documentation wording|map coverage|other>.> Before acting, read your agent definition, <plugin root path>/agents/decider.md.
+```
 
 ### Log lines this file adds
 
@@ -123,11 +209,11 @@ do not move the task: leave `state` as it is when you append one.
 
 | Step name | Appended by | Result field |
 | --- | --- | --- |
-| `answered` | the session after asking the operator; the driver after a decider's decision (step 15) | what was asked (the review file and finding or question, or `plan.md`) and where the answer is recorded; the line names who answered, as the task record reference says (TS-7.10) |
+| `answered` | the session after asking the operator; the driver after a decider's decision (step 15) | what was asked (the review file and finding or question, or `plan.md`) and where the answer is recorded; the line names who answered, as the task record reference says (TS-7.10); when the answer sets a stop condition, its scope and expiry (TS-20.10) |
 | `unattributed` | the driver (step 12) | the path, and `deleted` or `restored` |
 | `checks-rerun` | the driver (step 16) | as for `checks-done`, with the file `checks-<n>-rerun.md` |
 | `checks-pending` | the driver (steps 7 or 16) | pending batch file and passed, failed and pending counts; does not change state |
-| `approved` | the driver (step 13) | `all reviewers approved`, then `commit <short hash>` under `per-task`, `not committed` under `none`, or `no change, not committed` when the task's change is empty |
+| `approved` | the driver (step 13) | `all reviewers approved`, then `commit <short hash>` under `per-task`, `not committed` under `none`, or `no change, not committed` when the task's change is empty; for an empty change the map declared, `empty change, no worker or review; no change, not committed` (TS-8.15) |
 
 Every time in a log line this file or the task record reference adds, and
 every observation timestamp you write, is UTC and is read with `date -u` in
@@ -176,8 +262,9 @@ Follow the progress, handoff and last-observation contract in
 `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` (TS-9.6, LAY-3.25) for
 every driver, including workflow bookkeeping. Refresh the snapshot at
 observed transitions and reconcile live host state on resume. Report each
-round return to the session; the session continues authorized work by starting
-the next round. A round return alone does not establish a live successor.
+return to the session (an approval or a stop, TS-19.12); the session continues
+authorized work by dispatching a fresh driver. A return alone does not
+establish a live successor.
 
 ## Waiting
 
@@ -192,6 +279,51 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   turn on a recorded start;
 - the one dispatch of this file outside any task is the workflow final check
   ("After the last task").
+
+## Readiness pass (TS-20.9)
+
+The session does this, and the run skill points here. It is a step of the
+session, not of a driver, and answers no question itself.
+
+- **When.** Before the first driver of a run that is to take every remaining
+  task to the end: "all tasks", or asked tasks that are every unticked task.
+  It comes after the run skill's opening checks and the run heading.
+- **Sources.** The task entries, the prose of `tasks.md` after them, the
+  plans that exist and the testing spec's check definitions.
+- **What it lists, for each task.** Hosts and accounts; credentials, named and
+  never read; an eval harness and its gates; live-run authorizations,
+  including the live host sessions the task's own measurements need, each with
+  whether an authorization is recorded and where; and the allowance.
+- **Steps only the operator can take.** Before a new role's first dispatch,
+  the reinstall and the restart of the session. A new role is an agent file
+  that a task's `touches` add and that does not exist yet. The stop names the
+  source to load as TS-17.12 says: the worktree's `plugins/planar` through
+  `claude --plugin-dir`, after disabling or uninstalling the installed
+  `planar@planar`, or an install after the run's branch is merged.
+- **Pinned host CLIs.** Some listed task's checks pin a host CLI version, in
+  the check text or in a case or harness file those checks name. The eval
+  harness's `codex-cli` pin of TS-25.8 is one example. For each such CLI, run
+  its version command (`codex --version`, `claude --version`) as its own
+  command. List every installed version that differs from its pin, with both
+  versions and the pin's source as `file:line`. Change no pin, and install or
+  update nothing.
+- **Configuration changes.** The tasks that step 1 item 4 flags, with its
+  question. The answer for each flagged task is recorded as the item
+  `configuration <task ID>` with the answer `yes` or `no`.
+- **Authorized versions.** In every run, a pass that asks nothing included,
+  name the installed `codex` and `claude` versions beside each recorded live
+  authorization that names a version.
+- **One question.** Ask for everything missing, every drift and every flag in
+  a single question. When nothing is missing, drifted or flagged, ask nothing
+  and go on.
+- **Record.** Each answer goes under the run heading in `decisions.md`, in the
+  form `${CLAUDE_PLUGIN_ROOT}/references/escalation.md` shows, appended with a
+  quoted heredoc and the time from `date -u` (TS-7.9). A configuration answer
+  given in this pass is the line
+  `- <time> readiness: configuration <task ID>: <yes|no>`, which step 1 item 4
+  reads. One asked later in the run is appended after the last line of the
+  file, in the form of step 1 item 4.
+- A prerequisite found later is escalated as usual.
 
 ## Before the first round
 
@@ -333,8 +465,8 @@ Do these, in this order, each time the driver starts, before step 1:
    For each, use its existing record and go directly to step 15 items 3 and
    4; do not append another question or blocked line. The previous round has
    already finished. Apply the escalation reference's eligibility, allowance,
-   second-stall and never-delegated rules using this run's supplied autonomy
-   and start time. If a decision needs the operator, return that task to the
+   second-stall, stop-condition and never-delegated rules using this run's
+   supplied autonomy and start time. If a decision needs the operator, return that task to the
    session; do not form a round first. Otherwise seal any decider amendment
    as step 15 says, then continue to step 1 with the same run context.
 
@@ -387,8 +519,45 @@ only when all applicable gates pass; this does not change step 1's gate.
      commit would hold the other task's hunks. It enters no round until
      that change is committed or removed; under `parallel: false`, take the
      first ready task in file order that this does not hold back.
-4. The round's base is the commit the working tree is at now.
-5. If every task is ticked, go to "After the last task". If tasks remain
+   - Start a new round only once every task of the current round is settled
+     as step 16 lists (TS-19.12).
+4. Flag a task that would change the run's configuration (TS-19.13). A task
+   to be taken is flagged when one of its `touches` entries equals, or as a
+   directory contains, either file below:
+   - the run's resolved profile source, written relative to the working tree
+     root when it lies in the repository;
+   - the shipped profile of the same name, `plugins/planar/profiles/<name>.yaml`.
+     This one is flagged as a precaution when a user override is the resolved
+     source.
+
+   No repository path is a settings file, since settings live under `<home>`.
+   A flagged task whose question has no answer under the run heading is not
+   taken. The answer, after the latest `## Run ` heading in `decisions.md`
+   (find it with `Grep`, as the decider does), is either the readiness pass's
+   line `- <time> readiness: configuration <task ID>: <yes|no>` or the in-run
+   form, the heading `### Configuration <task ID>` with its bullet
+   `- <time> configuration: <task ID>: <yes|no>`, anywhere under that
+   heading. Read the answer before the question is asked: the pass's answer
+   is taken as that task's answer and the question is not asked again, and a
+   task with an answer is taken. Under `driver: orchestrator`, return to the
+   session naming the task and the question only for a flagged task with no
+   answer; the session appends the in-run form after the last line of the file
+   after the operator answers (run skill, section 5 item 3), and a fresh
+   orchestrator reads it and takes the task.
+   Under `driver: session`, ask it in one question before that round and
+   append the in-run form after the last line of the file in the same turn. The question is whether
+   to start a new run after that task.
+   - Yes: the run ends after that task's approval and commit. Under
+     `driver: orchestrator` that is its approval return, which names the task
+     and its recorded answer, in either form, for the session to act on; under
+     `driver: session` the session ends the loop itself. The session then
+     starts the new run with a new heading, a fresh freeze and a fresh
+     allowance, the one the same request gave. The answer is the operator's
+     invocation of `run` (TS-20.3).
+   - No: the run stops for the operator after that task; under
+     `driver: orchestrator` the approval return names the task and the answer.
+5. The round's base is the commit the working tree is at now.
+6. If every task is ticked, go to "After the last task". If tasks remain
    unticked and none can be taken, stop and return, naming them.
 
 A round has no state of its own. Each task's record says where that task
@@ -404,20 +573,22 @@ after an interruption, do step 8 again.
 The tasks of a round share one working tree, so the round moves stage by
 stage, not task by task (TS-19.4):
 
-1. Steps 2 and 3 for every task: all maps are written first.
+1. Steps 2 and 3 for every task: all maps are written first, a second map
+   included.
 2. Steps 4 and 5 for every task: all workers are dispatched, at the same
-   time in a parallel round.
+   time in a parallel round. A task whose map declares an empty change
+   dispatches no worker (step 4).
 3. When every worker has returned: steps 6 and 7 for each task. Checks wait
    for all workers because a check sees every task's change.
-4. Step 8 once. Then steps 9 to 11 for each task whose every check passed.
+4. Step 8 once. Then steps 9 to 11 for each task whose every check passed and whose change is not a declared empty change.
 5. Step 12 once. Then the outcome step for each task that has a result:
    step 13, 14 or 15 by its reviews, or step 14 for a failed check that
-   stands.
+   stands. An empty-change task whose checks passed takes step 13.
 6. In a parallel round, step 16 for the tasks waiting for a second run.
 7. If a task of the round now waits for an answer or a decision, escalate
-   (step 15). Otherwise the next round starts at step 1; an orchestrator
-   agent returns to the session first, and a fresh one is dispatched for
-   that round ("Who acts").
+   (step 15). Otherwise the next round starts at step 1, once every task of
+   the round is settled. An orchestrator agent goes on into it and returns to
+   the session at an approval or a stop, as "Who acts" says (TS-19.12).
 
 Steps 8 and 12 run in every round in which a worker returned, whatever the
 checks said and whether or not any review follows. One task that needs the
@@ -436,7 +607,10 @@ In a sequential round this is simply the steps in order for the one task.
   `state: pending`, `attempt: 1`, the profile's `name` as `profile` and
   `rung: 1`. Set `base` to the round's base. This is attempt 1.
 - **A record with an unfinished attempt:** continue from the step after the
-  last complete one. Do not start a new attempt.
+  last complete one. Do not start a new attempt. An attempt whose
+  `packet-rendered` line records an empty change resumes at step 7, never at a
+  worker; once its checks have passed it resumes at step 13, never at a
+  review (TS-7.3, TS-8.15).
 - **A record in one of the states below:** start a new attempt. Add 1 to
   `attempt`, set `base` to the round's base, and set `rung`. Two rows are
   exceptions. The host model mismatch row keeps `attempt`, `base` and `rung`:
@@ -449,10 +623,12 @@ In a sequential round this is simply the steps in order for the one task.
   | --- | --- |
   | `changes-requested` | one rung up; on the top rung, the same rung |
   | `worker-done`, report ended `status: map-wrong` | the same rung |
+  | `mapped`, last `mapped` line ends `map-wrong restart` | the same rung; the attempt starts at step 3 (TS-18.5) |
   | `question` raised by a reviewer, answered | the same rung |
   | `blocked`, decided | as the decision says (`${CLAUDE_PLUGIN_ROOT}/references/escalation.md`) |
   | `question` for a host model mismatch, answered | no new attempt: `state` is the restored state and the task continues from its first unfinished step on the same rung (TS-7.7) |
   | `question` raised by the planner (its line names `plan.md`), answered | no new attempt; the planner plans the task again and the rung comes from that plan (the plan block below) |
+  | `question` for a plan length (its line names `plan.md` and its length), answered | no new attempt; the planner refreshes the plan with the answer, as for a planner question (the plan block below) |
 
   The ladder and how rungs are numbered are in
   `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Ladder".
@@ -476,14 +652,30 @@ planner's question has been answered:
    under "Refresh" in `${CLAUDE_PLUGIN_ROOT}/references/plans.md`, and have
    the planner, dispatched with this task's ID only, refresh the plan if that
    check says so; every other task's `plan.md` is left as it is.
-3. If the plan now ends `status: question`, or still ends
+3. Measure the plan with `wc -l < tasks/<task-id>/plan.md`, refresh sections
+   included (TS-18.7). If the count is over 1,000, or over a length an
+   operator's answer set for this task, and the record has no earlier
+   plan-length `question` line, or the earlier answer set a length the plan
+   now passes, then:
+   - append `question` with the result `plan.md: <n> lines; scope question
+     (TS-18.7): does the scope stand, or is the task split or reduced?`;
+   - dispatch nothing for the task, and go to step 15. This question goes to
+     the operator only, whatever the autonomy allowance.
+
+   Apply the same test before each later design review (TS-17.14), map or
+   worker of a task still `planned`. On the answer, "stands" means the planner
+   refreshes the plan in the refresh form, given the answer, and the task
+   returns to `planned`; a new length replaces 1,000 for the task. A split or
+   a reduction goes through the amendment route (TS-21.3, TS-26), so the run
+   stops for the operator.
+4. If the plan now ends `status: question`, or still ends
    `status: not-ready` although the task is ready, dispatch nothing for the
    task. It stays out of the round: go to step 15 with the planner's
    question, or with the reason the plan gives for not being ready as the
    question. This holds every time: a plan written again that is still a
    question or still not ready is escalated again, and the task is planned
    once more only after that answer.
-4. Set `rung` to the starting rung the plan now gives.
+5. Set `rung` to the starting rung the plan now gives.
 
 With no `plan` stage, attempt 1 is on rung 1.
 
@@ -492,13 +684,48 @@ writes both.
 
 ### Step 3. Map
 
-Only when the profile has a `map` stage. Dispatch the mapper for the task.
-It reads the code as it is now and writes `map-<n>.md`
+Only when the profile has a `map` stage. Dispatch the mapper for the task,
+from its template. Every mapper dispatch has its `started` line (TS-7.6). It
+reads the code as it is now and writes `map-<n>.md`
 (`${CLAUDE_PLUGIN_ROOT}/references/plans.md`, "Symbol map"). After a
 map-wrong restart it finds the previous attempt's worker report in the task
 directory, from what it is given.
 
-Record: the driver appends `mapped`, actor the mapper, file `map-<n>.md`.
+- **Hunk table, from attempt 2** (TS-18.5). Write a hunk table of the task's
+  whole change against its base into the mapper's start record. Run
+  `git add --intent-to-add` on the new files under `<touches>`, then
+  `git diff <base> -- <touches>`. Write one row per hunk, `H1`, `H2`, ... in
+  diff order, with the file and its line range `<c>-<c+d-1>` from the `+c,d`
+  of its `@@` line. A hunk with an empty `+` side gives its `-` range, written
+  `old <a>-<b>`. A binary file gives `binary` in place of the range, and a
+  change of mode only gives `mode`. Give the start record's path in the
+  dispatch (TS-23.4).
+- **After a failed check**, also give that `checks-<n>.md` path, and its
+  `-rerun` file if there is one. After a failed empty-change check, the start
+  record also says that a change is required (TS-8.15, TS-7.6).
+- **Second map.** On return, from attempt 2, compare the map's `## Hunks`
+  with the table. If a hunk is missing, dispatch the mapper again before any
+  worker, in the same attempt, with a fresh start record holding the same
+  table, the missed hunk IDs and the output path `map-<n>-2.md`, and append a
+  second `mapped` line. `map-<n>.md` is never rewritten (TS-7.4). If the
+  second map is complete it is the map the worker packet uses.
+- **Map-wrong restart.** If the second map still misses a hunk, its `mapped`
+  line's result is `map-<n>-2.md; incomplete: <hunk IDs>; map-wrong restart`,
+  and the attempt ends there, with no worker, checks or review. A map that
+  says no change after a failed empty-change check also ends the attempt as a
+  restart, with the result
+  `map-<n>.md; no change after a failed empty-change check; map-wrong restart`.
+  Either restart counts toward the cap of two (TS-18.3), and the stall guard
+  ignores it (TS-23.8). If the task already had two map-wrong restarts,
+  append `blocked` instead and go to step 15. The task joins a later round,
+  where its next attempt starts at step 3 on the same rung.
+- **An empty change** is a map that says no change (`plans.md`), with
+  `git diff <base> -- <touches>`, after the intent-to-add, printing nothing.
+  It goes to step 4, which dispatches no worker. Without a map stage the skip
+  never applies (TS-8.15).
+
+Record: the driver appends `mapped`, actor the mapper, file `map-<n>.md` (or
+`map-<n>-2.md` for a second map).
 
 ### Step 4. Render the worker packet
 
@@ -517,6 +744,12 @@ the driver's invocation), linked from the record; never a `preflight-*` or any
 other name, in either mode.
 Record: the driver appends `packet-rendered`, file `worker-packet-<n>.md`
 or the selected replacement. A replacement selection leaves `state` unchanged.
+
+For an empty change, render the packet as usual and do not dispatch it: append
+`packet-rendered` with the result
+`worker-packet-<n>.md; empty change, no worker dispatched`, skip steps 5 and
+6, and go to step 7. The check-runner takes the checks from that packet, so
+every attempt has a worker packet (TS-8.15).
 
 ### Step 5. Dispatch the worker
 
@@ -570,10 +803,16 @@ repeat cannot repair an omitted start; disclose the omission as that reference
 directs. In workflow mode the check-runner's start record names the worker
 packet and says that this is the first run (step 16: the second run).
 
-- Command checks run on every attempt.
-- Scenario checks: on attempt 1, all of them. On a later attempt, first
-  only those that failed on the previous attempt; when those pass, all of
-  them once, before review (TS-8.12).
+- Selection (TS-8.12). Command checks run on every attempt. Scenario checks:
+  on attempt 1, all of them. On a later attempt, first only those that failed
+  on the previous attempt; when those pass, all of them once, before review.
+- Order (TS-8.14). Run the command checks first, then the scenario checks,
+  then the live rows. A live row is a scenario check, or one batch of it, that
+  spends a subscription account's allowance, such as a TEST-S64 batch.
+- After a failed command check, run no scenario check and no live row. After
+  a failed scenario check, run no live row. Write each such check in
+  `checks-<n>.md` as `not run: an earlier check failed`. A check not run is
+  neither passed nor failed, and runs on the next attempt under TS-8.12.
 
 If a required check cannot run on its required host, leave it pending, not
 passed or failed. Stop the task before review and approval, preserve its
@@ -595,7 +834,7 @@ stop before review or approval, even if another check failed.
 
 Then:
 
-- Every check passed: the task goes on to review (steps 9 to 11).
+- Every check passed: the task goes on to review (steps 9 to 11), except a declared empty change, which goes to step 13 with no review (see below).
 - A check failed, sequential round: the failed check stands.
 - A check failed, parallel round: the failure may come from a sibling
   task's unfinished change, so it does not stand yet. The task waits for
@@ -605,6 +844,13 @@ A failed check that stands skips review: render no reviewer packet and
 dispatch no reviewer. It is a `request-changes` round whose finding is the
 failed check (TS-8.11), and the task's outcome step is step 14.
 
+An empty change (step 4) takes the same step with the check-runner given the
+rendered packet. If every check passed, the outcome step is step 13, with no
+review; in a round where step 12 runs, it comes after step 12. If a check
+failed, it is a failed check under TS-8.11, and the `changes-requested` line
+also says that the map said no change was needed. That attempt counts toward
+`revisions` and the stall guard (TS-8.15, TS-17.6).
+
 Each check's result follows its exit status, as the task record reference's
 field 6 says (TS-7.10).
 
@@ -612,7 +858,8 @@ In every case the round continues with step 8.
 
 ### Step 8. Find unattributed changes
 
-Once per round, when step 7 is done for every task that went on from step 6.
+Once per round, when step 7 is done for every task that went on from step 6
+and for every empty-change task, which skips step 6.
 List every path that differs from the commit the tree is
 at, untracked files included:
 
@@ -635,7 +882,7 @@ Record: nothing here; step 12 records each path.
 
 ### Step 9. Render the reviewer packet
 
-Only for a task whose every check passed. Write `reviewer-packet-<n>.md`
+Only for a task whose every check passed and whose change is not a declared empty change (TS-8.15). Write `reviewer-packet-<n>.md`
 exactly as `${CLAUDE_PLUGIN_ROOT}/references/packets.md`, "Reviewer packet",
 says, with these from step 8:
 
@@ -667,6 +914,15 @@ dispatch a stale packet. Dispatch with the authoritative valid reviewer packet f
 Dispatch each entry of the profile's `review.reviewers` separately, on its
 own model and effort and with its own start record (TS-7.6), all sharing
 `reviewer-packet-<n>.md`. Each writes only `review-<n>-<focus>.md`.
+
+On a revision, the previous attempt may have ended on a review whose only
+`request-changes` verdicts came under the `correctness` focus, with every
+`spec-fit` review approving. Then dispatch one reviewer, with focus `all`, on
+the binding of the profile's correctness reviewer, in place of the profile's
+reviewers; it writes `review-<n>-all.md` (TS-17.13). After any other
+`request-changes`, a failed check included, and on attempt 1, dispatch the
+profile's reviewers. A profile whose only reviewer has focus `all` is
+unaffected.
 
 Record: as each reviewer returns with a complete review, the driver appends
 `reviewed`, actor that reviewer, file `review-<n>-<focus>.md` with its
@@ -736,11 +992,16 @@ For a task whose result is `approve`, in this order:
      produce gap entries.
 5. Record: append `approved`, naming the commit's short hash under
    `per-task`, or `not committed` under `none`. For a task whose change
-   is empty the line says `no change, not committed`, under either rule.
+   is empty the line says `no change, not committed`, under either rule. For
+   an empty change the map declared, whose checks passed, the result is
+   `empty change, no worker or review; no change, not committed` (TS-8.15).
 
 The line comes last so that a record with `state: approved` and no
 `approved` line marks an approval that was interrupted. "At the start of
 every run" finishes it.
+
+Under `driver: orchestrator`, return to the session after this step
+(TS-19.12).
 
 ### Step 14. Request changes: limits, stall guard, ladder
 
@@ -789,7 +1050,13 @@ acts"), or a blocked task (steps 6, 12 and 14).
 3. Escalate as `${CLAUDE_PLUGIN_ROOT}/references/escalation.md` says. It
    defines who decides (the operator, or the decider in an autonomous run),
    when the driver must stop and return to the session, and what the
-   decider may choose.
+   decider may choose. Before escalating:
+   - apply the escalation reference's stop conditions (TS-20.10);
+   - for a `blocked` stall, classify it from the repeated findings of the
+     reviews as `documentation wording`, `map coverage` or `other`, and write
+     the class in the `blocked` line's result and in the decider's question;
+   - the plan-length question and the question of step 1 item 4 always go to
+     the operator (TS-18.7, TS-19.13).
 4. Record the answer or decision:
    - From the operator: the session that asked appends `answered` to the
      task record, with the question and the answer, or the decision on a
@@ -820,7 +1087,8 @@ For the tasks left waiting in step 7, after step 12.
 
 When: once every other task of the round is settled. A task is settled
 when it is approved (and committed, under `per-task`), sent back,
-questioned, blocked, or itself waiting for a second run (TS-19.8).
+questioned, blocked, ended at a map-wrong restart (TS-18.3, TS-18.5), or
+itself waiting for a second run (TS-19.8).
 
 What: run each failed check of each waiting task once more. If several
 tasks are waiting, run all their failed checks together in one pass, in
@@ -900,7 +1168,7 @@ task-record, hosts and escalation references.
 
 **Run context.** The run skill passes it as the Workflow `args` JSON value:
 working tree, project directory, asked tasks, stop instruction, autonomy and
-allowance, run start time, the frozen profile source path, digest, version,
+allowance with its source, the plugin root path, run start time, the frozen profile source path, digest, version,
 host, selected bindings and binding sources, and `driverOptions`: `model` (the
 configured full ID) and `effort` of the workflow's orchestrator binding
 (TS-17.10; `workflow_driver_execution` under `driver: session`,
@@ -945,9 +1213,10 @@ missing binding (TS-17.10). `dispatch` needs a non-empty `dispatches`, and
 `task`, `role`, `focus` (reviewers), `agentType` (the registered Claude subagent
 type `planar:<agent>`, never the bare name; `hosts.md`, "Claude dispatch
 identity"), `model` (the configured full ID), `effort`, `packet`, `startRecord`
-(null for the planner, the mapper and the final check, which get none) and
-`prompt`, the wording of `packets.md`, "Dispatch", with the packet path and the
-start record path (TS-23.4). A reply whose `dispatches` is not a non-empty
+(null for the planner, for the mapper on attempt 1 and for the final check,
+which get none; the mapper from attempt 2 carries its path) and `prompt`, the
+role's template from "Dispatch templates", with its slots filled (TS-23.4,
+TS-23.16). A reply whose `dispatches` is not a non-empty
 array, or whose entry lacks `task`, `role`, `agentType` or `prompt`, does not
 match the schema and is an incomplete step. Any status but `dispatch` ends the
 script and goes to the run skill.
