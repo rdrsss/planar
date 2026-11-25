@@ -2,7 +2,8 @@
 
 The single definition of the traceability rules, the spec review focuses and
 lenses, and the spec review report format. Implements PRD-R36, PRD-R37 and
-PRD-R38, TS-5.5 and TS-22, and layout entry LAY-1.5.12. Follow it whenever you
+PRD-R38, TS-5.5, TS-7.9, TS-22 (including TS-22.6 and TS-22.7), and layout
+entry LAY-1.5.12. Follow it whenever you
 run the traceability check or write or read a spec review. The spec files and
 their IDs are defined in ${CLAUDE_PLUGIN_ROOT}/references/specs.md, and the
 settings that name the reviewers in ${CLAUDE_PLUGIN_ROOT}/references/settings.md
@@ -62,15 +63,22 @@ This is distinct from the gap log, which is about missing tooling.
 
 ### consistency
 
-Whether the five specs agree with each other, and whether what the
-traceability check passed is real coverage. The reviewer reports:
+Whether the five specs agree with each other, and with the task list, and
+whether what the traceability check passed is real coverage. The reviewer
+reports:
 
 - contradictions between the five specs;
 - a requirement the tech spec does not implement;
 - a tech-spec part no task builds;
 - task order that cannot work;
 - whether each named check could fail if the requirement it covers were not
-  met.
+  met;
+- for an amended set, a table of every added or changed section of the tech
+  spec, layout and testing spec against the open (unticked) task whose `cites`
+  carry it, or the gap entry or no-task reason that accounts for it (TS-22.6).
+  The sections come from the change-log entries the reviewer is given, or from
+  the change log in `context.md` when it reviews the whole set. A changed
+  section that no open task builds and nothing accounts for is a blocker.
 
 ### feasibility
 
@@ -78,9 +86,14 @@ Whether it can be built as written. The reviewer reports:
 
 - steps that cannot be done as written;
 - every factual claim about the platform or the codebase that is marked as an
-  assumption or has no source, each as `spike: <what to try>`.
+  assumption or has no source, each as `spike: <what to try>`;
+- every unsettled spike that an open task depends on, naming the task.
 
-An unrun spike that a task depends on means `request-changes`.
+An observation from a run note, a brief or a chat, not yet probed, is not a
+source for a spec claim: it stays a `spike:` or an assumption until a probe
+settles it (TS-22.7). An unrun spike that a task depends on means
+`request-changes`, and an unsettled spike that an open task depends on blocks
+approval until it is settled or the task no longer depends on it.
 
 ## Lenses
 
@@ -102,8 +115,10 @@ in its subject says so and approves.
 
 Every finding cites section IDs, is ranked blocker, should-fix or note, and
 says what would settle it (TS-22.4). A reviewer approves when it has no blocker
-and its should-fix items can be handled as amendments. A `gap` row and an unrun
-spike that a task depends on are blockers.
+and its should-fix items can be handled as amendments. These are blockers: a
+`gap` row; an unrun spike that a task depends on; a changed section that no
+open task builds and nothing accounts for (TS-22.6); and an unsettled spike
+that an open task depends on (TS-22.7).
 
 ## Later rounds
 
@@ -129,12 +144,22 @@ order:
    the item out, or reads `gap` or `deferred`. Then `## Not asked for` and
    `## Questions the specs should have asked`, each a list or "None.".
 4. For `consistency` (and `all`), `## Consistency`: the items above, or "None.".
+   For an amended set it holds the table of changed sections, with the columns
+   `Section`, `Change` and `Open task or reason`; the last column names the open
+   task that builds the section, or the gap entry or no-task reason, or reads
+   `unaccounted`. For a set that is not amended the table is "None.".
 5. For `feasibility` (and `all`), `## Feasibility`: the items above, with each
-   assumption as `spike: <what to try>`, or "None.". For a lens, the section
+   assumption as `spike: <what to try>` and each unsettled spike followed by the
+   open task that depends on it, or "None.". For a lens, the section
    is named for the lens and says so when it finds nothing in its subject.
 6. `## Findings`: one bullet per finding, or "None.", as
    `- **F<k>** (<blocker|should-fix|note>) cites: <ID>. <what is wrong>. Settled by: <what would settle it>.`
    IDs run `F1`, `F2`, ... within the report, most serious first.
+
+Any date or time a report states is read with `date -u` in the shell command
+that writes the report, by the forms in
+`${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times (TS-7.9)"), never
+typed (TS-7.9).
 
 The last two lines are the verdict and the status line, in that order:
 

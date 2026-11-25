@@ -12,7 +12,8 @@ to it. Follow that contract for all subsequent resource resolution and
 dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
-Implements PRD-R7 (gap log) and TS-12 (gap log). A gap is a step that would
+Implements PRD-R7 (gap log), PRD-R35 (the clock rule for dates written in the project's files),
+TS-12 (gap log) and TS-7.9 (clock times). A gap is a step that would
 have been safer, faster or simpler with an engine, a database or a compiled
 format. You record the gap and the evidence for it. You do not build the
 tooling, and you do not propose building it here.
@@ -59,7 +60,10 @@ Then append, after a blank line, exactly this form:
 ```
 
 - The heading is `### G-<n>` and a short title of the gap.
-- `date` is today, from `date +%Y-%m-%d`.
+- `date` is today, read by `date -u +%Y-%m-%d` in the shell command that
+  appends the entry, never typed and never from a local `date` (TS-7.9; the
+  forms are in "Times (TS-7.9)" of
+  `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`).
 - `step` is the step the gap arose in: a spec section ID (`TS-7.2`), a check
   or scenario ID, or a task ID, as the operator or caller gave it. If none
   was given, write `not stated`.
@@ -82,16 +86,24 @@ text, because it would end the heredoc early. The blank line after the first
 line keeps the entry apart from the one before it:
 
 ```sh
-cat >> "<project directory>/gaps.md" <<'PLANAR_GAP_ENTRY'
+{
+  cat <<'PLANAR_GAP_ENTRY'
 
 ### G-<n> <title>
-- date: <YYYY-MM-DD>
+PLANAR_GAP_ENTRY
+  printf -- '- date: %s\n' "$(date -u +%Y-%m-%d)"
+  cat <<'PLANAR_GAP_ENTRY'
 - step: <step>
 - what happened: <text>
 - cost: <text>
 - what would have helped: <text>
 PLANAR_GAP_ENTRY
+} >> "<project directory>/gaps.md"
 ```
+
+The `- date:` line comes from `printf --`, because a format that starts with
+`-` is read as an option by `bash` and `sh`. Text that may hold `%` never goes
+into a `printf` format; it stays in the quoted heredocs.
 
 Never use an unquoted heredoc (`<<PLANAR_GAP_ENTRY`) or `echo` with double quotes for the
 entry. Entries are appended and never edited:

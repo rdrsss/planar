@@ -12,8 +12,9 @@ to it. Follow that contract for all subsequent resource resolution and
 dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
-Provenance: implements PRD-R1, PRD-R2, PRD-R3, PRD-R4, PRD-R5 and PRD-R6;
-PRD-Q21; TS-3.3, TS-21.3, TS-5 (TS-5.1, TS-5.2, TS-5.4) and TS-22.3; layout entry LAY-1.3.2.
+Provenance: implements PRD-R1, PRD-R2, PRD-R3, PRD-R4, PRD-R5, PRD-R6,
+PRD-R14 and PRD-R35; PRD-Q21; TS-3.3, TS-6.5, TS-7.9, TS-21.3, TS-21.7,
+TS-5 (TS-5.1, TS-5.2, TS-5.4) and TS-22.3; layout entry LAY-1.3.2.
 The plugin's references are the definitions and are not repeated here: read
 the files named below in full and follow them exactly.
 
@@ -53,7 +54,9 @@ before the edit: make the edit and its change-log entry in `context.md`
 must re-run the ID check and that the `review` skill asks, after that check,
 for sign-off or full review; no answer is a full review (PRD-Q21, TS-21.3).
 Writing the amendment entry and digests, and the sign-off or full-review step,
-belong to the `review` skill.
+belong to the `review` skill. An amendment that changes a task's `cites` or
+`checks`, or records a decision on the order of work, follows the
+re-derivation rule of step 3 in the same edit (TS-21.7).
 
 ## 2. Gather context (PRD-R1)
 
@@ -74,7 +77,13 @@ the format is "`context.md`" in
   the operator's statement is the source.
 - Record each operator decision as a new numbered entry with its date. Never
   renumber and never edit an earlier decision: add a later one that
-  supersedes it.
+  supersedes it. Read the date with `date -u +%Y-%m-%d` in the shell command
+  that writes it, never typed (TS-7.9). Write the entry with the fixed
+  placeholder `PLANAR_DATE` in place of the date, then replace it by the form
+  `t=$(date -u +%Y-%m-%d) perl -pi -e 's/PLANAR_DATE/$ENV{t}/' <file>` that
+  "Times (TS-7.9)" of `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`
+  gives for a field changed in place. The placeholder never stays in the
+  file.
 
 Ask the operator when the work is unclear enough that the specs would be
 guesses, and end your reply. Otherwise go on and mark what remains unknown as
@@ -105,15 +114,37 @@ When the operator asks for all five specs, draft them one after another in
 the order above, and do not stop between them unless a question needs the
 operator.
 
+When you change a task's `cites` or `checks` in `tasks.md`, or record a
+decision on the order of work, re-derive that task's `touches` and `after` in
+the same edit (TS-21.7). `touches` gains every path the changed sections and
+checks need, including the project's documentation wherever a check common to
+all tasks requires it to agree with the change (in Planar's own project,
+`docs/architecture.md` and `docs/methodology.md` under TEST-I3). An ordering
+decision becomes an `after` edge in the entry and in both dependency graphs,
+the complete graph and any subset overview that shows the task (TS-6.5,
+PRD-R14). A task whose `cites` or `checks` changed without this
+re-derivation is unfinished.
+
 After each spec is written, append one change-log entry to `context.md`: the
-date and time (from `date -u +%Y-%m-%dT%H:%MZ`), the section IDs you added or changed, and one line saying why, citing
-the decision number where there is one (TS-3.3, TS-22.5).
+date and time, the section IDs you added or changed, one line saying why,
+citing the decision number where there is one, and what you re-derived, by
+task and field, when the rule above applied (TS-3.3, TS-22.5, TS-21.7). The
+change log is the last section of `context.md`, so write the entry by a shell
+command, not by `Write` or `Edit`, by the append form of "Times (TS-7.9)" in
+`${CLAUDE_PLUGIN_ROOT}/references/task-record.md` (TS-7.9). An entry is a
+bullet (`- <date and time>: ...`): the bullet and time come from
+`printf -- '- %s: ' "$(date -u +%Y-%m-%dT%H:%MZ)"`, and the text from a quoted
+heredoc after it, all inside one `{ ...; } >> context.md`. Write `printf --`,
+never `printf '- %s: '`: a format that starts with `-` is read as an option by
+`bash` and `sh` (exit 2, nothing written), the same reason as in the `gap`
+skill.
 
 ## 4. Record answers
 
 When the operator answers an open question, move it from "Open questions" to
 "Answered questions" in its spec as the conventions reference says: the
-answer, its date and the ID of the section that implements it. If the answer
+answer, its date and the ID of the section that implements it. Read the date
+as step 2 says for a decision, with the placeholder form, never typed. If the answer
 is a decision that other specs cite, also add it to the decisions list in
 `context.md`. Change the sections the answer affects, and log the change as
 in step 3.

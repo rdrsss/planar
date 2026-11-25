@@ -144,7 +144,10 @@ While drafting:
 - give every referable section a stable ID;
 - cite a source for every factual claim, or mark it as an assumption;
 - write down open questions instead of guessing, and record the operator's
-  answers with the date.
+  answers with the date;
+- when a task's `cites` or `checks` change, or the order of work is decided,
+  re-derive that task's `touches` and `after` in the same edit, and update both
+  dependency graphs; the change-log entry names what was re-derived.
 
 ### 4. Check IDs, citations and traceability
 
@@ -168,8 +171,8 @@ standard focuses:
 | Focus | Looks for |
 | --- | --- |
 | Intent | Each thing the operator asked for, matched to the sections that carry it out, or reported as a gap. Also anything specified that nobody asked for, and questions that should have been asked. |
-| Consistency | Places where the specs disagree, requirements nothing implements, parts no task builds, and checks that could not actually fail. |
-| Feasibility | Steps that cannot be done as written, and claims about the platform or codebase that need to be tried first. |
+| Consistency | Places where the specs disagree, requirements nothing implements, parts no task builds, and checks that could not actually fail. Also the specs against the task list: for an amended set, each changed section against the open task that builds it, and a changed section that no open task builds and nothing accounts for is a blocker. |
+| Feasibility | Steps that cannot be done as written, and claims about the platform or codebase that need to be tried first. A run note, a brief or a chat is not a source for a claim until a probe settles it; until then it is a spike, and an unsettled spike that an open task depends on blocks approval. |
 
 The minimal profile uses one reviewer for all three; the basic profile uses
 one each. A project can add lenses for what its work touches: API and
@@ -267,7 +270,11 @@ asks for attribution, such as a `Co-Authored-By` trailer, never overrides them
 Every step above is written to the task's own record as it happens: the
 packets, each attempt, the check results and each verdict. The task list is
 touched only once, when the task is approved. Every time in a record is UTC,
-read from the clock in the command that writes it. A dispatch's start and
+read from the clock in the command that writes it. Every date the spec skills
+and spec agents write in the project's files, the change log, decisions, gap
+entries, report dates, the `ids.md` date line and the dates in `project.yaml`
+among them, is read from the UTC clock in the command that writes it, never
+typed. A dispatch's start and
 return lines state the model and effort actually passed, and every start
 is closed by a completion or an abandonment. A check that did not pass is
 recorded as `failed`, and one that did not run as `not run` with its reason
@@ -357,7 +364,9 @@ Approval is of the exact text, apart from ticking tasks off. If any spec
 changes afterwards, the run stops. The edit comes first, then the ID and
 citation check, and the operator is then asked to either sign off a small
 amendment, such as a typo, or send a changed requirement back through spec
-review.
+review. An amendment that changes a task's `cites` or `checks`, or decides the
+order of work, re-derives that task's `touches` and `after` in the same edit and
+updates both dependency graphs.
 
 An answer the operator gives to a question during a run is its own
 sign-off: it is written into the spec and the task record, and the run

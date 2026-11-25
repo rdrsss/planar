@@ -12,8 +12,8 @@ to it. Follow that contract for all subsequent resource resolution and
 dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
-Implements PRD-R20 (ID and citation check) and PRD-R37 (traceability), with
-TS-4.8 (project directory paths), TS-5.3 (ID index), TS-5.5 (traceability), TS-17.11 (version-2 keys), TS-21.3 (amending), TS-10 and
+Implements PRD-R20 (ID and citation check), PRD-R35 (the clock rule for dates written in the project's files) and PRD-R37 (traceability), with
+TS-4.8 (project directory paths), TS-5.3 (ID index), TS-5.5 (traceability), TS-7.9 (clock times), TS-17.11 (version-2 keys), TS-21.3 (amending), TS-10 and
 TS-11.5; layout entry LAY-1.3.3. The formats are defined in the references
 named below, which you read and follow; they are not restated here.
 
@@ -75,14 +75,35 @@ backend payload or model observation.
 1. Update `ids.md`, which only this skill writes, in the form
    `${CLAUDE_PLUGIN_ROOT}/references/conventions.md` gives ("ID index"): keep
    the heading `# IDs issued`, rewrite the second line as ``Date: <date>.
-   Report: `reviews/spec-check-<n>.md`.`` with the date from
-   `date +%Y-%m-%d`, add each new ID as `live` (the report lists each with its file), set a
+   Report: `reviews/spec-check-<n>.md`.`` with the date read by
+   `date -u +%Y-%m-%d` in the shell command that writes it, never typed and
+   never from a local `date` (TS-7.9): the in-place form that "Times (TS-7.9)"
+   of `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` gives, applied to the
+   whole line so that it names the new report as well as the date:
+
+   ```sh
+   t=$(date -u +%Y-%m-%d) r='reviews/spec-check-<n>.md' perl -pi -e 's/^Date: .*/Date: $ENV{t}. Report: `$ENV{r}`./' ids.md
+   ```
+
+   If an existing `ids.md` has no `Date:` line, write one after the heading
+   in the same way, with the date read in the command that writes it:
+
+   ```sh
+   t=$(date -u +%Y-%m-%d) r='reviews/spec-check-<n>.md' perl -pi -e '$_ .= "Date: $ENV{t}. Report: `$ENV{r}`.\n" if /^# IDs issued/' ids.md
+   ```
+
+   Add each new ID as `live` (the report lists each with its file), set a
    section that is now a withdrawn stub to `withdrawn`, and never delete or
    reorder an existing line. If `ids.md` does not exist, create it with every
    ID defined in the specs as `live`, except an ID whose definition is a
-   withdrawn stub, which is `withdrawn`, using shell commands to collect them.
+   withdrawn stub, which is `withdrawn`, using shell commands to collect them,
+   and write its date line with `printf` in the command that creates it, from
+   `date -u +%Y-%m-%d` (TS-7.9).
 2. Set `spec_set.status` to `checked` and `spec_set.checked` to the date and
-   the report path in `project.yaml`, unless the status is `approved`. An
+   the report path in `project.yaml`, the date read by `date -u +%Y-%m-%d` in
+   the command that writes it, by the environment form of "Times (TS-7.9)", for
+   example `t=$(date -u +%Y-%m-%d) r=reviews/spec-check-<n>.md perl -pi -e
+   's/^  checked: .*/  checked: $ENV{t}, $ENV{r}/' project.yaml`, unless the status is `approved`. An
    approved set keeps its status: a check does not change it (TS-21.3). Tell
    the operator that the choice between sign off and full review is next, as
    "Amending an approved spec set" in

@@ -1,7 +1,7 @@
 # Discovery and amendment coordination
 
-Implements PRD-R49 and TS-26 (TS-26.1 to TS-26.5), layout entries LAY-9.1
-to LAY-9.3. This is a manual, engine-free workflow; there is no watcher or
+Implements PRD-R49, TS-7.9, TS-21.7 and TS-26 (TS-26.1 to TS-26.5), layout
+entries LAY-9.1 to LAY-9.3. This is a manual, engine-free workflow; there is no watcher or
 semantic rewriting. Follow the host contract in
 `${CLAUDE_PLUGIN_ROOT}/references/hosts.md` and project resolution in
 `${CLAUDE_PLUGIN_ROOT}/references/project.md` and
@@ -20,7 +20,11 @@ creating one, search existing records for the same request or discovery and
 resume the matching record; do not duplicate it or its downstream tasks. The
 coordinator owns this record, not operator settings, `ids.md`, approval digests,
 or canonical task records. Preserve earlier evidence and decisions; append
-updates with dates and sources rather than erasing history.
+updates with dates and sources rather than erasing history. Every date or time
+the record holds, its date and each appended update's, is read with `date -u`
+in the shell command that writes it, by the forms in
+`${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times (TS-7.9)"), and is
+never typed (TS-7.9).
 
 Record a title, local ID, status, owner, date, originating task/run or operator
 request, evidence with locations, requested behavior, affected IDs, and the
@@ -41,7 +45,17 @@ owner/task, and remaining action. Cover each of these areas explicitly:
 
 - PRD and acceptance; tech, configuration and host; layout;
 - tests and requirement coverage, including each affected requirement's row;
-- tasks and both dependency graphs, checked against current task dependencies;
+- tasks and both dependency graphs, checked against current task dependencies.
+  A change to a task's `cites` or `checks`, or a decision on the order of work,
+  re-derives that task's `touches` and `after`, and updates both graphs. The
+  re-derivation is made by `planar:draft` in the same edit as the change.
+  `touches` gains every path the changed sections and checks need, including
+  the project's documentation wherever a check common to all tasks requires it
+  to agree with the change (in Planar's own project, `docs/architecture.md` and
+  `docs/methodology.md` under TEST-I3), and an ordering decision becomes an
+  `after` edge in the entry and in both graphs. A task whose `cites` or `checks`
+  changed without that re-derivation is unresolved and blocks a
+  propagation-complete claim (TS-21.7);
 - references, skills and agents; README, AGENTS and examples;
 - packaging and replication; migration of existing projects and data;
 - active plans, unfinished packets and maps, and consumed and unconsumed gates.

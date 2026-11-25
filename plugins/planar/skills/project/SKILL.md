@@ -12,9 +12,9 @@ to it. Follow that contract for all subsequent resource resolution and
 dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
-Provenance: implements PRD-R14, PRD-R17, PRD-R21, PRD-R22, PRD-R25 and
-PRD-R26; TS-3.1, TS-3.3, TS-3.4, TS-3.5, TS-4.1, TS-4.2, TS-4.3, TS-4.5,
-TS-4.6 and TS-6.3; layout entry LAY-1.3.1.
+Provenance: implements PRD-R14, PRD-R17, PRD-R21, PRD-R22, PRD-R25, PRD-R26
+and PRD-R35; TS-3.1, TS-3.3, TS-3.4, TS-3.5, TS-4.1, TS-4.2, TS-4.3, TS-4.5,
+TS-4.6, TS-6.3 and TS-7.9; layout entry LAY-1.3.1.
 The plugin's references are the definitions and are not repeated here: read
 the files named below in full and follow them exactly.
 
@@ -114,8 +114,9 @@ two files in it, in the formats of the sections "`project.yaml`" and
 "`context.md`" of `${CLAUDE_PLUGIN_ROOT}/references/project.md` (TS-3.1,
 TS-3.3). Take each value from here:
 
-- `project.yaml`: `name` and `naming` from step 3; `created` from
-  `date +%Y-%m-%d`; `repository.path` and `repository.remote` from step 2
+- `project.yaml`: `name` and `naming` from step 3; `created` read by
+  `date -u +%Y-%m-%d` in the shell command that writes it, never typed and
+  never from a local `date` (TS-7.9); `repository.path` and `repository.remote` from step 2
   (no remote key when there is none); `spec_set` as the reference gives it
   for a new project, with `spec_lenses` empty: `project` never fills it,
   and never copies lenses from settings.
@@ -125,7 +126,12 @@ TS-3.3). Take each value from here:
   statement.
 
 Write with quoted heredocs (`<<'PLANAR_CONTEXT'`) so that backticks and `$`
-in the operator's words are kept as they are. Create no other file: no
+in the operator's words are kept as they are. Write `project.yaml` with a
+quoted heredoc that holds `created: 0000-00-00` as a placeholder, then set the
+date in the next command by the in-place form that "Times (TS-7.9)" of
+`${CLAUDE_PLUGIN_ROOT}/references/task-record.md` gives for the pattern
+`^created: `, which reads `date -u +%Y-%m-%d` in that same command. The
+placeholder never stays in the file. Create no other file: no
 `worktrees/`, no scratch, no spec, no `ids.md`, and nothing in the repository or in
 `<home>` outside the project directory. Never write replication copies; the
 settings' `replication` is used by later steps.

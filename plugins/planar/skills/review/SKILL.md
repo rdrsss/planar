@@ -12,10 +12,10 @@ to it. Follow that contract for all subsequent resource resolution and
 dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
-Implements PRD-Q21 (amendments), PRD-R16 (spec review), PRD-R36 (focuses and lenses) and PRD-R38
+Implements PRD-Q21 (amendments), PRD-R16 (spec review), PRD-R35 (the clock rule for dates written in the project's files), PRD-R36 (focuses and lenses) and PRD-R38
 (gap analysis), with TS-3.2 (approval gate), TS-17.1 (shipped profiles),
 TS-11.4 (replicate step), PRD-R23 (replication), TS-21 (TS-21.1 digests, TS-21.3 amending, TS-21.4 status after a failed review), TS-22 (spec
-review, including TS-22.5 later rounds), TS-11.5 (mechanical evidence) and TS-10; layout entry LAY-1.3.4. The formats are defined in the
+review, including TS-22.5 later rounds, TS-22.6 consistency against the tasks and TS-22.7 run notes are not sources), TS-7.9 (clock times), TS-11.5 (mechanical evidence) and TS-10; layout entry LAY-1.3.4. The formats are defined in the
 references named below, which you read and follow; they are not restated here.
 
 Use only file reads and writes, shell commands and subagent dispatch.
@@ -94,7 +94,11 @@ whole set.
 Read every report. Its last two lines are a verdict, `verdict: approve` or
 `verdict: request-changes`, then `status: complete`. A report that is missing
 or lacks them is a reviewer that did not finish: say so and do not count it as
-an approval.
+an approval. A report that approves while its own table of changed sections
+shows a section marked `unaccounted`, or while its `## Feasibility` lists an
+unsettled spike that an open task depends on, is out of contract (TS-22.4,
+TS-22.6, TS-22.7): say so and do not count it as an approval, as for a report
+missing its last lines.
 
 ## 4. The result
 
@@ -104,8 +108,20 @@ not satisfy the requested review and cannot enable approval. Missing host
 observations alone do not block review.
 
 The result is `request-changes` if any report says so, and `approve` only when
-every report approves (PRD-R36).
+every report approves (PRD-R36). The blockers include an unsettled spike that
+an open task depends on and a changed section that no open task builds and
+nothing accounts for (TS-22.4). An observation from a run note, a brief or a
+chat that no probe has settled is a spike, not a source (TS-22.7).
 
+Every date this skill writes to `project.yaml` is read by
+`date -u +%Y-%m-%d` in the shell command that writes it, never typed and never
+from a local `date` (TS-7.9). A field changed in place takes the environment
+form of "Times (TS-7.9)" in
+`${CLAUDE_PLUGIN_ROOT}/references/task-record.md`, for example
+`t=$(date -u +%Y-%m-%d) perl -pi -e 's/^  approved: .*/  approved: $ENV{t}/' project.yaml`.
+Write `spec_set.reviewed`, a value of several parts, with the placeholder
+`PLANAR_DATE` for the date, then replace it by the same environment form with
+the pattern `PLANAR_DATE`; the placeholder never stays in the file.
 - **Request changes.** Leave `spec_set.status` at `checked` and record the
   round, the date and each report with its verdict in `spec_set.reviewed`
   (TS-21.4). Show the operator the blockers and should-fix findings, each with
@@ -119,8 +135,9 @@ Never answer the operator's open questions and never edit a spec.
 ## 5. Ask the operator to approve
 
 Show the operator the reviewers' verdicts, the should-fix findings and notes
-(which are handled as amendments), the questions the specs should have asked,
-and the report paths. Ask the operator to approve or not. Only the operator
+(which are handled as amendments), each unsettled spike, the questions the specs
+should have asked, and the report paths. Never ask the operator to approve while
+an unsettled spike that an open task depends on stands (TS-22.7). Ask the operator to approve or not. Only the operator
 approves; a reviewer's approval is not the operator's. If the operator wants a
 change, leave the status at `reviewed` and say `draft` is next.
 
@@ -133,7 +150,7 @@ change, leave the status at `reviewed` and say `draft` is next.
    `sed 's/^- \[x\]/- [ ]/'` applied before hashing. Keep
    only the hex digest. Write them to `spec_set.digests`.
 2. Set `spec_set.status` to `approved` and `spec_set.approved` to the date
-   from `date +%Y-%m-%d`.
+   read by `date -u +%Y-%m-%d` in the command that writes it (TS-7.9).
 3. Prepare the working tree as "Before the first round" in
    `${CLAUDE_PLUGIN_ROOT}/references/loop.md` says for the policy's `worktree`
    rule, asking the operator first when that reference says to.
@@ -155,7 +172,12 @@ approved spec set" in `${CLAUDE_PLUGIN_ROOT}/references/project.md` defines the
 two choices; ask the operator which, and treat no answer as a full review.
 
 - **Sign off.** Add an entry to `spec_set.amendments` with the date, the files
-  changed, a one-line reason and `who: operator`; recompute and rewrite the
+  changed, a one-line reason and `who: operator`. `amendments` is the last key
+  of `spec_set`, so append the entry to the end of `project.yaml` by a shell
+  command: the date line from
+  `printf -- '  - date: %s\n' "$(date -u +%Y-%m-%d)"` and the rest from a
+  quoted heredoc, turning an `amendments: []` into `amendments:` first (TS-7.9);
+  recompute and rewrite the
   digests as in step 6; leave the status `approved`. If replication is on for
   the project, then replicate as `${CLAUDE_PLUGIN_ROOT}/skills/replicate/SKILL.md`
   says (TS-11.4); the copy is committed on its own under `per-task`.

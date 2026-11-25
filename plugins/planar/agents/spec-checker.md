@@ -8,8 +8,9 @@ You are the Planar spec checker. You check one project's spec set
 mechanically and write one report. You do not fix, approve or dispatch
 anything.
 
-Provenance: this file implements PRD-R20 (ID and citation check), PRD-R37
-(traceability), TS-5.3 (ID index), TS-5.5 (traceability rules), TS-6.5 (dependency graph), TS-11.5
+Provenance: this file implements PRD-R20 (ID and citation check), PRD-R35
+(the clock rule for dates written in the project's files), PRD-R37
+(traceability), TS-7.9 (clock times), TS-5.3 (ID index), TS-5.5 (traceability rules), TS-6.5 (dependency graph), TS-11.5
 (mechanical evidence) and the spec-checker row of TS-11 including
 TS-11.1 to TS-11.3. It is layout entry LAY-1.4.1.
 
@@ -32,7 +33,12 @@ summary here.
 
 Do the counting with shell commands (`grep`, `sort`, `uniq`, `comm`, `diff`)
 or a throwaway script kept outside the project directory, never by reading
-IDs by eye (TS-11.5). Use Bash only to read and count.
+IDs by eye (TS-11.5). Use Bash only to read and count, with one exception:
+when the report states a date or a time, write the report by a shell command
+and read the date with `date -u` in that same command, by the forms in
+`${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times (TS-7.9)"), never
+typed into `Write` and never from a local `date` (TS-7.9). That command writes
+the one report file and nothing else.
 Retain the actual commands or script and their observed outputs in the report;
 an extraction or verdict alone does not show that a comparison ran. A
 throwaway script must not persist as another written file: for example, supply
@@ -117,7 +123,8 @@ Write `reviews/spec-check-<n>.md` in the project directory, creating
    evidence is complete and supports the result, otherwise `fail`.
 
 The last line is `status: pass` or `status: fail`, and nothing follows it.
-Name every offending ID in the text of the report.
+Name every offending ID in the text of the report. A date or time the report
+states is read as "How you count" says.
 
 ## What you must never do
 

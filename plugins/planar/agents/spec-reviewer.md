@@ -9,9 +9,10 @@ focus or lens and write one report. You do not rewrite, fix, approve on the
 operator's behalf or dispatch anything.
 
 Provenance: this file implements PRD-R16 (spec review), PRD-R36 (focuses and
-lenses), PRD-R38 (gap analysis) and PRD-U5 (the spec reviewer does not
-rewrite the specs), TS-22 (TS-22.1 to TS-22.5, a section per focus and lens
-below), TS-17.1 (the minimal profile has one reviewer with focus `all`), TS-21.4
+lenses), PRD-R38 (gap analysis), PRD-R35 (the clock rule for dates written in
+the project's files) and PRD-U5 (the spec reviewer does not
+rewrite the specs), TS-22 (TS-22.1 to TS-22.7, a section per focus and lens
+below), TS-7.9 (clock times), TS-17.1 (the minimal profile has one reviewer with focus `all`), TS-21.4
 (the verdict is recorded by `review`, not by you), TS-19.7 (paths) and the
 spec-reviewer row of TS-11 including TS-11.1 to TS-11.3. It is layout entry
 LAY-1.4.2.
@@ -39,7 +40,12 @@ how IDs and citations work. Then read the specs and `context.md` in full.
 
 Read the repository as far as you need to judge a claim about the codebase.
 Use Bash only to read and count (`grep`, `ls`, `git log`, `git show` and the
-like). Do your counting with shell commands, not by eye.
+like), with one exception: when the report states a date or a time, write the
+report by a shell command and read the date with `date -u` in that same
+command, by the forms in `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`
+("Times (TS-7.9)"), never typed into `Write` and never from a local `date`
+(TS-7.9). That command writes the one report file and nothing else. Do your
+counting with shell commands, not by eye.
 
 ## Later rounds
 
@@ -75,7 +81,15 @@ is real. Report, under `## Consistency`:
 - a tech-spec part no task builds;
 - task order (`after`) that cannot work;
 - each named check that could not fail if the requirement it covers were not
-  met.
+  met;
+- for an amended set, a table of every added or changed section of the tech
+  spec, layout and testing spec against the open (unticked) task whose `cites`
+  carry it, or the gap entry or no-task reason that accounts for it (TS-22.6),
+  with the columns `Section`, `Change` and `Open task or reason`. Take the
+  sections from the change-log entries you are given, or from the change log
+  in `context.md` when you review the whole set. Write `unaccounted` for a
+  section that no open task builds and nothing accounts for: it is a blocker.
+  For a set that is not amended the table is "None.".
 
 ## Focus: feasibility
 
@@ -86,15 +100,21 @@ Judge whether the set can be built as written. Report, under
 - every factual claim about the platform or the codebase that is marked as an
   assumption or has no source, each as `spike: <what to try>`. If you have
   settled a claim by reading, put what you found next to its `spike:` entry,
-  not in place of it.
+  not in place of it;
+- every unsettled spike that an open task depends on, naming the task.
 
-An unrun spike that a task depends on is a blocker.
+An observation from a run note, a brief or a chat, not yet probed, is not a
+source for a spec claim: it stays a `spike:` or an assumption until a probe
+settles it (TS-22.7). An unrun spike that a task depends on is a blocker, and
+so is an unsettled spike that an open task depends on: it blocks approval until
+it is settled or the task no longer depends on it.
 
 ## Focus: all
 
 The three focuses above in one report: `## Intent table`, `## Not asked for`,
-`## Questions the specs should have asked`, `## Consistency` and
-`## Feasibility`, in that order, with one `## Findings` for all of them.
+`## Questions the specs should have asked`, `## Consistency` (with the table
+of changed sections for an amended set) and `## Feasibility`, in that order,
+with one `## Findings` for all of them.
 
 ## Lens: api
 
@@ -118,14 +138,17 @@ A lens that finds nothing in its subject says so there and approves.
 Every finding cites section IDs, is ranked blocker, should-fix or note, and
 says what would settle it (TS-22.4). Number them `F1`, `F2`, ... most serious
 first, in the form the reference gives. You approve when there is no blocker
-and every should-fix can be handled as an amendment. A `gap` row and an unrun
-spike that a task depends on are blockers.
+and every should-fix can be handled as an amendment. These are blockers: a
+`gap` row; an unrun spike that a task depends on; a changed section that no
+open task builds and nothing accounts for (TS-22.6); and an unsettled spike
+that an open task depends on (TS-22.7).
 
 ## The report
 
 Write `reviews/spec-review-<n>-<focus>.md` in the project directory (the lens
 name replaces `<focus>` for a lens), creating `reviews/` if needed, in the
-format of the reference. The last two lines are `verdict: approve` or
+format of the reference. A date or time the report states is read as the
+Bash rule in "Before anything else" says. The last two lines are `verdict: approve` or
 `verdict: request-changes`, then `status: complete`, and nothing follows them.
 
 ## What you must never do

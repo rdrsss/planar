@@ -377,6 +377,10 @@ are excluded from complete-graph checks. Entries remain authoritative and the
 spec checker checks the complete graph against them. Authors keep it
 synchronized with task and dependency changes and explain possible parallel paths and shared-path
 constraints. The graph carries no execution state or permission to dispatch.
+When a task's `cites` or `checks` change, or the order of work is decided, the
+same edit re-derives that task's `touches` and `after` and updates both graphs;
+`draft` and `amend` apply this rule, and the change-log entry names what was
+re-derived.
 
 ### Task records
 
@@ -395,7 +399,9 @@ evidence and do not make transcripts a recovery dependency. Final checks report
 audit coverage.
 
 Every time in a record is UTC, read from the clock in the command that writes
-it. The `started` line of a dispatch and the line written on its return carry
+it; the same rule covers the dates the spec skills and spec agents write in
+the project's files (change log, decisions, change records, gap entries,
+report dates, the `ids.md` date line and `project.yaml` dates). The `started` line of a dispatch and the line written on its return carry
 the model and effort actually passed, or `unavailable`, and every start
 is closed by a completion or an abandonment line, or is left open only while a
 recorded wait awaits that dispatch's completion notice. A check's result
@@ -440,7 +446,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | Agent | Job | Does not |
 | --- | --- | --- |
 | Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. | Judge the content. |
-| Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency, or feasibility; or through a lens such as API, security or data. The profile says which run. | Rewrite the specs. |
+| Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency (including each changed section against the open task that builds it), or feasibility (a run note is a spike, not a source); or through a lens such as API, security or data. An unaccounted changed section and an unsettled spike an open task depends on are blockers. The profile says which run. | Rewrite the specs. |
 | Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it drives one round and returns, and the session starts a fresh one for the next round; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
@@ -549,6 +555,9 @@ request in the task record and its final report, and the operator then runs
 project-local change record and traces affected
 contracts, consumers, tasks, gates and migration. It routes spec changes
 through the existing draft, check and review owners; it does not seal approvals
-or replace task records. The run driver refreshes affected unfinished artifacts
+or replace task records. It routes a change to a task's `cites` or `checks`,
+or a decision on the order of work, through `draft`, which re-derives that
+task's `touches` and `after` and both graphs; an unre-derived task blocks a
+propagation-complete claim. The run driver refreshes affected unfinished artifacts
 before reuse and retains historical evidence. The existing approved-content
 gate applies to every round, including otherwise unrelated work.
