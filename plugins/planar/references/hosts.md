@@ -423,7 +423,8 @@ This section is observed host behaviour, not a documented contract. It was
 observed on Claude Code 2.1.330 on 2026-11-21: the layout from a directory
 listing, and the line shape from the first lines of logs read at implementation
 time. The `introspect` skill and its digest helper check
-this shape and stop, naming the first unrecognised file, when it differs.
+this shape for the selected sessions only (see "Selecting sessions" below) and
+stop, naming the first unrecognised file among them, when it differs.
 
 - The log root is `~/.claude/projects/<dir>/`, where `<dir>` is the session's
   absolute working directory with every character other than a letter, a digit
@@ -431,11 +432,29 @@ this shape and stop, naming the first unrecognised file, when it differs.
 - The main session is `<session-id>.jsonl` in the log root.
 - Its subagents are `<session-id>/subagents/agent-<id>.jsonl`, each with a
   sibling `agent-<id>.meta.json` whose keys include `agentType`,
-  `description`, `model` and `toolUseId`.
+  `description`, `model` and `toolUseId`. `model` may be absent when
+  `launchedWithDefaults` is `true`, the shape the host writes for an agent
+  launched with its defaults (observed on Claude Code 2.1.331 on 2026-11-25:
+  in a real defaults file the value of `launchedWithDefaults` has type
+  `bool`); the helper then records that agent's model as null. Without
+  `launchedWithDefaults: true` a missing `model` is unrecognised.
 - `<session-id>/tool-results/` is not read.
 - Each log line is a JSON object with a string `type`. `user` and `assistant`
   lines carry `timestamp` and `message.content`, a string or a list of
   objects with a string `type`.
+
+Selecting sessions (both hosts). A Claude session, or a Codex thread, is
+selected when a line of its own log, or of one of its subagents' logs on
+Claude, has a timestamp inside the span: `since` inclusive and `until`
+exclusive, the digester's window. The selection pre-pass reads only each
+line's timestamp and passes over a line it cannot parse. When the span has no
+bound, every session is selected. A session that is not selected is skipped
+without being checked, so an older log of another shape never stops an
+introspection; the helper counts the skipped sessions and names each in its
+summary, and the skill reports them in the scope. A selected session whose
+lines in the span are none of the kinds the helper digests yields no digest;
+it is counted as selected, not skipped, and named in the summary as having no
+digest.
 
 The Codex layout was observed with codex-cli 0.171.0 on 2026-11-21, from file
 names, key names and value types only. On Codex:
@@ -468,7 +487,19 @@ names, key names and value types only. On Codex:
   `Script failed` when it failed, and the helper marks that as a tool error.
 
 The project's threads are chosen from the bounded first line only: its `cwd`,
-and its parent links, so that unrelated sessions are not read further. Only
-rollout files are read. `~/.codex/auth.json` and the other files under
-`~/.codex/` are never read.
+and its parent links, so that unrelated sessions are not read further. On
+Codex the helper reads line 1 of every rollout file for that purpose. A thread
+whose line 1 cannot be read or recognised (an empty file, a `.jsonl.zst` file
+under Python older than 3.14, or a line that fails the shape above) is
+skipped, never refused. Without a `--cwd` filter the helper names it among the
+skipped threads, with the reason. With a `--cwd` filter it has no known `cwd`,
+so it is counted with its reason as an unreadable thread of unknown directory
+and is not named, and another project's logs are never listed. Threads that a
+`--cwd` filter excludes are neither counted nor named. Among the threads
+kept, a thread is selected by its own lines, which are line 1 and every later
+line except the parent's history copied into a forked thread (the lines with an
+`ordinal` below `subagent_history_start_ordinal`). A selected thread's parent
+is selected with it; a child thread with no own line in the span is not
+selected because its parent is. Only rollout files are read.
+`~/.codex/auth.json` and the other files under `~/.codex/` are never read.
 

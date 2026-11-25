@@ -21,9 +21,26 @@ introspection" (TS-27.2). --host defaults to claude; --cwd is for codex only
 and, repeated, picks the threads whose first line names one of those working
 directories (and every subagent of such a thread).
 
+Sessions are selected before any log's shape is checked (TS-27.2, TS-27.3). A
+Claude session, or a Codex thread, is selected when a line of its own log (on
+Claude, of one of its subagents' logs too; on Codex, one of its own lines, not
+the parent history a forked thread copies) has a timestamp inside the span:
+--since inclusive, --until exclusive, the digester's window. The pre-pass reads
+only each line's timestamp and passes over a line it cannot parse; with no
+bound every session is selected. Only selected sessions are checked and
+digested. A Codex parent is selected with a selected child. The first stdout
+line gives the counts; then one line per name: `skipped: <id> (<reason>)` for a
+session not selected, `no digest: <id>` for a selected one that yields no
+digest (selected, not skipped), and, under --cwd, `unreadable, directory
+unknown: <n> (<reason>)`. A Codex thread whose line 1 cannot be read or
+recognised is skipped and named with its reason, never refused; under --cwd it
+is counted with its reason and not named, and threads --cwd excludes are neither
+counted nor named. A subagent metadata file may lack `model` only when
+`launchedWithDefaults` is true; the model is then recorded as null.
+
 Exit 0 on success; 1 from `scan` when a credential pattern matches; 2 on a
-refusal or an unrecognised log, with a one-line message on stderr and nothing
-written.
+refusal or an unrecognised log of a selected session, with a one-line message
+on stderr and nothing written.
 """
 import argparse
 import json
@@ -118,6 +135,15 @@ def parse_ts(value):
     return parsed.astimezone(timezone.utc)
 
 
+def in_span(when, since, until):
+    """The digester's window: since inclusive, until exclusive."""
+    if since is None and until is None:
+        return True
+    if when is None:
+        return False
+    return (since is None or when >= since) and (until is None or when < until)
+
+
 def dumps(obj):
     return json.dumps(obj, sort_keys=True, ensure_ascii=False)
 
@@ -135,6 +161,62 @@ def open_log(path):
             die(f'unrecognised: {path}: compressed log needs Python 3.14 or later')
         return zstd.open(path, 'rt', encoding='utf-8', errors='replace')
     return open(path, 'r', encoding='utf-8', errors='replace')
+
+
+def try_open_log(path):
+    """Open as open_log does, but return (handle, None) or (None, reason); never die."""
+    try:
+        if str(path).endswith('.zst'):
+            try:
+                from compression import zstd
+            except ImportError:
+                return None, 'compressed log needs Python 3.14 or later'
+            return zstd.open(path, 'rt', encoding='utf-8', errors='replace'), None
+        return open(path, 'r', encoding='utf-8', errors='replace'), None
+    except (OSError, EOFError, ValueError) as err:
+        return None, getattr(err, 'strerror', None) or type(err).__name__
+
+
+def read_errors():
+    errors = [OSError, EOFError, ValueError]
+    try:
+        from compression import zstd
+        errors.append(zstd.ZstdError)
+    except (ImportError, AttributeError):
+        pass
+    return tuple(errors)
+
+
+def has_line_in_window(path, since, until, accept=None):
+    """Selection pre-pass: does the log have a line whose timestamp is in the window?
+
+    Reads only each line's timestamp. A line that is blank, not JSON, not an
+    object or without a parseable timestamp is passed over, and so is a file
+    that cannot be opened or read. With no bound it selects without reading.
+    accept(number, entry), when given, can pass over a line that is not the
+    session's own.
+    """
+    if since is None and until is None:
+        return True
+    handle, reason = try_open_log(path)
+    if handle is None:
+        return False
+    try:
+        with handle:
+            for number, raw in enumerate(handle, 1):
+                try:
+                    entry = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict) or parse_ts(entry.get('timestamp')) is None:
+                    continue
+                if accept is not None and not accept(number, entry):
+                    continue
+                if in_span(parse_ts(entry.get('timestamp')), since, until):
+                    return True
+    except read_errors():
+        return False
+    return False
 
 
 # Inputs and validation -----------------------------------------------------
@@ -181,10 +263,19 @@ def is_obj_list(value):
 
 
 def codex_first_line(path, thread_id):
-    """Check line 1 of a rollout file and return its session_meta payload."""
-    with open_log(path) as handle:
-        raw = handle.readline()
-    reason = None
+    """Check line 1 of a rollout file; return (session_meta payload, None) or (None, reason)."""
+    handle, reason = try_open_log(path)
+    raw = ''
+    if handle is not None:
+        try:
+            with handle:
+                raw = handle.readline()
+        except read_errors() as err:
+            reason = getattr(err, 'strerror', None) or type(err).__name__
+    if reason is not None:
+        return None, f'line 1 cannot be read: {reason}'
+    if not raw:
+        return None, 'line 1 cannot be read: empty file'
     payload = None
     try:
         entry = json.loads(raw)
@@ -209,12 +300,18 @@ def codex_first_line(path, thread_id):
             if start is not None and (not isinstance(start, int) or isinstance(start, bool)):
                 reason = 'session_meta subagent_history_start_ordinal is not an integer'
     if reason:
-        die(f'unrecognised: {path}:1: {reason}')
-    return payload
+        return None, reason
+    return payload, None
 
 
 def collect_codex_threads(inputs, cwds):
-    """Return [(thread_id, path, line-1 payload)] for the kept threads, sorted by thread ID."""
+    """Return (kept, unreadable).
+
+    kept is [(thread_id, [(path, line-1 payload)])] for the readable threads the
+    --cwd filter keeps, sorted by thread ID (a thread ID in several files has
+    several entries). unreadable is [(thread_id, reason)] for the threads whose
+    line 1 cannot be read or recognised, sorted.
+    """
     files = {}
     for given in inputs:
         path = Path(given)
@@ -237,27 +334,28 @@ def collect_codex_threads(inputs, cwds):
             files[str(item.resolve())] = item
     if not files:
         die('no session files in the inputs')
-    threads = {}
+    threads, unreadable = {}, []
     for key in sorted(files):
         path = files[key]
         tid = rollout_id(path)
-        payload = codex_first_line(path, tid)
-        if tid in threads:
-            die(f'duplicate agent name: {tid}')
-        threads[tid] = (tid, path, payload)
+        payload, reason = codex_first_line(path, tid)
+        if reason is not None:
+            unreadable.append((tid, reason))
+            continue
+        threads.setdefault(tid, []).append((path, payload))
     if not cwds:
         kept = set(threads)
     else:
         wanted = {os.path.normpath(c) for c in cwds}
-        kept = {t for t, (_, _, m) in threads.items() if os.path.normpath(m['cwd']) in wanted}
+        kept = {t for t, e in threads.items() if os.path.normpath(e[0][1]['cwd']) in wanted}
         changed = True
         while changed:
             changed = False
-            for t, (_, _, m) in threads.items():
-                if t not in kept and m.get('parent_thread_id') in kept:
+            for t, e in threads.items():
+                if t not in kept and e[0][1].get('parent_thread_id') in kept:
                     kept.add(t)
                     changed = True
-    return [threads[t] for t in sorted(kept)]
+    return [(t, threads[t]) for t in sorted(kept)], sorted(unreadable)
 
 
 def validate_codex_log(path, thread_id):
@@ -371,8 +469,10 @@ def validate_meta(path):
         data = None
     if not isinstance(data, dict):
         die(f'unrecognised: {path}:1: meta file is not a JSON object')
+    # An agent launched with the host's defaults has no model (TS-27.2).
+    defaults = data.get('launchedWithDefaults') is True
     for key in ('agentType', 'description', 'model', 'toolUseId'):
-        if key not in data:
+        if key not in data and not (key == 'model' and defaults):
             die(f'unrecognised: {path}:1: meta file lacks the key {key}')
 
 
@@ -402,11 +502,7 @@ class Digester:
         return text[:limit] + f' …[+{len(text) - limit}]'
 
     def in_window(self, when):
-        if self.since is None and self.until is None:
-            return True
-        if when is None:
-            return False
-        return (self.since is None or when >= self.since) and (self.until is None or when < self.until)
+        return in_span(when, self.since, self.until)
 
     def call_text(self, block):
         name = as_text(block.get('name'))
@@ -680,8 +776,11 @@ def run_digest(args):
             else:
                 until = value
     codex = args.host == 'codex'
+    redact = make_redactor(patterns)
+    skipped, no_digest, unreadable_counts = [], [], {}
+    selected_count = 0
     if codex:
-        threads = collect_codex_threads(args.inputs, args.cwd)
+        kept, unreadable = collect_codex_threads(args.inputs, args.cwd)
         sessions = []
     else:
         sessions = collect_sessions(args.inputs)
@@ -690,6 +789,53 @@ def run_digest(args):
         for guard in (root, root.parent / root.stem):
             if out == guard or guard in out.parents:
                 die('--out must not be inside an input')
+
+    # Selection: only sessions with a line in the span are checked (TS-27.2).
+    if codex:
+        threads = []
+        for tid, reason in unreadable:
+            if args.cwd:
+                unreadable_counts[reason] = unreadable_counts.get(reason, 0) + 1
+            else:
+                skipped.append((tid, reason))
+        chosen = set()
+        for tid, entries in kept:
+            for path, first_meta in entries:
+                start = first_meta.get('subagent_history_start_ordinal')
+
+                def own(number, entry, start=start):
+                    ordinal = entry.get('ordinal')
+                    return number == 1 or start is None or (
+                        isinstance(ordinal, int) and not isinstance(ordinal, bool) and ordinal >= start)
+
+                if has_line_in_window(path, since, until, own):
+                    chosen.add(tid)
+                    break
+        by_kept = {tid: entries for tid, entries in kept}
+        for tid in sorted(chosen):
+            parent = by_kept[tid][0][1].get('parent_thread_id')
+            while isinstance(parent, str) and parent in by_kept and parent not in chosen:
+                chosen.add(parent)
+                parent = by_kept[parent][0][1].get('parent_thread_id')
+        for tid, entries in kept:
+            if tid not in chosen:
+                skipped.append((tid, 'no line in the span'))
+            elif len(entries) > 1:
+                die(f'duplicate agent name: {tid}')
+            else:
+                threads.append((tid, entries[0][0], entries[0][1]))
+        selected_count = len(threads)
+    else:
+        chosen_sessions = []
+        for sid, main, subs in sessions:
+            if has_line_in_window(main, since, until) \
+                    or any(has_line_in_window(sub, since, until) for sub, _ in subs):
+                chosen_sessions.append((sid, main, subs))
+            else:
+                skipped.append((sid, 'no line in the span'))
+        sessions = chosen_sessions
+        selected_count = len(sessions)
+
     names = {}
     if codex:
         for tid, path, first_meta in threads:
@@ -708,7 +854,7 @@ def run_digest(args):
             validate_meta(meta)
 
     out.mkdir(parents=True, exist_ok=True)
-    digester = Digester(make_redactor(patterns), since, until)
+    digester = Digester(redact, since, until)
     records = []
     if codex:
         by_id = {tid: meta for tid, _, meta in threads}
@@ -719,6 +865,8 @@ def run_digest(args):
             result = digester.codex_agent(path, name, meta)
             if result is not None:
                 done.append((tid, name, sub, meta, result))
+            else:
+                no_digest.append(tid)
         for tid, name, sub, meta, (header, lines, marked) in done:
             top = tid
             while isinstance(by_id[top].get('parent_thread_id'), str) \
@@ -747,10 +895,12 @@ def run_digest(args):
                 with open_log(meta) as handle:
                     data = json.load(handle)
             items.append((sub, sub.stem, data, False))
+        produced = False
         for path, name, meta, is_main in items:
             result = digester.agent(path, name, meta)
             if result is None:
                 continue
+            produced = True
             header, lines, marked = result
             header['session'] = digester.redact(sid)
             if is_main:
@@ -760,6 +910,8 @@ def run_digest(args):
             write_text(out / f'{name}.txt', text)
             records.append({'header': header, 'marked': marked, 'meta': meta, 'main': is_main,
                             'file': f'{name}.txt', 'bytes': len(text.encode('utf-8'))})
+        if not produced:
+            no_digest.append(sid)
 
     def sort_key(record):
         when = parse_ts(record['header']['start'])
@@ -809,7 +961,18 @@ def run_digest(args):
     write_text(out / 'INDEX.jsonl', ''.join(dumps(e) + '\n' for e in index))
     write_text(out / 'MARKED.txt', ''.join(
         f'{r["header"]["agent"]}\t{line}\n' for r in records for line in r['marked']))
-    print(f'agents: {len(index)}; groups: {len(groups)}; digest_bytes: {sum(e["digest_bytes"] for e in index)}')
+    first = (f'agents: {len(index)}; groups: {len(groups)}; '
+             f'digest_bytes: {sum(e["digest_bytes"] for e in index)}; '
+             f'selected: {selected_count}; skipped: {len(skipped)}; no digest: {len(no_digest)}')
+    if args.cwd:
+        first += f'; unreadable, directory unknown: {sum(unreadable_counts.values())}'
+    print(first)
+    for name, reason in sorted(skipped):
+        print(redact(f'skipped: {name} ({reason})'))
+    for name in sorted(no_digest):
+        print(redact(f'no digest: {name}'))
+    for reason in sorted(unreadable_counts):
+        print(redact(f'unreadable, directory unknown: {unreadable_counts[reason]} ({reason})'))
     return 0
 
 

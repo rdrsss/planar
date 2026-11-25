@@ -469,8 +469,11 @@ or nothing. The operator chooses; the introspection changes no spec, record,
 gap or setting.
 
 A small helper condenses the logs into digests and replaces every
-credential-shaped string with `[REDACTED]` before writing. The digests live in
-project scratch, stay local and are never replicated.
+credential-shaped string with `[REDACTED]` before writing. It reads only the
+sessions that have a line in the span and checks only those, so an older log of
+another shape never stops an introspection; it names the sessions it skips, and
+it accepts an agent launched with the host's defaults, recording no model for
+it. The digests live in project scratch, stay local and are never replicated.
 
 ## When the method falls short
 

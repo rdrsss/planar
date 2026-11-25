@@ -78,10 +78,11 @@ section of `${CLAUDE_PLUGIN_ROOT}/references/hosts.md` says.
   and `~/.codex/archived_sessions/`, if it exists (the helper accepts a root
   with no rollout file). Pass one `--cwd` for each of `repository.path`, the
   resolved working tree and this session's working directory. The helper reads
-  only the first line of the other projects' logs. Under `~/.codex/` only
-  rollout files are read, never `auth.json`. If the directories cannot be
-  listed, say what could not be covered and stop; do not present a partial
-  span as complete.
+  only the first line of the other projects' logs, and a thread whose first
+  line cannot be read or recognised is skipped and reported in the scope, not a
+  stop. Under `~/.codex/` only rollout files are read, never `auth.json`. If
+  the directories cannot be listed, say what could not be covered and stop; do
+  not present a partial span as complete.
 - If none is found, say where you looked and stop.
 - Never read a credential file (TS-27.6).
 
@@ -95,9 +96,17 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/introspect-digest.py digest --host <host> 
 
 `--cwd` is for Codex only: one for each directory of step 5.
 
-- On exit 2, report its message, which names the first unrecognised file or
-  the refusal, and stop. Do not guess at a log shape (TS-27.2).
-- If its summary line says no agent falls in the span, say so and stop.
+The helper selects the sessions that have a line in the span before it checks
+any log's shape, and checks and digests only those (TS-27.2, TS-27.3).
+
+- On exit 2, report its message, which names the first unrecognised file of a
+  selected session or the refusal, and stop. Do not guess at a log shape
+  (TS-27.2).
+- Keep its summary for the scope of step 8: the first line's counts and the
+  `skipped:`, `no digest:` and `unreadable, directory unknown:` lines that
+  follow.
+- If its first line says `agents: 0`, say that no agent falls in the span, give
+  those lines, and stop.
 
 The helper writes `<agent>.txt` digests, `INDEX.jsonl`, `MARKED.txt` and the
 `group-<name>.jsonl` files, all redacted, and nothing outside that directory.
@@ -140,6 +149,11 @@ Write `reviews/introspect-<n>.md`, created if `reviews/` is missing:
 2. Scope bullets:
    - `span: <start> to <end>`, and how it was chosen;
    - `mode: <mode>`, `host: <host>`, the sessions, and the count of agents;
+   - the sessions selected, then each session or thread the helper skipped, named
+     as skipped and not audited with its reason (a Codex thread whose first
+     line could not be read as not read), the unreadable threads of unknown
+     directory as counts with their reasons, and each selected session that
+     yielded no digest named as such;
    - the frozen configuration from step 2: profile source path and digest,
      schema version, host, and the `introspect` binding with its source path;
    - the auditors' report paths;
