@@ -50,6 +50,17 @@ its evidence, cost and a proposed route, and changes nothing; the operator
 chooses what to act on. One reviewed digest helper ships for it, the recorded,
 scoped exception to the no-engine rule. Digests stay local and redacted.
 
+Two further roles judge evidence outside the task loop, each on its own profile
+binding. The `gate-reviewer` reviews an eval gate or a release before a live run
+or a publication, and says both whether the run is safe to start and whether it
+would pass, replaying retained evidence first. It also holds a task's design
+gate, a review of the plan before implementation, when the task or the operator
+asks for one. The `auditor` audits records, evidence or a finished run against
+the plugin's contracts. Each writes one report under `reviews/`. The roles are
+shipped but have not yet been dispatched in a live run, and on Claude Code they
+need the plugin reinstalled and the session restarted before their first
+dispatch.
+
 ## Repository layout
 
 The installable plugin lives in [`plugins/planar/`](plugins/planar/). Its
@@ -145,7 +156,11 @@ refreeze or approve it.
 
 A live `make evals-run` requires explicit authorization and an existing matching
 independent review gate, supplied through `AUTH_FILE` and `REVIEW_FILE`, and the
-selected `EVALS_PROJECT_DIR`. New jobs and consumed-review records default to
+selected `EVALS_PROJECT_DIR`. The independent review is held by the
+`gate-reviewer` role (or, until the role is loaded, by the independent reviewer
+that [the evaluation workspace](evals/README.md) describes); `REVIEW_FILE` stays
+the launcher's one-use review file, which the gate reviewer's report does not
+write or replace. New jobs and consumed-review records default to
 that project’s `scratch/scratch-evals`; set `EVALS_OUTPUT_ROOT` to choose an
 explicit owned output root. Place the review file under the
 selected root and use that same root for manual recovery. See the

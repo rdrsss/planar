@@ -5,7 +5,7 @@ Implements PRD-R17 (spec location), PRD-R25 (name collisions) and PRD-R50
 (project directory, `project.yaml`, approval gate, `context.md` (TS-3.3), naming,
 collisions), TS-21 (approval digests and amendments) and TS-23 (TS-23.3,
 TS-23.6 and TS-23.10), and the reference
-layout entry LAY-1.5.3 and the project directory layout LAY-3, including LAY-3.17, LAY-3.24, LAY-3.25, LAY-3.26, LAY-9.3, LAY-10.4, LAY-10.5, TS-7.8, TS-19.10 and TS-19.11. This file is
+layout entry LAY-1.5.3 and the project directory layout LAY-3, including LAY-3.17, LAY-3.24, LAY-3.25, LAY-3.26, LAY-3.27, LAY-3.28, LAY-9.3, LAY-10.4, LAY-10.5, TS-7.8, TS-17.12, TS-19.10 and TS-19.11. This file is
 the single definition of what a project directory holds, who writes each
 file, the `project.yaml` format, the approval gate, the digest commands and
 how an approved spec set is amended. Follow it whenever you create, read or
@@ -45,6 +45,8 @@ resolve it as the settings reference
 │   ├── run-status.md
 │   ├── cleanup-<run-id>-<sequence>.md
 │   ├── introspect-<n>.md
+│   ├── audit-<subject>-<n>.md
+│   ├── gate-<subject>-<n>.md
 │   └── change-<local-id>.md
 ├── tasks/
 │   └── <task-id>/        one directory per task
@@ -86,6 +88,8 @@ Write each file only if you are its writer:
 | `reviews/run-status.md` | the orchestrating actor (LAY-3.25) |
 | `reviews/cleanup-<run-id>-<sequence>.md` | the orchestrating actor, and under `driver: orchestrator` also the session for resources it creates itself; `<run-id>` is defined in `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md` (LAY-3.24, TS-19.11) |
 | `reviews/introspect-<n>.md` | `introspect` (LAY-10.4) |
+| `reviews/audit-<subject>-<n>.md` | `auditor` (LAY-3.27, TS-17.12) |
+| `reviews/gate-<subject>-<n>.md` | `gate-reviewer`; until that role exists in the loaded plugin, the independent reviewer of TS-17.15 (LAY-3.28, TS-17.12) |
 | `reviews/change-<local-id>.md` | `amend` only; a driver records a mid-run discovery in the task record and its final report instead (LAY-9.3) |
 | `tasks/<task-id>/record.md` | the orchestrating actor; the session that asked the operator, for `answered` lines only |
 | `tasks/<task-id>/plan.md` | `planner` |

@@ -240,7 +240,12 @@ runs can be compared afterwards.
 
 Version-2 profiles also bind the check-runner and, under a session driver, the
 workflow's orchestrator, which only workflow mode dispatches. A decider binding
-is needed only when autonomy can be enabled for the run.
+is needed only when autonomy can be enabled for the run. Two more bindings,
+`audit` and `gate_review`, are for the auditor and the gate reviewer (see
+[Agents](#agents)); each is needed only when such a review is asked for, a
+missing binding refuses before dispatch, and neither falls back to a
+general-purpose agent or another role's binding. The shipped profiles bind both
+on Claude only, on the binding of their first task reviewer.
 
 The repository ships an example settings file. A user profile of the same
 name replaces the shipped profile. The shared `minimal` profile contains
@@ -461,6 +466,8 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | Check runner | In workflow mode, runs a task's checks and records the full output in the task's checks file; for the final checks it returns its results without writing a file. | Change anything else. |
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
 | Process auditor | When the operator runs an introspection, audits a group of redacted session-log digests against the plugin's contracts and writes one report of findings with evidence. | Change anything but its report. |
+| Auditor | Audits records, evidence or a finished run against the plugin's contracts, outside the task loop, and writes one report, `reviews/audit-<subject>-<n>.md`, ending with a verdict. | Change anything but its report, or approve its own work. |
+| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. | Start a live run, call a model, read a credential, or change anything but its report. |
 
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
@@ -483,10 +490,23 @@ together. A plan that passes 1,000 lines goes to the operator, who decides
 whether the task's scope stands or is split or reduced; the decider never
 answers that.
 
+A task can ask for a **design gate**: a review of its plan, by the gate
+reviewer, before its first map. It is held only when the task's entry in the
+task list prose, or an operator answer, asks for one, and after the plan's
+first-start refresh. Each report ends with a list of accepted points. A later
+review does not reopen an accepted point unless a finding is marked
+`repeats: AP-<n>` and gives the evidence that has changed; a finding that
+repeats an earlier unaccepted one is marked `repeats: <report n>/<finding>`.
+After `request-changes` the planner refreshes the plan, given the gate's latest
+report, and the gate reviews it again. The gate has its own stall count over
+consecutive reviews; when it stalls the task is `blocked`, and a decision
+returns it to `planned` with the gate held again, never skipped.
+
 ### When the operator is needed
 
 Some decisions are the operator's: a reviewer's open question, a planner's
-objection, a task that keeps failing review. By default the run stops and
+objection, a task that keeps failing review, a design gate that stalls (for
+which the decider may only amend the task entry or stop). By default the run stops and
 the session asks. The operator can instead ask for an **autonomous** run.
 Then a decider agent takes those decisions, up to an allowed number per
 run, and writes each one down with its reasoning for the operator to read

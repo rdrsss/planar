@@ -2,7 +2,7 @@
 
 This reference packages the bounded evidence and intended host contract for
 PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7,
-TS-7.10, TS-9.8, TS-23.15 and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
+TS-7.10, TS-9.8, TS-17.12, TS-23.15 and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
 engine, database, MCP service or shipped runner is introduced, except the
@@ -61,9 +61,9 @@ Before a Codex execution step, validate the profile and available host
 capabilities. Stop before the affected dispatch if a required pin, effort or
 capability is missing or unsupported; never silently substitute or upgrade.
 The shared serial `minimal` profile uses `gpt-6.1-terra` for the
-selected driver and worker, `gpt-6.1-sol` for task and spec reviewers, and
-`gpt-6.1-terra` for the spec checker, with `medium` effort on each dispatched
-role. Pass full model and effort explicitly for every fresh-context dispatch.
+selected driver, worker and spec checker, and `gpt-6.2-sol` for task and
+spec reviewers and the process auditor (`introspect`), with `medium` effort on
+each dispatched role and no new execution stage (TS-24.3). Pass full model and effort explicitly for every fresh-context dispatch.
 These pins are frozen when authored or deliberately updated. Establish the
 selected driver model and effort from host configuration or explicit operator
 confirmation of both before execution; reading a worker pin does not switch or
@@ -252,6 +252,31 @@ run; do not substitute a role or model. The existing references remain the
 sole definitions of loop state, packets and approval. The root portable
 manifest packages the skills; it does not itself establish role dispatch or
 end-to-end Planar integration.
+
+## Roles outside the loop (TS-17.12)
+
+The `auditor` and the `gate-reviewer` judge evidence outside the task loop, on
+the profile's `audit` and `gate_review` bindings
+(`${CLAUDE_PLUGIN_ROOT}/references/profiles.md`).
+
+- **Claude Code.** A running session keeps the agent list it loaded at start,
+  so neither role can be dispatched until the plugin is reinstalled and the
+  session restarted after the role's agent file is added. That is a stop for
+  the operator, which the readiness pass lists
+  (`${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "Readiness pass"); a driver
+  cannot restart its own session and installing changes a user installation.
+  The stop names the source to load: the run's worktree copy,
+  `<worktree>/plugins/planar`, through `claude --plugin-dir`, or an install
+  from the repository after the run's branch is merged. `make install-claude`
+  installs from the repository checkout, not from the worktree. Which copy wins
+  when a `--plugin-dir` plugin has the name of an installed one is not sourced,
+  so the stop tells the operator to disable or uninstall the installed
+  `planar@planar` before loading the worktree copy with `--plugin-dir`. Until
+  then a gate outside any task is held by the independent reviewer of TS-17.15,
+  and no design gate is held.
+- **Codex.** The role file is delivered as "Host selection and compatibility"
+  says. The shipped profiles bind neither role on Codex, so both refuse before
+  dispatch.
 
 ## Session audit capture (TS-7.5, PRD-R35)
 

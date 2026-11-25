@@ -3,8 +3,8 @@
 The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
-orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.13, TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-26.5
+orchestration modes. Implements PRD-N6, PRD-R18, PRD-R27, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
+TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-26.5
 and the reference layout entries LAY-1.5.8, LAY-3.8 and LAY-3.29.
 
 This file gives the order of the steps and the rules that belong to the loop
@@ -34,8 +34,9 @@ bookkeeping. "You" in this file is the driver.
 
 In workflow mode every rule this file gives the driver is the orchestrator's
 (TS-9.7). Where a step says the driver dispatches the planner, mapper, worker,
-check-runner or reviewers, the orchestrator prepares the dispatch and names it
-in its reply, and the script makes it. The orchestrator itself dispatches only the `decider` and the
+check-runner, reviewers or the gate reviewer of a design gate, the orchestrator
+prepares the dispatch and names it in its reply, and the script makes it. The
+orchestrator itself dispatches only the `decider` and the
 in-run `spec_check`, in the escalation step. The check-runner runs on
 `stages.check.execution.<host>`. The workflow's orchestrator runs on
 `workflow_driver_execution.<host>` under `driver: session` and on
@@ -60,6 +61,11 @@ except the task records and the session's explicit run context, which is the
 orchestrator row under "What each agent is given". In workflow mode each call
 already ends at the next dispatches, and under `driver: session` there is no
 return.
+
+A task's design gate (TS-17.14) is loop work: the driver holds it and
+dispatches its gate reviewer as a foreground dispatch, the orchestrator under
+`driver: orchestrator` (TS-9.9, TS-17.12). A gate review or an audit that
+belongs to no task is the session's ("Gates and briefs (TS-17.15)").
 
 Whichever it is, the driver:
 
@@ -124,6 +130,7 @@ agent definition. Besides those paths, give:
 | reviewer | the path of the reviewer packet, the path of its own start record, and its focus |
 | decider | the path of the project directory, the path of the task record, the cited sections and the question (TS-20.2); for a stall, the driver's classification of it (TS-20.10); dispatched on the profile's `decider` binding |
 | spec-checker | for a decider amendment's check, the path of the project directory and the report number (TS-21.6); dispatched on the profile's `spec_check` binding |
+| gate-reviewer (design gate) | the path of the project directory, the task ID, the path of the task's `plan.md`, the path of the previous report of the same gate or none, the path of its own start record and its output path, `reviews/gate-design-<task-id>-<n>.md`, `<n>` the next free number; dispatched on the profile's `gate_review` binding (TS-11, TS-17.14, TS-23.4) |
 
 Give nothing else. The wording of each dispatch is its template, below.
 These paths are written in the dispatch only, never in a packet, a report or a
@@ -279,6 +286,30 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   turn on a recorded start;
 - the one dispatch of this file outside any task is the workflow final check
   ("After the last task").
+
+## Gates and briefs (TS-17.15)
+
+- A live run or batch that a gate review covers starts only after that
+  review's report exists at its `reviews/gate-<subject>-<n>.md` path, ends
+  `status: complete` and approves the run. The driver reads the report before
+  the launch. The gate review and the launch it gates are never run at the same
+  time. A design gate likewise ends before the task's first map (step 2).
+- Every brief that a driver or the session writes to a reviewer, a gate
+  reviewer or an auditor names as existing only files whose existence it has
+  checked in the same turn, by a read or `test -f`. A file still to be written
+  is named as one, with the path it will have. A gate reviewer that finds a
+  named input missing reports it as a finding and does not approve.
+- A gate review or an audit that belongs to no task is the session's
+  (TS-9.9), on the profile's `gate_review` and `audit` bindings, and is refused
+  before dispatch without one (TS-17.12). Until the `gate-reviewer` role exists
+  in the loaded plugin, a gate review outside any task is held by an
+  independent reviewer that the session dispatches in a fresh context, never
+  the driver, the worker or whoever prepared the gated launch, under the usual
+  eval controls. It is dispatched on the model and effort of the run profile's
+  first task reviewer for the host, its `run-status.md` entry records them as
+  the dispatched values, and its report goes to the same path with the same
+  content rules and ends with a verdict and `status: complete`. A design gate
+  is never held that way.
 
 ## Readiness pass (TS-20.9)
 
@@ -574,7 +605,10 @@ The tasks of a round share one working tree, so the round moves stage by
 stage, not task by task (TS-19.4):
 
 1. Steps 2 and 3 for every task: all maps are written first, a second map
-   included.
+   included. A task's design gate, when one is held, ends with an approving
+   report before that task's map is written; a task whose gate has not
+   approved takes no map in the round, and the round's other tasks go on
+   (TS-19.4, TS-17.15).
 2. Steps 4 and 5 for every task: all workers are dispatched, at the same
    time in a parallel round. A task whose map declares an empty change
    dispatches no worker (step 4).
@@ -617,7 +651,9 @@ In a sequential round this is simply the steps in order for the one task.
   the answer resumes the same attempt at its first unfinished step, so the
   record is then an unfinished attempt as the bullet above says (TS-7.7). The
   last row: no numbered file of the attempt exists yet, so `attempt` stays as
-  it is; set `base` to the round's base and do the plan block below.
+  it is; set `base` to the round's base and do the plan block below. The
+  design-gate stall row is a further exception: no attempt has started, so
+  none is added.
 
   | State | Rung of the new attempt |
   | --- | --- |
@@ -625,7 +661,8 @@ In a sequential round this is simply the steps in order for the one task.
   | `worker-done`, report ended `status: map-wrong` | the same rung |
   | `mapped`, last `mapped` line ends `map-wrong restart` | the same rung; the attempt starts at step 3 (TS-18.5) |
   | `question` raised by a reviewer, answered | the same rung |
-  | `blocked`, decided | as the decision says (`${CLAUDE_PLUGIN_ROOT}/references/escalation.md`) |
+  | `blocked`, decided | as the decision says (`${CLAUDE_PLUGIN_ROOT}/references/escalation.md`); for a block by an attempt stall |
+  | `blocked`, its line names a `gate-design-` report (a design-gate stall), decided | no new attempt: the task returns to `planned`, the planner refreshes the plan given the gate's latest report, the gate is held again and its stall count restarts (item 5 of the plan block below) |
   | `question` for a host model mismatch, answered | no new attempt: `state` is the restored state and the task continues from its first unfinished step on the same rung (TS-7.7) |
   | `question` raised by the planner (its line names `plan.md`), answered | no new attempt; the planner plans the task again and the rung comes from that plan (the plan block below) |
   | `question` for a plan length (its line names `plan.md` and its length), answered | no new attempt; the planner refreshes the plan with the answer, as for a planner question (the plan block below) |
@@ -647,7 +684,7 @@ planner's question has been answered:
    `${CLAUDE_PLUGIN_ROOT}/references/plans.md`: the planner adds a
    `## Refresh <YYYY-MM-DD>` section and sets the status line, and all
    earlier text is kept. These are the only cases in which a task that has
-   a plan is planned again.
+   a plan is planned again, except the design-gate refreshes of item 5.
 2. Otherwise, the first time the task enters a round only, make the check
    under "Refresh" in `${CLAUDE_PLUGIN_ROOT}/references/plans.md`, and have
    the planner, dispatched with this task's ID only, refresh the plan if that
@@ -675,7 +712,53 @@ planner's question has been answered:
    question. This holds every time: a plan written again that is still a
    question or still not ready is escalated again, and the task is planned
    once more only after that answer.
-5. Set `rung` to the starting rung the plan now gives.
+5. Hold the design gate, when one is asked for (TS-17.14, TS-19.4). It is a
+   review of the plan by the `gate-reviewer` role, on the profile's
+   `gate_review` binding, with the subject `design-<task-id>`; each report is
+   `reviews/gate-design-<task-id>-<n>.md`.
+   - **When it is held:** only under a `plan` stage, when the task first
+     starts, or after an operator answer recorded while the task is still
+     `planned` and before its first map. The test: the prose of `tasks.md`
+     after the task's entry has a sentence that names the task ID and the
+     words "design gate", or an `answered` line in the record asks for a
+     design gate. Without one the gate is not held.
+   - **Order:** after the first-start refresh (item 2) and the length test
+     (item 3, applied before each review), and before the task's first map.
+     The gate reviews the plan as it stands after that refresh.
+   - **Start:** append `started` and write the start record before the
+     dispatch (TS-7.5, TS-7.6). The start record names the task, the attempt,
+     the role `gate-reviewer`, the invocation ID, the plan path in place of a
+     packet path and the output path. The dispatch gives the start record's
+     path, which the gate reviewer checks. The dispatch is outside the
+     templates (TS-23.16) and gives only the inputs of "What each agent is
+     given".
+   - **Return:** append a `session-observed` line whose result names
+     `gate-design-<task-id>-<n>.md` and its verdict, with the dispatch
+     qualifiers. It closes the start (TS-7.11). Neither line changes `state`,
+     which stays `planned`.
+   - **`request-changes`:** dispatch the planner for this task only, given the
+     path of the gate's latest report, to refresh the plan in the refresh
+     form, append `planned`, then hold the gate again.
+   - **`approve`:** the task goes on to item 6, then step 3.
+   - **Accepted points:** each report ends, before its verdict, with an
+     "Accepted points" list carried forward unchanged and extended. A
+     re-review reopens an accepted point only by a finding marked
+     `repeats: AP-<n>` that gives the evidence that has changed since the point
+     was accepted. A finding that repeats an earlier, not yet accepted finding
+     of the same gate is marked `repeats: <report n>/<finding ID>`.
+   - **Stall guard:** the gate's count is its own, over consecutive reviews of
+     the gate, not attempts. When one finding, followed through its `repeats:`
+     marks of either form, has been raised in `limits.stall` consecutive
+     reviews (default 2: raised by review 1, repeated by review 2), dispatch no
+     further review. Append `blocked` naming the report, the finding and
+     "design-gate stall", which takes the task from `planned` to `blocked`, and
+     go to step 15.
+   - **After a decision:** a gate is never skipped. After a decision on a gate
+     stall the task returns to `planned`, the planner refreshes the plan given
+     the gate's latest report, and the gate is held again. The decision
+     restarts the gate's stall count: the first review after it is review 1 of
+     a new count.
+6. Set `rung` to the starting rung the plan now gives.
 
 With no `plan` stage, attempt 1 is on rung 1.
 
@@ -1037,7 +1120,10 @@ joins a later round, where step 2 starts the next attempt.
 
 This step is reached with a reviewer's open question (result
 `open-question`), a planner's question (step 2), a host model mismatch ("Who
-acts"), or a blocked task (steps 6, 12 and 14).
+acts"), or a blocked task (steps 6, 12 and 14, or a design-gate stall in
+step 2). For a task `blocked` by a design-gate stall the decider may choose
+only an amendment to the task entry or a stop for the operator, as the
+escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
 
 1. Record: for a question, append `question` with the question itself. A
    blocked task already has its `blocked` line. These two states stop the
@@ -1216,7 +1302,9 @@ identity"), `model` (the configured full ID), `effort`, `packet`, `startRecord`
 (null for the planner, for the mapper on attempt 1 and for the final check,
 which get none; the mapper from attempt 2 carries its path) and `prompt`, the
 role's template from "Dispatch templates", with its slots filled (TS-23.4,
-TS-23.16). A reply whose `dispatches` is not a non-empty
+TS-23.16). The entry for a design gate's gate reviewer carries its start
+record path and a `prompt` holding the inputs of its row under "What each
+agent is given", not a template (TS-17.14). A reply whose `dispatches` is not a non-empty
 array, or whose entry lacks `task`, `role`, `agentType` or `prompt`, does not
 match the schema and is an incomplete step. Any status but `dispatch` ends the
 script and goes to the run skill.

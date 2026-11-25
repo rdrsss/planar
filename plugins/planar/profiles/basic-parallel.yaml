@@ -1,5 +1,6 @@
 # The basic parallel profile: implements PRD-R27 and PRD-R34, TS-17.1,
-# TS-17.10, TS-19.3 and TS-27.6, and layout entry LAY-1.9.3; parallel rounds.
+# TS-17.10, TS-19.3, TS-27.6 and TS-17.12 (audit and gate_review bindings),
+# and layout entry LAY-1.9.3; parallel rounds.
 # references/profiles.md defines the format.
 version: 2
 name: basic-parallel
@@ -63,5 +64,11 @@ decider:
   execution:
     claude: {model: claude-opus-5-5, effort: high}
 introspect:
+  execution:
+    claude: {model: claude-opus-5-5, effort: medium}
+audit:
+  execution:
+    claude: {model: claude-opus-5-5, effort: medium}
+gate_review:
   execution:
     claude: {model: claude-opus-5-5, effort: medium}

@@ -107,6 +107,14 @@ flowchart TD
 - **Process auditor.** An agent that, when the operator asks for a process
   introspection, audits a span of session logs against the plugin's contracts
   and reports findings. It changes nothing but its report.
+- **Auditor.** An agent that audits records, evidence or a finished run
+  against the plugin's contracts, outside the task loop, and writes one report.
+- **Gate reviewer.** An agent that reviews an eval gate or a release before a
+  live run or a publication, for whether the run is safe to start and whether it
+  would pass, replaying retained evidence first. It also holds a task's design
+  gate. A gated live eval run or a design gate starts its next step only after
+  the gate's report exists and approves it, and every brief to a gate reviewer,
+  reviewer or auditor names as existing only files checked in the same turn.
 - **Decider.** An agent that takes the operator's decisions in an
   autonomous run, within limits.
 
@@ -204,7 +212,11 @@ basic profiles add two before them:
   is planned again, for that task only, and the planner is given the answer.
   A plan that passes 1,000 lines goes to the operator before the task's next
   design review, map or worker, as a question whether the scope stands or is
-  split or reduced; the decider never answers it.
+  split or reduced; the decider never answers it. When the task or the
+  operator asks for one, a design gate, a review of the plan by the gate
+  reviewer, comes before the task's first map. Its reports carry forward the
+  points already accepted and reopen one only as a marked repeat, so the gate
+  converges.
 - **Map.** Before a task is coded, a mapper writes its symbol map: what to
   change, where new code goes and what to imitate. The worker may change
   only what the map names. From the second attempt the mapper is given a

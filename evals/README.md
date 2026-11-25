@@ -137,6 +137,48 @@ Source integrations include gated admission, bounded framework collection and
 a separate verifier. Synthetic controls do not establish a live case or
 TEST-S69 acceptance; independent review and a separately gated live run remain.
 
+## Gate reviews, releases and audits
+
+The independent review of an eval gate or a release is held by the plugin's
+`gate-reviewer` role, and an audit of records, evidence or a finished run by its
+`auditor` role. Each runs on its own profile binding, `gate_review.execution.<host>`
+and `audit.execution.<host>`, and writes one report: `reviews/gate-<subject>-<n>.md`
+or `reviews/audit-<subject>-<n>.md`, ending with a verdict and `status: complete`.
+Without the binding the session refuses before dispatch; it never falls back to
+a general-purpose agent or another role's binding. The gate reviewer's report is
+the independent review. It does not write or replace the launcher's one-use
+review file described above.
+
+- A gate review answers two questions, each with its evidence: is the gated run
+  safe to start (authorization, credentials, isolation and spending), and would
+  it pass. It judges the second first, by replaying retained evidence or by a
+  model-free dry run, before any live run is spent. Its shell is for those
+  replays and dry runs only.
+- A gated live run or batch starts only after the gate's report exists at its
+  `reviews/gate-<subject>-<n>.md` path, ends `status: complete` and approves the
+  run. The driver reads the report before the launch, and the gate review and
+  the launch are never run at the same time.
+- Every brief to a reviewer, gate reviewer or auditor names as existing only
+  files checked in the same turn, by a read or `test -f`; a file still to be
+  written is named as one, with its path. A gate reviewer that finds a named
+  input missing reports it as a finding and does not approve.
+- On Claude Code a running session keeps the agent list it loaded at start, so
+  neither role can be dispatched until the plugin is reinstalled and the session
+  restarted after the role's agent file is added. That is a stop for the
+  operator. The stop names the source to load: the worktree's `plugins/planar`
+  through `claude --plugin-dir`, or an install from the repository after the
+  run's branch is merged (`make install-claude` installs from the repository
+  checkout, not from the worktree). Disable or uninstall the installed
+  `planar@planar` before loading the worktree copy with `--plugin-dir`.
+- Until the `gate-reviewer` role is loaded, a gate review outside any task is
+  held by an independent reviewer that the session dispatches in a fresh
+  context, never the driver, the worker or whoever prepared the gated launch,
+  on the model and effort of the run profile's first task reviewer. It writes to
+  the same report path and follows the same content rules.
+
+Current status: the roles are shipped but have not yet been dispatched in a
+live run.
+
 ## Claude host
 
 The `installed-role-smoke-v2` case also carries a Claude binding, a second

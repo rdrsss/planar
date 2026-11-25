@@ -2,7 +2,7 @@
 
 The single definition of the two files that constrain a worker: the plan
 (`plan.md`) and the symbol map (`map-<n>.md`). Implements PRD-R29 and PRD-R30,
-TS-18 (TS-18.1 to TS-18.7), TS-8.15, TS-23.11 and the reference layout entries
+TS-17.14, TS-18 (TS-18.1 to TS-18.7), TS-8.15, TS-23.11 and the reference layout entries
 LAY-1.5.10 and LAY-3.29. Follow it
 whenever you write, refresh or read a plan or a map.
 
@@ -87,10 +87,21 @@ in the output, leave the plan as it is. If any does, refresh it:
   the status line to `status: question` as above. Otherwise leave it as it was,
   or set it to `status: ready`.
 
-Refresh only at the first start of the task, not on each attempt. A plan
-written again after an answered question takes the same form: a
-`## Refresh <YYYY-MM-DD>` section and the new status line, with all earlier
-text kept.
+Refresh only at the first start of the task, not on each attempt, with the
+exceptions below. A plan written again after an answered question takes the
+same form: a `## Refresh <YYYY-MM-DD>` section and the new status line, with
+all earlier text kept.
+
+A design gate (TS-17.14) is a review of the plan before the task's first map.
+Its `request-changes`, and a decision on a gate stall, also start a refresh, at
+any time the task is `planned`, not only at its first start (TS-18.1,
+TS-23.11):
+
+- You are given the path of the gate's latest report, `reviews/gate-design-<task-id>-<n>.md`.
+- In the refresh section, answer each of the report's findings, one by one.
+- Leave the points on the report's "Accepted points" list as they are: do not
+  reopen or rewrite what the plan says about them.
+- The form is otherwise the refresh form above.
 
 ### A plan past 1,000 lines (TS-18.7)
 
