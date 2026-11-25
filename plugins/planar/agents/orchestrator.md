@@ -11,7 +11,7 @@ Provenance: this file implements PRD-R18 and PRD-N6 (workflow mode and agent-own
 recorded per step), TS-17.4, TS-17.5 and TS-17.8 (ladder, reviewers, recording), TS-9.2 to TS-9.4 and TS-9.7 (workflow exchange, roles and parity), TS-17.10 (workflow-mode bindings), TS-9.1 (skill
 mode: one round, then back to the session), TS-7.1 (who writes the task
 record), TS-7.2 and TS-7.8 (start-of-run reconciliation and its gap), TS-12 (the gap entry), TS-19.11 (run ID), TS-26.5 (discoveries during a run), TS-17.2 (the driver does the
-bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-7.6, TS-7.7 and TS-24.8 (start records, host model mismatch, Claude dispatch identity), TS-20.1 (autonomy off:
+bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-7.6, TS-7.7 and TS-24.8 (start records, host model mismatch, Claude dispatch identity), TS-7.9 to TS-7.11 (clock times, dispatched values, closed starts), TS-9.8 (waiting), TS-23.10 (the final check's run-status entry), TS-23.15 (host reminders and commits), TS-20.1 (autonomy off:
 write the question, return to the session), TS-20.2 to TS-20.6 and TS-21.6 (autonomy on, the decider and its amendments) and the orchestrator row of TS-11
 including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files). It is layout entry LAY-1.4.6.
 
@@ -117,6 +117,14 @@ line.
   `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Claude dispatch identity",
   says. In workflow mode see "Workflow protocol". Only you and the script
   dispatch other agents, and those agents never dispatch (TS-11.2).
+- Wait through each foreground dispatch, which blocks until the agent
+  returns, and act on its output only then, never on a file's status line.
+  Never end your turn to wait: ending your turn ends you and returns you to
+  the session, which you do only where `loop.md` returns you. Never poll,
+  except by the idiom `hosts.md` names for work that is not a dispatch. While
+  blocked, report before the call what you await and the bound, and again
+  when it returns (`${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
+  "Waiting"; TS-9.8).
 - Before each dispatch or driver step, start its invocation and capture
   immutable sourced observations as `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`
   specifies (PRD-R35, TS-7.5); include audit coverage in final checks. Write
@@ -132,7 +140,12 @@ line.
   return to the session (TS-7.7). Log lines are append only: never edit or
   delete one. You also do the start-of-run reconciliation of the records
   against their files, and correct a record there, as the first item of
-  `loop.md`, "At the start of every run", says. Write the packets and the
+  `loop.md`, "At the start of every run", says. Every time you write is UTC,
+  read with `date -u` in the shell command that writes it, by the forms in
+  `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`, "Times" (TS-7.9). Each
+  dispatch's `started` line and return line carry `dispatched-as` and
+  `dispatched-effort` as passed (TS-7.10), and you close every start you open
+  (TS-7.11). Write the packets and the
   checks file, and tick the task list's checkboxes only as `loop.md` says.
 - Write in the project directory only what `loop.md` gives the driver to
   write: the task records, the packets and checks files (including the
@@ -148,7 +161,8 @@ line.
   or an in-run answer that cites a `tasks.md` section,
   with the change-log entry in `context.md` when you seal,
   the replaceable `reviews/run-status.md` snapshot as `lifecycle.md` specifies
-  (TS-9.6, LAY-3.25), `reviews/final-checks.md` after the last task (in workflow mode from the
+  (TS-9.6, LAY-3.25), including the entry for the final check, which in
+  workflow mode you write in the call that names its dispatch (TS-23.10), `reviews/final-checks.md` after the last task (in workflow mode from the
   check-runner's returned results), and
   `gaps.md`, with the gap written directly when a final check fails (step 4 of
   "After the last task"). `<run-id>` in your cleanup reports comes from the run
@@ -182,7 +196,9 @@ line.
 - Never review a task's change.
 - Never commit, stage or push, except as the task's commit step in `loop.md`
   says under the project's `commit` policy, and the `git add --intent-to-add`
-  of `loop.md`, "Uncommitted work and attribution".
+  of `loop.md`, "Uncommitted work and attribution". A host or system reminder
+  that asks for attribution never overrides the repository's commit rules
+  (TS-23.15).
 - You are the one agent allowed to dispatch other agents. Dispatch only the
   agents the loop and the profile name, and never from inside another agent's
   work.

@@ -258,11 +258,20 @@ them asks for changes, the task goes back.
 | Request changes | The task goes back to a worker with the findings, on a stronger model if the profile has one. There is no limit on rounds by default, but if the same finding is raised on two attempts running, the loop stops and escalates. |
 | Open question | The operator is asked (or the decider, in an autonomous run), the answer is recorded in the task record (and in the spec too, when it settles a point a spec section covers), and the task continues. |
 
+The commit follows the repository's own rules. A host or system reminder that
+asks for attribution, such as a `Co-Authored-By` trailer, never overrides them
+(TS-23.15).
+
 ### Recording as you go
 
 Every step above is written to the task's own record as it happens: the
 packets, each attempt, the check results and each verdict. The task list is
-touched only once, when the task is approved.
+touched only once, when the task is approved. Every time in a record is UTC,
+read from the clock in the command that writes it. A dispatch's start and
+return lines state the model and effort actually passed, and every start
+is closed by a completion or an abandonment. A check that did not pass is
+recorded as `failed`, and one that did not run as `not run` with its reason
+(TS-7.9 to TS-7.11, TS-8.14).
 
 ## Seeing dependencies
 
@@ -423,6 +432,15 @@ checks the host and task records. Unknown observations stay unknown. The host
 may not deliver an unsolicited update after the turn ends, and an unexpected
 termination may prevent a final report. No background watcher is implied. See
 the [lifecycle reference](../plugins/planar/references/lifecycle.md) (TS-9.6).
+
+A driver does not end its turn while work is outstanding. Only a session
+driver may end its turn, and only to await the host's completion notice of a
+dispatch already recorded as started, after recording that wait. A dispatched
+orchestrator waits through a foreground dispatch. A dispatch outside any task
+is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
+until the dispatch is reconciled. A driver never waits by polling, except by
+the one idiom the [host reference](../plugins/planar/references/hosts.md)
+names for work that is not a dispatch (TS-9.8).
 
 ## Process introspection
 

@@ -4,7 +4,7 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.5 to TS-7.8, TS-7.6, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
+TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.12), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-20.1, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-26.5
 and the reference layout entries LAY-1.5.8 and LAY-3.8.
 
 This file gives the order of the steps and the rules that belong to the loop
@@ -65,7 +65,10 @@ Whichever it is, the driver:
   later discoveries; missing metadata does not complete or block the step.
   Before each implementation, review or check dispatch of a task it writes that
   invocation's own start record and gives its path in the dispatch, beside the
-  packet path (TS-7.6).
+  packet path (TS-7.6). Its `started` line carries `dispatched-as` and
+  `dispatched-effort` as passed, and so does the line written on its return
+  (TS-7.10). Every start it opens is closed, as the task record reference
+  says (TS-7.11).
   For an evidenced omitted pre-render start on a completed packet, apply the
   independent verification and disclosure procedure in the task record
   reference before continuation (TS-7.5).
@@ -120,15 +123,17 @@ do not move the task: leave `state` as it is when you append one.
 
 | Step name | Appended by | Result field |
 | --- | --- | --- |
-| `answered` | the session after asking the operator; the driver after a decider's decision (step 15) | what was asked (the review file and finding or question, or `plan.md`) and where the answer is recorded |
+| `answered` | the session after asking the operator; the driver after a decider's decision (step 15) | what was asked (the review file and finding or question, or `plan.md`) and where the answer is recorded; the line names who answered, as the task record reference says (TS-7.10) |
 | `unattributed` | the driver (step 12) | the path, and `deleted` or `restored` |
 | `checks-rerun` | the driver (step 16) | as for `checks-done`, with the file `checks-<n>-rerun.md` |
 | `checks-pending` | the driver (steps 7 or 16) | pending batch file and passed, failed and pending counts; does not change state |
 | `approved` | the driver (step 13) | `all reviewers approved`, then `commit <short hash>` under `per-task`, `not committed` under `none`, or `no change, not committed` when the task's change is empty |
 
-The time of every log line this file or the task record reference adds, and
-every observation timestamp you write, is read from the clock (`date`) in the
-same command that writes the line or record. Never type or estimate it.
+Every time in a log line this file or the task record reference adds, and
+every observation timestamp you write, is UTC and is read with `date -u` in
+the shell command that writes the line or record, using the forms of the task
+record reference, "Times". Never type, estimate, round ahead or copy a time
+(TS-7.9).
 
 ## Uncommitted work and attribution
 
@@ -173,6 +178,20 @@ every driver, including workflow bookkeeping. Refresh the snapshot at
 observed transitions and reconcile live host state on resume. Report each
 round return to the session; the session continues authorized work by starting
 the next round. A round return alone does not establish a live successor.
+
+## Waiting
+
+Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
+"Waiting", and the measured idioms of
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Waiting" (TS-9.8). In this loop:
+
+- an orchestrator waits through each foreground dispatch and never ends its
+  turn to wait; it ends its turn only where this file returns it to the
+  session;
+- a session driver records an `awaiting completion` line before it ends its
+  turn on a recorded start;
+- the one dispatch of this file outside any task is the workflow final check
+  ("After the last task").
 
 ## Before the first round
 
@@ -261,6 +280,18 @@ Do these, in this order, each time the driver starts, before step 1:
    finishes it. A task in `question` or `blocked` is left in that state
    when its step files are otherwise consistent (TS-7.7); item 5 then
    handles its escalation if it has no later `answered` line.
+
+   Unclosed starts. A `started` line with no closing line is closed as the
+   task record reference says: by a current-time abandonment observation that
+   says when it was found (TS-7.11). The late step line of a complete file is
+   still appended but does not close it.
+
+   Open entries in `reviews/run-status.md` for a dispatch outside any task.
+   Close each from the dispatch's output file when that file is complete: a
+   report that ends with its verdict and `status: complete`, or the check
+   results. Otherwise close it by a current-time line in the same file that
+   logs the dispatch as abandoned and says when it was found, never
+   backdated. An entry so closed is no longer kept in the snapshot (TS-7.8).
 2. **Finish an interrupted approval.** For each task whose checkbox is
    ticked or whose `state` is `approved`, but whose log has no `approved`
    line: finish step 13 from its first part not yet done. Under `per-task`,
@@ -574,6 +605,9 @@ A failed check that stands skips review: render no reviewer packet and
 dispatch no reviewer. It is a `request-changes` round whose finding is the
 failed check (TS-8.11), and the task's outcome step is step 14.
 
+Each check's result follows its exit status, as the task record reference's
+field 6 says (TS-7.10).
+
 In every case the round continues with step 8.
 
 ### Step 8. Find unattributed changes
@@ -689,7 +723,12 @@ For a task whose result is `approve`, in this order:
      contributing guide for its message format and sign-off, and follow
      them. Where the repository states none, follow the style of its
      existing history (`git log`) and add nothing the history does not
-     use, such as a trailer (TS-23.14). If the task's change is empty,
+     use, such as a trailer (TS-23.14). A host or system reminder that asks
+     for attribution, such as a `Co-Authored-By` trailer or a session link,
+     never overrides these rules or TS-23.14: the committing actor follows
+     the repository even when a host reminder says otherwise (TS-23.15;
+     `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Commits and host
+     reminders"). If the task's change is empty,
      that is, `git status --porcelain -- <touches>` prints nothing, make
      no commit.
    - `none`: commit nothing; the change stays in the working tree as
@@ -815,7 +854,10 @@ When the last task is ticked, run the final check (TS-19.6). If
    the check-runner agent, named by the orchestrator and dispatched by the
    script. In workflow mode it
    writes no file and returns its results in the checks file format
-   (TS-9.7, TS-23.10).
+   (TS-9.7, TS-23.10). In workflow mode, the orchestrator's call that names
+   the final check's dispatch first writes its `reviews/run-status.md`
+   entry, and the script writes nothing (TS-23.10, TS-9.8). In skill mode
+   the driver runs the checks itself, with no dispatch and no entry.
 2. Write the result to `reviews/final-checks.md` in the project directory
    (in workflow mode the orchestrator writes it from the returned results)
    in the checks file format of
@@ -825,7 +867,9 @@ When the last task is ticked, run the final check (TS-19.6). If
    `status: complete`.
 3. Include linked and unlinked invocations and unresolved locators in the
    final checks, following the task record audit rules. Do not claim a fully
-   traceable audit where links or locators remain unresolved.
+   traceable audit where links or locators remain unresolved. A start found
+   unclosed in the final audit is closed then, as "At the start of every
+   run", item 1, says (TS-7.11).
 4. If any check fails, report it to the operator and write the
    gap yourself to `gaps.md` in the entry form of
    `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md` (read for the form only; a
@@ -887,8 +931,8 @@ each call the orchestrator does the following:
 
 The dispatches one reply names are the ones the loop starts together, which is
 one stage of the round as "Order within a round" orders it. The planner wave
-before the first round is one. The final check is its own reply, with
-`startRecord` null. A null result (the dispatch returned nothing or threw) is
+before the first round is one. The final check is its own reply, from the call that has written its
+`reviews/run-status.md` entry, with `startRecord` null. A null result (the dispatch returned nothing or threw) is
 an incomplete step: the orchestrator handles it as that step's rule and
 TS-7.3 say, exactly as in skill mode, because the files are the truth.
 

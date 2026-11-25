@@ -1,8 +1,8 @@
 # Host capability contract
 
 This reference packages the bounded evidence and intended host contract for
-PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7
-and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
+PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7,
+TS-7.10, TS-9.8, TS-23.15 and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
 engine, database, MCP service or shipped runner is introduced, except the
@@ -83,6 +83,8 @@ observation as `unavailable`, never infer identity from model output or promote
 a configured value into an observation. Packets retain only observations
 available at creation; add later evidence to the result or record. Preserve the
 six-field log and qualify configured and observed sources as TS-24.4 requires.
+On Codex the log's result field spells the qualifiers `host=codex`,
+`model-source` and `effort-source`, as `task-record.md` shows (TS-7.10).
 Driver actor values use observations or `unavailable`; an explicitly
 established driver selection is configured provenance, not an observation.
 Missing observations alone do not block work. An exposed mismatch is retained
@@ -291,6 +293,129 @@ guarantee. Claude hook documentation describes identifiers and transcript
 paths, but does not establish visibility here or authorize installing hooks;
 live proof remains separate. Do not advertise either surface as audit-linked
 without the proof required by the task-record reference.
+
+## Waiting (TS-9.8)
+
+The rule these idioms serve is in `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
+"Waiting". Only a session driver ends its turn with work outstanding, and only
+to await the host's completion notice of a dispatch already recorded as
+started, after recording that wait. A dispatched orchestrator waits through a
+foreground dispatch and never ends its turn to wait. A dispatch outside any
+task is entered in `reviews/run-status.md` first, which stands in for the
+`started` line. Drivers never poll, except by the one idiom named below for
+work that is not a dispatch.
+
+Each idiom below was measured on 2026-11-25 by T-065, on the surface and host
+version named with it. Nothing is given that was not measured. The surfaces
+not measured are the interactive Claude Code CLI and the Codex chat: for
+them only a blocking foreground dispatch and the bounded `perl` wait below are
+known. T-071 records the idioms by which a Codex parent awaits a dedicated
+orchestrator, and T-072 those by which a Claude Code session dispatches its
+orchestrator in the background and is resumed.
+
+### Claude Code
+
+Measured on headless `claude -p` (Claude Code 2.1.331, 2026-11-25), with the
+Bash shell of the tool running zsh 5.9 and no `timeout` command installed.
+
+Session driver (the main session of the process):
+
+- Longest blocking call. A Bash call with a `timeout` of 900000 ms was
+  accepted; a call that long was not run. A call whose `timeout` ends first is
+  not killed: a `perl -e 'sleep 40'` call with a `timeout` of 20000 ms returned
+  at 20 s with a message that the command was moved to the background and a
+  completion notice would follow, and the command kept running.
+- A foreground `sleep 3` ran and was not blocked. Longer foreground sleeps
+  were not measured, so a wait inside a command uses `perl -e 'sleep <n>'`.
+- A foreground Agent dispatch blocks until the agent returns: a 60 s child
+  returned its result 62 s after the call, and the session's next line came
+  only after the child's last line.
+- A background Agent dispatch (`run_in_background: true`) is accepted. When the
+  session ended its turn at once, the process did not exit; it stayed alive
+  until the child finished, and the completion notice started a later turn of
+  the same session. So in `claude -p` a background completion notice resumes a
+  session driver.
+- Polling idiom for work that is not a dispatch: start the work as a
+  background Bash call, then wait with the Monitor tool and an until-loop on a
+  marker file, bounded by the tool's `timeout_ms` (120000 ms measured). Monitor
+  returns at once; its event, delivered when the marker appears, starts a later
+  turn. Use it only for work that is not a dispatch and that outlasts the
+  call limit, with that bound.
+
+Dispatched orchestrator (a subagent the main session dispatched in the
+foreground):
+
+- A Bash call with a `timeout` of 900000 ms was accepted.
+- A dispatched subagent's own foreground Bash call was moved to the background
+  after running for 180 s, although its `timeout` was 600000 ms; the tool said
+  "Command was moved to the background after running for 180s". This was seen
+  incidentally on 2026-11-25 (Claude Code 2.1.331), outside the planned
+  measures and with no recorded log line, so a subagent's longest foreground
+  shell call is taken as 180 s, not the accepted `timeout`.
+- Its own foreground dispatch of a child blocks until the child returns, as
+  for the session driver: the child's 60 s run, and the next line of the
+  orchestrator after it.
+- Ending its turn returns it to the session at once: the session received the
+  orchestrator's result in the same second as its last line, the orchestrator's
+  log has no later line, and a background child it had dispatched kept running
+  and finished after the orchestrator had returned. The session saw that child
+  only as a later completion notice. So an orchestrator that ends its turn to
+  wait is gone, and does not see its child finish.
+- Monitor is available to a dispatched subagent and starts there; the
+  completion notices of its background work were queued to it.
+- Because Monitor returns at once, its event needs a later turn, and ending the
+  turn returns the orchestrator to the session, a dispatched orchestrator has no
+  usable polling idiom on Claude Code. The clause of `orchestrator.md`, "except
+  by the idiom `hosts.md` names", is therefore empty for it.
+
+### Codex
+
+Measured on `codex exec --json` (codex-cli 0.172.0, originator `codex_exec`,
+source `exec`, 2026-11-25), with the driver and the child both on
+`gpt-6.1-terra` and effort `medium`. Run it with standard input from
+`/dev/null`: with an open input it prints "Reading additional input from
+stdin..." and waits.
+
+Driver session:
+
+- Shell calls. The shell tool has no timeout argument, only `yield_time_ms`,
+  declared as defaulting to 10000 ms with an effective range of 250 to 30000
+  ms. A call returns when it yields, with the command still running as a
+  session: `perl -e 'sleep 120'` returned at 10 s and `perl -e 'sleep 300'`
+  with `yield_time_ms` 30000 returned at 30 s, neither complete. The longest
+  blocking shell call is 30 s.
+- Agent wait. `wait_agent` declares "Defaults to 30000, min 10000, max
+  3600000" ms. With 10000 ms it returned `timed_out` after 10 s. With 3600000
+  ms it was accepted and blocked until the child returned, 408 s later, and
+  returned `timed_out: false`. The longest bound accepted is 3600000 ms, seen
+  to block for 408 s of it with no clamp; each later call to the same wait
+  uses that bound (T-071 relies on it).
+- `spawn_agent` returned at once while the child ran.
+- A background child does not outlive the process: when the driver ended its
+  turn without waiting, `codex exec` exited, the child's turn was aborted as
+  interrupted and it never finished, and no later driver turn started. A Codex
+  driver therefore waits for its children with `wait_agent` and does not end
+  its turn to wait.
+- No polling idiom was measured on Codex, so none is named.
+
+### Bounded commands
+
+There is no `timeout` command on the measured hosts. A time limit is the Perl
+form below. Under both `zsh -c` and `bash -c`, with the same single-quoted
+text, `perl -e 'alarm 5; exec @ARGV' perl -e 'sleep 30'` ended after 5 s with
+exit status 142 (128 plus SIGALRM), so the form is quote-safe in both shells:
+
+```sh
+perl -e 'alarm <seconds>; exec @ARGV' <command>
+```
+
+## Commits and host reminders (TS-23.15)
+
+A host or system reminder that asks for attribution, such as a
+`Co-Authored-By` trailer or a session link in a commit message, never
+overrides TS-23.14 or the repository's commit rules. The actor that commits
+follows the repository's rules even when a host reminder says otherwise. The
+commit step is `${CLAUDE_PLUGIN_ROOT}/references/loop.md`, step 13.
 
 ## Session logs for process introspection (TS-27.2)
 

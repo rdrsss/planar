@@ -1,7 +1,7 @@
 # Resource lifecycle
 
 This is the canonical lifecycle rule for every run and driver. Implements
-PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5 and TS-9.6; layout entries
+PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8 and TS-23.10; layout entries
 LAY-1.5.13, LAY-3.24 and LAY-3.25. Use the host contract for verified capabilities and
 `task-record.md` for the six-field log and invocation audit.
 
@@ -12,7 +12,8 @@ config or cache copy, scratch fixture or generated output, record its owner,
 purpose, intended lifetime and exact planned locator in the task record or a
 run cleanup report. When the host assigns the handle on creation, record that
 fact before creation and append the exact returned handle as soon as observed.
-Record observations with actual clock output. Never put secrets in a report.
+Record observations with actual clock output, by the UTC rule and the forms of
+`task-record.md`, "Times" (TS-7.9). Never put secrets in a report.
 Do not act on an unknown owner or guess a handle. Limit active workers to
 available slots, give parallel workers disjoint file ownership, and reuse a
 suitable idle agent for related non-independent work where appropriate. A
@@ -63,7 +64,7 @@ general transcript retention or deletion policy.
 Append a concise outcome for each owned resource: **released**, with evidence;
 **retained**, with reason; **unsupported**, with the host limitation; or
 **failed/pending**, with the next recovery action. Include actual clock
-observations and enough exact identity and ownership evidence to support the
+observations (UTC, as `task-record.md`, "Times", says) and enough exact identity and ownership evidence to support the
 outcome without secrets. For a run-wide report write an immutable
 `reviews/cleanup-<run-id>-<sequence>.md`, link it from affected task logs using
 the existing six-field grammar, and create a new numbered supplement for a
@@ -85,7 +86,8 @@ change the implementation or test verdict.
 Before dispatch, state the next bounded milestone, its owner and whether input
 is needed. During an active parent turn, relay meaningful observed milestone,
 child failure, blocker and stop transitions visibly; when tools permit, give
-meaningful progress at intervals no longer than 60 seconds. Include the last
+meaningful progress at intervals no longer than 60 seconds, except while
+blocked in one call, as "Waiting" says. Include the last
 actual event, next expected boundary and any finite job deadline. A queued or
 running job alone is not progress. Do not invent timestamps or repeat empty
 updates.
@@ -102,11 +104,19 @@ successor is verified, say no implementation is running. For a failed process
 report an actionable cause or explicitly unknown diagnosis.
 
 The driver replaces `reviews/run-status.md` on observed dispatch, meaningful
-progress, stop, completion and handoff. Record the actual clock time and source;
+progress, stop, completion and handoff, rewriting the file whole with the `>`
+form and a `date -u` time of `task-record.md`, "Times". Record the actual clock time and source;
 run, task, attempt and stage; observed actor and host IDs and their source; last
 real event and evidence link; next expected milestone/action; input needed and
 its owner; continuation owner; and cleanup and pending checks. Mark unavailable
-time, identity or host status unknown. This is a replaceable last-observed
+time, identity or host status unknown. Each replacement carries over an
+`## Open dispatches` list, with one entry for each dispatch outside any task
+and its recorded wait. An entry is `- <time> | <dispatch> | <output path> |
+started`, and its wait is `- <time> | <dispatch> | awaiting completion | <what
+next>`. An entry stays until the dispatch is reconciled by its result or an
+abandonment: closed from the dispatch's output when it returns during the run,
+or at start-of-run reconciliation (`loop.md`, "At the start of every run",
+item 1; TS-7.8, TS-9.6, LAY-3.25). This is a replaceable last-observed
 convenience snapshot, not authoritative task state or proof of liveness; task
 records and immutable evidence remain authoritative. On resume reconcile it
 with live host state before asserting current status. Never refresh it on an
@@ -121,4 +131,52 @@ The host may not support wakeup, polling or unsolicited delivery after the turn
 ends; promise notification only when a supported delivery mechanism is actually
 established. Do not introduce a watcher, daemon, scheduler or connector. An
 unexpected host termination can prevent a final update; reconcile and record
-that limitation on the next observed resume.
+that limitation on the next observed resume. "Waiting" says how the recorded
+wait for a completion notice is written.
+
+## Waiting (TS-9.8)
+
+- A driver never ends its turn while work it must do is outstanding, with one
+  exception. A session driver (`driver: session`, TS-17.2) may end its turn to
+  await the host's completion notice of a dispatch whose start is already
+  recorded, and only after it has recorded that wait: the `awaiting
+  completion` line of `task-record.md`, which names the awaited invocation,
+  the time and what is expected next (TS-7.11).
+- A dispatched orchestrator (`driver: orchestrator`) waits through a
+  foreground dispatch, which blocks until the agent returns. Ending its turn
+  ends it and returns to the session, which TS-9.1 allows only at the loop's
+  return points. So it never ends its turn to wait.
+- A dispatch outside any task has no `started` line. These are the final
+  check's check-runner in workflow mode (TS-23.10), and an auditor or a gate
+  reviewer whose review belongs to no task (TS-17.12). For it, an entry in
+  `reviews/run-status.md` written before the dispatch stands in. It names the
+  dispatch, its time and its output path. The wait is recorded in the same
+  file in the same way.
+- That entry is written by whoever makes the dispatch. For the final check it
+  is the orchestrator, in its last workflow call, the one that names the
+  dispatch; the script writes nothing (TS-9.2). For an auditor or a gate
+  reviewer it is the session or driver that dispatches it.
+- A session under `driver: orchestrator` is not a driver. It may end its turn
+  to await such an auditor or gate reviewer that it dispatched itself, under
+  the same entry rule.
+- The snapshot keeps both lines until the dispatch is reconciled by its result
+  or an abandonment (TS-9.6, TS-7.8). The awaited start stays open until the
+  notice comes.
+- The host may not wake the driver on the notice; that is a known host
+  limitation. The recorded wait is what lets the next session or run find the
+  awaited dispatch and reconcile it.
+- Where the host lets one call block until a dispatch returns, or a bounded
+  wait ends within the host's call limit, the driver waits that way. It acts
+  on an agent's output only after the agent has returned, never on a file's
+  status line or a promise to look later.
+- Never wait by a polling loop, with one exception: work that is not a
+  dispatch, such as an eval job or a build, and that may outlast the host's
+  call limit. That work may use the polling idiom that
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Waiting", names as the host's
+  only way, with its bound. No other wait polls.
+- A bounded wait uses the host's idiom for a time limit that does not rely on
+  a `timeout` command, with quoting that is safe in zsh and bash.
+- While blocked in one call, the interim reports of "Progress, handoff and
+  last observation" are not possible. Report before the call what is awaited
+  and the bound, and report again when it returns. Each idiom is in
+  `hosts.md`.

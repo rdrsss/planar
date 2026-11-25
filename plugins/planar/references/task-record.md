@@ -2,9 +2,12 @@
 
 The single definition of the task record: its format, its states, who writes
 it, and how to resume from it. Implements PRD-R19 (task record), PRD-R35 (run
-records), TS-7 (TS-7.1 to TS-7.7, with the comparison rule of TS-9.4, the
-gap rule of TS-12 and the Claude dispatch qualifiers of TS-24.8), TS-8.11 and TS-23 (TS-23.3, TS-23.5 and TS-23.14) and layout entries LAY-1.5.6 and LAY-3.23. Follow it whenever you create,
-update or read a record.
+records), TS-7 (TS-7.1 to TS-7.7 and TS-7.9 to TS-7.11, with the comparison
+rule of TS-9.4, the gap rule of TS-12, the Claude dispatch qualifiers of
+TS-24.8 and the Codex provenance of TS-24.4), TS-8.11, TS-8.14 (the `not run`
+word), TS-17.14 (the design gate's closing line) and TS-23 (TS-23.3, TS-23.5
+and TS-23.14) and layout entries LAY-1.5.6 and LAY-3.23. Follow it whenever
+you create, update or read a record.
 
 ## Where it lives
 
@@ -38,9 +41,11 @@ empty log. A record made when the task is planned, before the task has
 entered a round, has no `base` yet; `base` is set when the task first enters
 a round.
 
-The example shows the state lines only. A real log also holds a `started` line
-before each dispatch or driver step and `session-observed` lines, as "Session
-audit observations" below says. On Claude the result of each dispatched-agent line also
+The example shows the state lines and one `started` line. A real log holds a
+`started` line before each dispatch or driver step and `session-observed`
+lines, and every `started` line is closed, as "Session audit observations"
+below says. Every time in it is UTC, `<YYYY-MM-DD>T<HH:MM>Z`, as "Times"
+below says. On Claude the result of each dispatched-agent line also
 carries the qualifiers of TS-24.8, which the example shows on its
 dispatched lines (the host reference gives them).
 
@@ -56,20 +61,21 @@ rung: 2
 
 ## Log
 
-- 2026-11-14 16:00 | planned | attempt 1 | planner claude-opus-5-5/high | skill | plan.md; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=high, observed-model=unavailable
-- 2026-11-14 16:02 | mapped | attempt 1 | mapper claude-sonnet-5-5/medium | skill | map-1.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
-- 2026-11-14 16:05 | packet-rendered | attempt 1 | orchestrator claude-sonnet-5-5 | skill | worker-packet-1.md
-- 2026-11-14 16:19 | worker-done | attempt 1 | worker claude-haiku-5-5/high | skill | worker-report-1.md; configured-model=claude-haiku-5-5, dispatched-as=haiku, dispatched-effort=high, observed-model=unavailable
-- 2026-11-14 16:24 | checks-done | attempt 1 | orchestrator claude-sonnet-5-5 | skill | checks-1.md: 1 passed, 1 failed
-- 2026-11-14 16:24 | changes-requested | attempt 1 | orchestrator claude-sonnet-5-5 | skill | checks-1.md: TEST-C6 failed
-- 2026-11-14 16:26 | mapped | attempt 2 | mapper claude-sonnet-5-5/medium | skill | map-2.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
-- 2026-11-14 16:29 | packet-rendered | attempt 2 | orchestrator claude-sonnet-5-5 | skill | worker-packet-2.md
-- 2026-11-14 16:44 | worker-done | attempt 2 | worker claude-sonnet-5-5/medium | skill | worker-report-2.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
-- 2026-11-14 16:48 | checks-done | attempt 2 | orchestrator claude-sonnet-5-5 | skill | checks-2.md: 2 passed, 0 failed
-- 2026-11-14 16:50 | review-packet-rendered | attempt 2 | orchestrator claude-sonnet-5-5 | skill | reviewer-packet-2.md
-- 2026-11-14 16:58 | reviewed | attempt 2 | reviewer claude-opus-5-5/medium | skill | review-2-spec-fit.md: approve; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=medium, observed-model=unavailable
-- 2026-11-14 16:59 | reviewed | attempt 2 | reviewer claude-opus-5-5/medium | skill | review-2-correctness.md: approve; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=medium, observed-model=unavailable
-- 2026-11-14 17:00 | approved | attempt 2 | orchestrator claude-sonnet-5-5 | skill | all reviewers approved, commit 9b3e5d2
+- 2026-11-14T16:00Z | planned | attempt 1 | planner claude-opus-5-5/high | skill | plan.md; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=high, observed-model=unavailable
+- 2026-11-14T16:02Z | mapped | attempt 1 | mapper claude-sonnet-5-5/medium | skill | map-1.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
+- 2026-11-14T16:05Z | packet-rendered | attempt 1 | orchestrator claude-sonnet-5-5 | skill | worker-packet-1.md
+- 2026-11-14T16:06Z | started | attempt 1 | orchestrator claude-sonnet-5-5/medium | skill | inv-t003-a1-worker: dispatch of worker claude-haiku-5-5/high; dispatched-as=haiku, dispatched-effort=high; initial observation session-inv-t003-a1-worker-1.md
+- 2026-11-14T16:19Z | worker-done | attempt 1 | worker claude-haiku-5-5/high | skill | inv-t003-a1-worker: worker-report-1.md, completion observation session-inv-t003-a1-worker-2.md; configured-model=claude-haiku-5-5, dispatched-as=haiku, dispatched-effort=high, observed-model=unavailable
+- 2026-11-14T16:24Z | checks-done | attempt 1 | orchestrator claude-sonnet-5-5 | skill | checks-1.md: 1 passed, 1 failed
+- 2026-11-14T16:24Z | changes-requested | attempt 1 | orchestrator claude-sonnet-5-5 | skill | checks-1.md: TEST-C6 failed
+- 2026-11-14T16:26Z | mapped | attempt 2 | mapper claude-sonnet-5-5/medium | skill | map-2.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
+- 2026-11-14T16:29Z | packet-rendered | attempt 2 | orchestrator claude-sonnet-5-5 | skill | worker-packet-2.md
+- 2026-11-14T16:44Z | worker-done | attempt 2 | worker claude-sonnet-5-5/medium | skill | worker-report-2.md; configured-model=claude-sonnet-5-5, dispatched-as=sonnet, dispatched-effort=medium, observed-model=unavailable
+- 2026-11-14T16:48Z | checks-done | attempt 2 | orchestrator claude-sonnet-5-5 | skill | checks-2.md: 2 passed, 0 failed
+- 2026-11-14T16:50Z | review-packet-rendered | attempt 2 | orchestrator claude-sonnet-5-5 | skill | reviewer-packet-2.md
+- 2026-11-14T16:58Z | reviewed | attempt 2 | reviewer claude-opus-5-5/medium | skill | review-2-spec-fit.md: approve; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=medium, observed-model=unavailable
+- 2026-11-14T16:59Z | reviewed | attempt 2 | reviewer claude-opus-5-5/medium | skill | review-2-correctness.md: approve; configured-model=claude-opus-5-5, dispatched-as=opus, dispatched-effort=medium, observed-model=unavailable
+- 2026-11-14T17:00Z | approved | attempt 2 | orchestrator claude-sonnet-5-5 | skill | all reviewers approved, commit 9b3e5d2
 ```
 
 ### Front matter
@@ -91,7 +97,7 @@ Append a start line before each new dispatch or driver step and a result line
 as it completes, using the invocation rules below. A line is
 six fields separated by ` | `, in this order:
 
-1. Time: date and 24-hour time, `YYYY-MM-DD HH:MM`.
+1. Time: UTC, `<YYYY-MM-DD>T<HH:MM>Z`, read from the clock as "Times" below says.
 2. Step: the name of the state the step moved the task to (see States), or
    `started`, `session-observed`, `answered`, `unattributed`, `checks-pending` or `checks-rerun` (see "Lines that are not
    states").
@@ -104,7 +110,11 @@ six fields separated by ` | `, in this order:
    dispatched step's result field also records the dispatch qualifiers
    `configured-model`, `dispatched-as`, `dispatched-effort` and
    `observed-model`; the alias is never the actor model (TS-24.8; the host
-   reference gives the rule, ${CLAUDE_PLUGIN_ROOT}/references/hosts.md). For
+   reference gives the rule, ${CLAUDE_PLUGIN_ROOT}/references/hosts.md). The
+   `started` line of every dispatch and the line written on its return both
+   carry `dispatched-as` and `dispatched-effort`. Each is the value actually
+   passed on the dispatch, or `unavailable` when the tool took none, and
+   neither is ever the profile's intent (TS-7.10, TS-24.8). For
    Codex, the provenance exception below takes precedence.
 5. Mode: `skill` or `workflow`, the mode the run is in.
 6. Result: the file the step wrote, if any, and after `: ` a short outcome.
@@ -117,6 +127,16 @@ six fields separated by ` | `, in this order:
    approved, then `commit <short hash>` when the task's change was committed,
    `not committed` when the policy commits nothing, or
    `no change, not committed` when the task's change is empty (TS-23.14).
+   A check's result follows its exit status, or for a scenario its `Then`
+   steps. A check that did not pass is `failed`. A check that did not run is
+   `not run: <reason>`, the one word of TS-8.14, and is neither passed nor
+   failed. A failure the driver attributes to another cause is still
+   `failed`, with the attribution beside it, never recorded as passed.
+   `checks-pending` keeps its meaning: an attempt whose required checks could
+   not all run, so that it waits with those checks `not run`. An `answered`
+   line names who answered: the operator only when the operator gave the
+   answer, otherwise the session's ruling or the decider's `D-<n>` entry,
+   named as such (TS-7.10).
 
 For Codex preserve these six fields. Dispatched-agent actor model and effort
 are the configured full ID and effort; the result includes
@@ -124,7 +144,16 @@ are the configured full ID and effort; the result includes
 effort (or `unavailable`), and an evidence reference when available. For
 driver and bookkeeping steps the actor uses host-observed model and effort,
 or `unavailable` for each missing value; label each source `observed` or
-`unavailable` in the result. Configured fields are `unavailable` unless the
+`unavailable` in the result. The result field of every dispatched-step line
+and every driver line on Codex carries `host=codex`, `model-source=<value>`
+and `effort-source=<value>`, spelled exactly so, with only the values
+`configured`, `observed` or `unavailable` (TS-24.4, TS-7.10). For example:
+
+```markdown
+- 2026-11-25T10:06Z | worker-done | attempt 1 | worker gpt-6.1-terra/medium | skill | worker-report-1.md; host=codex, model-source=configured, effort-source=configured, observed-model=unavailable, observed-effort=unavailable, observation-source=unavailable, dispatched-as=gpt-6.1-terra, dispatched-effort=medium
+```
+
+Configured fields are `unavailable` unless the
 session configuration was explicitly established. Follow the host reference
 for discrepancy handling and metadata (${CLAUDE_PLUGIN_ROOT}/references/hosts.md).
 Read legacy records without requiring these qualifications; do not rewrite them.
@@ -140,6 +169,63 @@ four fields exact. Together
 with `profile`, the lines show the model and effort at each step, the number of
 attempts and every verdict.
 
+### Times (TS-7.9)
+
+Every time written to a task record, an observation or start record,
+`reviews/run-status.md`, `decisions.md` or a cleanup report is UTC, written
+`<YYYY-MM-DD>T<HH:MM>Z`, or `<YYYY-MM-DD>T<HH:MM:SS>Z` where a format already
+uses seconds. It is read with `date -u` in the same shell command that writes
+the line or file. A time is never typed, estimated, rounded ahead or copied
+from another line.
+
+The same holds for every date or time that the session or any agent writes in
+the project's files, not only in run records: the change log and the
+decisions list of `context.md`, change records, `gaps.md`, review and check
+reports under `reviews/` (spec reviews, spec checks, audits, gate reviews),
+the `Date:` line of `ids.md`, the dates in `project.yaml` (the `created` date
+included) and `decisions.md`, its run heading included. A date alone is read
+with `date -u +%Y-%m-%d`.
+
+A timed line is written by a shell command, not typed into a `Write`, `Edit`
+or `apply_patch` call. The safe form takes the time from `printf` and the text
+from a quoted heredoc, so that backticks and `$` in the text are not run. An
+unquoted heredoc would run every backticked span in a record.
+
+```sh
+{ printf '%s ' "$(date -u +%Y-%m-%dT%H:%MZ)"; cat <<'EOF'
+<the rest of the line>
+EOF
+} >> <file>
+```
+
+A whole file rewritten with a time, such as `reviews/run-status.md`, takes the
+same form with `>` in place of `>>`:
+
+```sh
+{ printf '%s ' "$(date -u +%Y-%m-%dT%H:%MZ)"; cat <<'EOF'
+<the rest of the file>
+EOF
+} > <file>
+```
+
+A timed field changed in place passes the time through the command's
+environment. The single quotes keep the shell from expanding the Perl text,
+and Perl reads the time from `$ENV{t}`. This changes the `Date:` line of
+`ids.md`; the same form with the pattern `^created: ` changes the `created`
+date of `project.yaml`:
+
+```sh
+t=$(date -u +%Y-%m-%d) perl -pi -e 's/^Date: [0-9-]+/Date: $ENV{t}/' ids.md
+t=$(date -u +%Y-%m-%d) perl -pi -e 's/^created: [0-9-]+/created: $ENV{t}/' project.yaml
+```
+
+A writer whose entry holds no time, such as the decider's `D-` entry
+(${CLAUDE_PLUGIN_ROOT}/references/escalation.md), needs no shell for it. Lines
+written before this rule keep their times as history (TS-7.4); where their
+zone is not stated it is unknown, and a current-time supplement, never an
+edit, records a time found to be wrong. Every skill or agent that writes a
+timed line points here.
+
 ### Session audit observations
 
 For every new dispatch or driver step assign a project-local unique invocation
@@ -153,6 +239,28 @@ interruption and later discovery lines as
 `session-observed` without changing state, linking their observation files in
 the result. The ordinary completion line and its state transition still apply;
 a start or observation alone never completes a step.
+
+Every start is closed (TS-7.11). A later line closes each `started` line,
+under the same invocation ID: either the step line, which links the completion
+observation, or a `session-observed` line linking an observation that says the
+invocation was abandoned or interrupted, and why. The record writer appends
+the closing line when the dispatch returns, or when it gives the invocation
+up, including at a stop or a handoff. It ends its turn with a start still open
+only as `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Waiting", allows,
+and first records the wait: a `session-observed` line whose result begins
+`awaiting completion` and names the awaited invocation and what is expected
+next. The wait line leaves the start open; only a step line, or a
+`session-observed` line whose observation says the invocation was abandoned or
+interrupted, closes a start. A design gate's start (TS-17.14) has no step line
+of its own: the `session-observed` line whose result names the gate's report,
+`gate-design-<task-id>-<n>.md`, and its verdict closes it. That line is a
+completion line, not a wait, and neither line changes `state`, which stays
+`planned`. A start found with no closing line, at the final audit or at the
+next run's reconciliation, is closed then by a `session-observed` line, under
+the same invocation ID, that links a current-time observation saying when the
+start was found and that the invocation is treated as abandoned. It is never
+backdated. A late step line appended under "Files are the truth" restores the
+missing step line and does not close the start.
 
 Within a task round, before the first command executing a required task check,
 including a probe or preliminary assertion, append the check phase's `started`
@@ -175,7 +283,9 @@ path (TS-23.4); no packet holds invocation identity. The receiver reads it and
 checks that its task, attempt, role, focus and packet path match its dispatch
 and that a `started` line in `record.md` names its invocation; on a mismatch
 it writes no result file and replies with the blocker only. The final-check
-dispatch belongs to no task and gets no start record. Packets stay immutable
+dispatch belongs to no task and gets no start record; its stand-in for a
+`started` line is an entry in `reviews/run-status.md`, as
+`${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`, "Waiting", says. Packets stay immutable
 and shared: one reviewer packet serves every reviewer of the attempt, each
 with its own start record. Records written before this rule stay valid as
 history: a packet that names an invocation is not rewritten, and the rule
@@ -187,7 +297,7 @@ a separate observation, written at dispatch acceptance, completion or
 interruption, and when later metadata is discovered. Never rewrite one or a
 completed packet or result. Each observation records task, attempt, step,
 role, invocation ID, parent invocation ID, predecessor invocation ID for a
-retry, host and host version, timestamp with timezone, phase, packet and result
+retry, host and host version, timestamp (UTC with `Z`, as "Times" says), phase, packet and result
 paths, known candidate/base identity, and the resolved configuration evidence
 and model provenance required by the packets and host references. Mark unknown
 values `unavailable` with a reason. Record driver session ID, dispatched native
@@ -282,8 +392,9 @@ do not move the task: `started`, `session-observed`, `answered`,
 `unattributed`, `checks-pending` and `checks-rerun` (TS-7.5, TS-23.5). Each is
 a six-field line like any other. Leave `state` as it is when you append one.
 "Session audit observations" above says when `started` and `session-observed`
-are appended and what their result field holds. The loop reference says the
-same for the other four
+are appended and what their result field holds. A `session-observed` line
+whose result begins `awaiting completion` records a wait and does not close a
+start. The loop reference says the same for the other four
 (${CLAUDE_PLUGIN_ROOT}/references/loop.md, "Log lines this file adds").
 
 ## States

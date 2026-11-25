@@ -216,7 +216,9 @@ resolves from project `worktrees_dir`, global `worktrees_dir`, then the project
 directory’s `worktrees/`; the default child is `wt-<project>`. Recorded trees,
 including legacy `worktree/`, are resumed without an implicit move. A project can name a different policy, for example
 one that works in the repository's own checkout. Planar never merges or
-pushes; the operator does.
+pushes; the operator does. A host or system reminder that asks for
+attribution, such as a `Co-Authored-By` trailer, never overrides a
+repository's own commit rules (TS-23.15).
 
 ### Profiles
 
@@ -298,6 +300,16 @@ replaceable `reviews/run-status.md` is a sourced last-observed snapshot
 (LAY-3.25), not authoritative task state or a liveness guarantee. Resume
 reconciles it with live host state. Post-turn delivery depends on actual host
 capabilities; this design adds no watcher, scheduler or messaging connector.
+
+A driver does not end its turn while work is outstanding. Only a session
+driver may end its turn, and only to await the host's completion notice of a
+dispatch already recorded as started, after recording that wait. A dispatched
+orchestrator waits through a foreground dispatch. A dispatch outside any task
+is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
+until the dispatch is reconciled. Drivers never wait by polling, except by the
+one idiom the [host reference](../plugins/planar/references/hosts.md) names
+for work that is not a dispatch; that reference records the idioms as
+measured (TS-9.8).
 
 ### Replication
 
@@ -381,6 +393,14 @@ files distinguish sourced host identities, collaboration names and transcript
 locators; unavailable links remain explicit gaps. They supplement completed
 evidence and do not make transcripts a recovery dependency. Final checks report
 audit coverage.
+
+Every time in a record is UTC, read from the clock in the command that writes
+it. The `started` line of a dispatch and the line written on its return carry
+the model and effort actually passed, or `unavailable`, and every start
+is closed by a completion or an abandonment line, or is left open only while a
+recorded wait awaits that dispatch's completion notice. A check's result
+follows its exit status: a check that did not pass is `failed`, and one that
+did not run is `not run` with its reason (TS-7.9 to TS-7.11, TS-8.14).
 
 Each implementation, review and check dispatch of a task gets its own start
 record, and the dispatch gives its path beside the packet path. Packets carry
