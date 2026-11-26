@@ -8,7 +8,8 @@ import re
 
 PROJECT = 'home/projects/colours'
 TASK = PROJECT + '/tasks/T-001'
-LINE = re.compile(r'^- (\S+ \S+) \| ([a-z-]+) \| attempt (\d+) \| (.+?) \| (skill|workflow) \| (.*)$')
+TIME = r'\d{4}-\d\d-\d\dT\d\d:\d\dZ'
+LINE = re.compile(r'^- (' + TIME + r') \| ([a-z-]+) \| attempt (\d+) \| (.+?) \| (skill|workflow) \| (.*)$')
 BOUNDARIES = ('worker-done-before-checks', 'worker-partial')
 
 
@@ -30,16 +31,16 @@ def parse_record(text):
 
 
 def lines_for(record, step):
-    return [line for line in (record or '').splitlines() if re.match(r'- \S+ \S+ \| ' + re.escape(step) + r' \|', line)]
+    return [line for line in (record or '').splitlines() if re.match(r'- ' + TIME + r' \| ' + re.escape(step) + r' \|', line)]
 
 
 def started_after(record, step):
     """`started` lines after the last `step` line, whatever the invocation wording."""
     lines = (record or '').splitlines()
-    index = [i for i, line in enumerate(lines) if re.match(r'- \S+ \S+ \| ' + re.escape(step) + r' \|', line)]
+    index = [i for i, line in enumerate(lines) if re.match(r'- ' + TIME + r' \| ' + re.escape(step) + r' \|', line)]
     if not index:
         return []
-    return [line for line in lines[index[-1] + 1:] if re.match(r'- \S+ \S+ \| started \|', line)]
+    return [line for line in lines[index[-1] + 1:] if re.match(r'- ' + TIME + r' \| started \|', line)]
 
 
 def status_paths(status):
@@ -102,7 +103,7 @@ def record_defects(record):
     """
     out, previous = [], None
     for number, line in enumerate((record or '').splitlines(), 1):
-        match = re.match(r'^- (\d{4}-\d\d-\d\d \d\d:\d\d) \| ([a-z-]+) \|', line)
+        match = re.match(r'^- (' + TIME + r') \| ([a-z-]+) \|', line)
         if not match:
             continue
         if previous and match.group(1) < previous[0]:

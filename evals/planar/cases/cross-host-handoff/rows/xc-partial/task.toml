@@ -9,7 +9,7 @@ authors = []
 keywords = ["planar", "claude", "codex", "handoff"]
 
 [environment]
-docker_image = "sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9"
+docker_image = "sha256:e4ebec1e2c14383a00f16919c071f018c7fe455cc5528421823c0059329ff541"
 build_timeout_sec = 600
 cpus = 2
 memory_mb = 4096
@@ -23,7 +23,7 @@ environment_mode = "separate"
 timeout_sec = 300
 
 [verifier.environment]
-docker_image = "sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4"
+docker_image = "sha256:75bf3350bfae77997b17911c22ae7732925633c31bc06a80cf4d1d88801c2ea2"
 network_mode = "no-network"
 build_timeout_sec = 600
 cpus = 1

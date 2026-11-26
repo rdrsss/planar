@@ -4,7 +4,7 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R27, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-26.5
+TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5
 and the reference layout entries LAY-1.5.8, LAY-3.8 and LAY-3.29.
 
 This file gives the order of the steps and the rules that belong to the loop
@@ -88,6 +88,14 @@ Whichever it is, the driver:
   `dispatched-effort` as passed, and so does the line written on its return
   (TS-7.10). Every start it opens is closed, as the task record reference
   says (TS-7.11).
+  Every driver step of a task gets its own `started` line and start record
+  before it acts (TS-24.9). That includes each packet render, worker and
+  reviewer, and the finishing of an interrupted approval or commit in a new
+  session. Two things are not such steps and get none. The final check belongs
+  to no task; in workflow mode a check-runner dispatched for it is recorded in
+  `reviews/run-status.md` by the orchestrator's last workflow call (TS-9.8).
+  Start-of-run reconciliation gets none; its corrections are logged and
+  written to `gaps.md` (TS-7.8).
   For an evidenced omitted pre-render start on a completed packet, apply the
   independent verification and disclosure procedure in the task record
   reference before continuation (TS-7.5).
@@ -337,7 +345,11 @@ session, not of a driver, and answers no question itself.
   its version command (`codex --version`, `claude --version`) as its own
   command. List every installed version that differs from its pin, with both
   versions and the pin's source as `file:line`. Change no pin, and install or
-  update nothing.
+  update nothing. A session that is receiving a host handoff
+  (`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Interrupted run and host handoff") runs the version
+  command of its own host only. It does not run the source host's version
+  command: it takes that version from the records and reports it as read from
+  them, not checked.
 - **Configuration changes.** The tasks that step 1 item 4 flags, with its
   question. The answer for each flagged task is recorded as the item
   `configuration <task ID>` with the answer `yes` or `no`.
@@ -419,7 +431,9 @@ attribution" defines it (a path under no task with uncommitted work's `touches`
 that the replicate step did not write), is the handoff stop's "ambiguous
 changes". Put it to the operator and stop before item 1 writes anything: no
 record or header correction, no run heading, no worker-done line, no `TS-7.2`
-gap and no `decisions.md` write. After a stop under that section, no approval
+gap, no `decisions.md` write and no `reviews/run-status.md` write. A host
+change re-renders no packet, as `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`
+says (TS-24.9). After a stop under that section, no approval
 is finished and nothing is committed (item 2), no answer is sealed and so no
 spec digest is rewritten (item 3), and no pending escalation is handled and no
 decider is dispatched (item 5). The stop itself resets, restores and deletes
@@ -437,7 +451,8 @@ Do these, in this order, each time the driver starts, before step 1:
    directory, in the entry form of `${CLAUDE_PLUGIN_ROOT}/skills/gap/SKILL.md`
    (read for the form only; a driver invokes no skill), giving as the step
    `TS-7.2`, as what happened the task ID, what the record said and what the
-   files show (TS-7.2, TS-7.8, TS-12). Leave alone a task whose checkbox is
+   files show (TS-7.2, TS-7.8, TS-12). Reconciliation itself is no driver step
+   and gets no `started` line or start record (TS-24.9). Leave alone a task whose checkbox is
    ticked or whose `state` is `approved` but whose log has no `approved`
    line: that is an interrupted approval, no mismatch, and the next item
    finishes it. A task in `question` or `blocked` is left in that state
@@ -457,7 +472,9 @@ Do these, in this order, each time the driver starts, before step 1:
    backdated. An entry so closed is no longer kept in the snapshot (TS-7.8).
 2. **Finish an interrupted approval.** For each task whose checkbox is
    ticked or whose `state` is `approved`, but whose log has no `approved`
-   line: finish step 13 from its first part not yet done. Under `per-task`,
+   line: finish step 13 from its first part not yet done. Finishing it is a
+   driver step of that task, with its own `started` line and start record
+   before it acts (TS-24.9). Under `per-task`,
    if `git status --porcelain -- <touches>` prints nothing, there is
    nothing left to commit. If `git diff --quiet <base> HEAD -- <touches>`
    then exits 0, the task's change was empty: look for no commit, and
@@ -670,6 +687,11 @@ In a sequential round this is simply the steps in order for the one task.
   The ladder and how rungs are numbered are in
   `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`, "Ladder".
 
+  A new attempt's first step is step 3, or step 4 when the profile has no map
+  stage. It never returns to the plan stage: the planner runs once (TS-18.1),
+  and the plan block's replans are attempt-1 rules that keep their own terms
+  (TS-24.9).
+
 When the profile has a `plan` stage, attempt 1 does the following before
 step 3 or 4, that is, before any map or worker packet of the task exists.
 It applies however and whenever the record was created, and again after a
@@ -823,8 +845,9 @@ record the packet and candidate hashes and result before dispatch, and use the r
 procedure in the packets reference if a completed packet is malformed. Write the
 preflight result and hashes as an immutable observation named
 `session-<invocation-id>-<sequence>.md` (LAY-3.23, the next free sequence for
-the driver's invocation), linked from the record; never a `preflight-*` or any
-other name, in either mode.
+the render's own invocation), linked from the record; never a `preflight-*` or
+any other name, in either mode. The render is a driver step with its own
+`started` line and start record before it acts (TS-24.9).
 Record: the driver appends `packet-rendered`, file `worker-packet-<n>.md`
 or the selected replacement. A replacement selection leaves `state` unchanged.
 
@@ -984,8 +1007,10 @@ Preflight against the current packets reference before its final status line,
 record the packet and candidate hashes and result before dispatch, and use the replacement
 procedure if a completed packet is malformed. Write the `review-packet-rendered`
 preflight observation, and the recheck before review dispatch, each as a new
-immutable `session-<invocation-id>-<sequence>.md` file (LAY-3.23), earlier ones
-kept, never a `preflight-*` or any other name. Record: the driver appends
+immutable `session-<invocation-id>-<sequence>.md` file (LAY-3.23, the next free
+sequence for the render's own invocation), earlier ones kept, never a
+`preflight-*` or any other name. This render is a driver step too, with its own
+`started` line and start record before it acts (TS-24.9). Record: the driver appends
 `review-packet-rendered`, file `reviewer-packet-<n>.md` or the selected
 replacement. A replacement selection leaves `state` unchanged.
 

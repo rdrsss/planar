@@ -261,19 +261,41 @@ approval, tree, profile and attribution, reconciles complete files with their
 logs (a record that disagrees with its files is corrected, and the driver, the
 session or the orchestrator, logs the mismatch as a gap itself), and reports
 the next unfinished step before dispatch. It requires the previous driver and
-children to have stopped, but no old chat or source-vendor model call. Without
+children to have stopped, but no old chat or source-vendor model call. It also
+runs no command of the source host's CLI, not even its version command
+(`codex --version` or `claude --version`), and takes the source host's CLI
+version from the records. Without
 confirmation that they stopped, it dispatches nothing and asks once. Changed
 digests, an unrelated tree or ambiguous changes stop it before any file is
 reset, restored or deleted. Ambiguous changes are the unattributed changes of
 the loop reference (paths the replicate step wrote are attributed); they are
 checked in whichever working tree the run uses and put to the operator before
-any record, header, gap or `decisions.md` write. Partial work is retained; a
+any record, header, gap, `decisions.md` or `reviews/run-status.md` write. The
+stop says one fixed sentence, "The working tree has changes no task accounts
+for: `<paths>`. Nothing was run; say how to treat them.", and like every
+refusal of the run's opening checks it writes nothing, `run-status.md`
+included. A host change re-renders no packet: a retried worker or reviewer gets
+the same selected packet, which keeps the configuration of the dispatch it was
+rendered for, and the new dispatch's host and binding go in its own start
+record and log line. Every driver step of a task, each packet render and the
+finishing of an interrupted approval or commit included, gets its own start
+record; the final check and start-of-run reconciliation get none. A new
+attempt starts at `mapped`, or at `packet-rendered` when the profile has no map
+stage, and never re-enters `planned`. Partial work is retained; a
 partial worker, check or review is restarted according to its boundary, while
 completed applicable evidence and pending check batches are preserved.
 Approval and commit bookkeeping is reconciled without duplication. A required
 unavailable host check stays pending and blocks approval. A profile switch
-affects future dispatches only and must retain required stages; blocking one
-clears no revision or stall limit and does not unblock a blocked task. Live
+affects future dispatches only and must retain required stages; it is
+compatible when it has the same stages, reviewer focuses and limits and differs
+only in host bindings, and swapping a substituted test agent for the real one
+(or back) also counts, recorded as a change of the reviewer's identity with a
+review in progress run again. Blocking an incompatible one
+clears no revision or stall limit and does not unblock a blocked task. The run
+skill keeps its re-read rule and stop pointer in its first 2048 bytes. Codex
+was seen to cut a long skill at about 8 KB in T-057, and codex-cli 0.172.0
+injected 36,000 bytes whole in T-067's measure, so the placement stays as a
+precaution. Live
 interrupted handoff is accepted for four bounded rows, one credited execution
 each. T-046 closes Part B and Part C's four cross-host handoff rows (Claude to
 Codex and Codex to Claude; deliberate stop and SIGKILL), with the TS-25.2
@@ -516,7 +538,9 @@ settings file is left alone, and a decision to stop for the operator does not
 count against it. Before a run that is to take every task to the end, a
 readiness pass lists what each task needs from outside the project and asks
 for whatever is missing in one question; it compares each installed host tool
-with the version a task's checks pin and lists any drift, and it flags a task
+with the version a task's checks pin and lists any drift (a session receiving
+a host handoff compares only its own host's tool, and reports the source
+host's version as read from the records, not checked), and it flags a task
 that would change the profile the run was frozen on, asking whether to start a
 new run after it; the answer is recorded under the run heading. An answer that sets a stop condition for later events is
 recorded with its scope and expiry, by default that task until the end of the

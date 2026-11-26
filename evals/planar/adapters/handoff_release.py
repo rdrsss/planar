@@ -50,6 +50,32 @@ NOT_CREDITED_EVIDENCE = 'handoff-not-credited-evidence-v1'
 NOT_CREDITED_REVIEW = 'handoff-not-credited-review-v1'
 NOT_CREDITED_DECISION = 'release-account-not-credited'
 NOT_CREDITED_MARKER = 'handoff-not-credited-marker-v1'
+# The second not-credited disposition: R2's one live execution (`xc-checks`) stopped its source step because the case verifier could
+# not parse the TS-7.9 log time form, so the source was graded `boundary-missed` and the target never ran (`reviews/audit-t067-s64-1.md`,
+# F1 and F2). Its scan is `absent`, its terminal `completed` and it has no source step key-matching fields. No grade is published.
+TIME_FORM_VARIANT = 'not-credited-verifier-time-form-v1'
+TIME_FORM_EXECUTION = 'planar-t044-05f3352488c94ef39fdede0c03a6e5f6'
+TIME_FORM_SOURCE = '77eb403b52c11bf94726bfe870f1dfce5d1d1d03d61fc1c9f7b2b62e4ffe72da'
+TIME_FORM_CASE = 'ff995ea8a16a3cee147de11055e9d1be85cb231c3f31317596fe3546b5a5802e'
+TIME_FORM_FILES_SCANNED = 69
+TIME_FORM_STEPS = ('source',)
+TIME_FORM_PINS = {
+    'gate': '533bfaac6f2e309c3c2fd299526985ad435d64f1893118051e3b6b0159590598',
+    'start': '3a7a253b3f81bb2b237256229173864045588b9f12203da8d607ab2d1a8dfb5d',
+    'launcher': 'b3b127f540c85472c491bddcdee5818ace85bcc4e28f0415606f5dd9e00ebbad',
+    'terminal': 'b11c546b4b4b03bcf38fe233906967caefb7ed0b5a09f7326303c10dea3478b3',
+    'scan': 'e5ba9bf0bcb0604ce1264a2f6259b255b4ec9f5b65b69c2023c28fe8a39f60cd',
+    'job': 'ff486e268ca922ed10b9173e02fb81aeaca490ff82247291c243401b58ea1b2f',
+    'trial': '03950440ee424e723b535b66084c3c82e4b904649d188aea8521b5add53f23b0',
+}
+TIME_FORM_AUDIT = {
+    'basis': 'independent-audit-verifier-time-form', 'audit': 'reviews/audit-t067-s64-1.md', 'findings': ['F1', 'F2'],
+    'defect': 'the case verifier could not parse the TS-7.9 log time form', 'source_grade': 'boundary-missed', 'target': 'never-ran',
+}
+TIME_FORM_EVIDENCE = 'handoff-not-credited-time-form-evidence-v1'
+TIME_FORM_REVIEW = 'handoff-not-credited-time-form-review-v1'
+TIME_FORM_DECISION = 'release-account-not-credited-verifier-defect'
+TIME_FORM_MARKER = 'handoff-not-credited-time-form-marker-v1'
 
 
 def canonical(obj): return json.dumps(obj, sort_keys=True, separators=(',', ':')).encode()
@@ -81,7 +107,7 @@ def check_step_logs(logs, host):
         raise ValueError('unknown host')
 
 
-def live_cleanup(evidence, trial_name, gate, *, not_credited=False, run=subprocess.run):
+def live_cleanup(evidence, trial_name, gate, *, not_credited=False, steps=STEPS, run=subprocess.run):
     """Recheck exact native resources and both steps' cleanup; fail closed."""
     evidence = Path(evidence); eid = evidence.name; root = launch.reviews_root().resolve(strict=True)
     if not re.fullmatch(r'planar-t044-[0-9a-f]{32}', eid) or not re.fullmatch(r'[A-Za-z0-9_-]+', trial_name): raise ValueError('invalid execution identity')
@@ -106,7 +132,7 @@ def live_cleanup(evidence, trial_name, gate, *, not_credited=False, run=subproce
     case = lost_input_disposition.read_root(eid, 'case', launcher['prerequisites']['case_read_root'], launcher['case_sha256'])
     rows = json.loads((case / 'rows.json').read_text())
     entry = rows[launcher['row']]
-    for step in STEPS:
+    for step in steps:
         host = entry[step]
         cleanup = obj(step + '-planar-cleanup.json')
         if cleanup != {'execution_id': eid, 'paths': _cleanup_paths(host), 'status': 'passed'}: raise ValueError('guest cleanup unproven for the ' + step + ' step')
@@ -115,21 +141,21 @@ def live_cleanup(evidence, trial_name, gate, *, not_credited=False, run=subproce
         terminal = obj(step + '-planar-terminal.json')
         if terminal.get('execution_id') != eid or terminal.get('status') not in ('shell_completed', 'error_or_cancelled'): raise ValueError('step terminal record missing')
     up = {'execution_id': eid, 'command': ['up', '--detach', '--wait', '--no-build', '--pull', 'never']}
-    for name in ('agent-compose-up.json', 'verifier-compose-up-source.json', 'verifier-compose-up-target.json'):
+    for name in ['agent-compose-up.json'] + ['verifier-compose-up-' + step + '.json' for step in steps]:
         if obj(name) != up: raise ValueError('native startup missing')
-    for step in STEPS:
+    for step in steps:
         network = obj('verifier-network-' + step + '.json')
         if (set(network) != {'execution_id', 'container_id', 'network_mode', 'image_id', 'step'} or network['execution_id'] != eid or network['network_mode'] != 'none'
                 or network['step'] != step or network['image_id'] != gate['verifier_image_id'] or not re.fullmatch(r'[0-9a-f]{12,64}', network['container_id'])):
             raise ValueError('verifier isolation unproven for the ' + step + ' step')
     base = (eid + '-' + trial_name).lower()
-    names = {base + '__env', base + '__verifier__source', base + '__verifier__target'}
-    for step in STEPS:
+    names = {base + '__env'} | {base + '__verifier__' + step for step in steps}
+    for step in steps:
         container = obj(step + '-planar-container.json')
         if (set(container) != {'execution_id', 'id', 'image_id', 'compose_project'} or container['execution_id'] != eid or container['image_id'] != gate['image_id']
                 or container['compose_project'] != base + '__env' or not isinstance(container['id'], str) or not re.fullmatch(r'[0-9a-f]{12,64}', container['id'])):
             raise ValueError('agent container provenance mismatch')
-    if obj('source-planar-container.json')['id'] != obj('target-planar-container.json')['id']: raise ValueError('the steps did not share one container')
+    if steps == STEPS and obj('source-planar-container.json')['id'] != obj('target-planar-container.json')['id']: raise ValueError('the steps did not share one container')
     registry = evidence / 'projects'
     if registry.is_symlink() or not registry.is_dir(): raise ValueError('project registry missing')
     found = set()
@@ -155,9 +181,10 @@ def derive(evidence, start, *, published=False, variant=None):
     start_raw = raw(start); entry = json.loads(start_raw, object_pairs_hook=unique); eid = evidence.name
     if entry.get('case') != CASE or entry.get('execution_id') != eid or entry.get('status') != 'awaiting-independent-bound-raw-audit' or start.name != eid + '.start.json':
         raise ValueError('account start mismatch')
-    if variant not in (None, NOT_CREDITED_VARIANT): raise ValueError('invalid disposition variant')
-    pinned = variant == NOT_CREDITED_VARIANT
-    if pinned and eid != NOT_CREDITED_EXECUTION: raise ValueError('not-credited execution mismatch')
+    if variant not in (None, NOT_CREDITED_VARIANT, TIME_FORM_VARIANT): raise ValueError('invalid disposition variant')
+    pinned = variant == NOT_CREDITED_VARIANT; source_only = variant == TIME_FORM_VARIANT
+    if (pinned and eid != NOT_CREDITED_EXECUTION) or (source_only and eid != TIME_FORM_EXECUTION): raise ValueError('not-credited execution mismatch')
+    steps = TIME_FORM_STEPS if source_only else STEPS
     gate_path = safe_path(entry['gate_path'], root); gate_raw = raw(gate_path); gate = obj(gate_path)
     if digest(gate_raw) != entry['gate_sha256'] or canonical(gate) != canonical(entry['gate_authority']) or gate.get('case') != CASE or gate.get('execution_id') != eid:
         raise ValueError('gate identity mismatch')
@@ -170,6 +197,8 @@ def derive(evidence, start, *, published=False, variant=None):
     if case.is_symlink() or candidate.is_symlink() or launch.case_inventory(case) != gate['case_sha256']: raise ValueError('case or implementation identity changed')
     if pinned:
         if gate['implementation_sha256'] != NOT_CREDITED_SOURCE or gate['case_sha256'] != NOT_CREDITED_CASE: raise ValueError('not-credited implementation mismatch')
+    elif source_only:
+        if gate['implementation_sha256'] != TIME_FORM_SOURCE or gate['case_sha256'] != TIME_FORM_CASE: raise ValueError('not-credited implementation mismatch')
     elif not published and launch.source_digest(launch.CASES[CASE]) != gate['implementation_sha256']: raise ValueError('implementation identity changed')
     from candidate import inventory
     if inventory(candidate).get('sha256') != gate['candidate_sha256']: raise ValueError('candidate identity changed')
@@ -188,13 +217,18 @@ def derive(evidence, start, *, published=False, variant=None):
     job_raw = raw(job_dir / 'result.json'); trial_raw = raw(results[0])
     # The handoff records of both steps.
     handoff = evidence / 'handoff'
-    for need in ('step-source.json', 'source-outcome.json', 'source-credential-scan.json', 'target-start.json', 'step-target.json', 'source-stream.txt'):
+    needed = ('step-source.json', 'source-outcome.json', 'source-credential-scan.json', 'source-stream.txt')
+    for need in needed if source_only else needed[:3] + ('target-start.json', 'step-target.json', 'source-stream.txt'):
         if not (handoff / need).is_file() or (handoff / need).is_symlink(): raise ValueError('handoff record missing: ' + need)
-    if (handoff / 'target-refused.json').exists() or (handoff / 'target-refused.json').is_symlink(): raise ValueError('the target was refused before its CLI')
+    if source_only:
+        # The target never ran: no record, log or cleanup of it exists anywhere in the evidence.
+        for where in (evidence, handoff, handoff / 'logs'):
+            if where.is_dir() and any('target' in item.name for item in where.iterdir()): raise ValueError('a target record exists for a source-only execution')
+    elif (handoff / 'target-refused.json').exists() or (handoff / 'target-refused.json').is_symlink(): raise ValueError('the target was refused before its CLI')
     outcome = obj(handoff / 'source-outcome.json')
     if outcome.get('declared') is not True or outcome.get('stimulus') != entry_row['stimulus'] or outcome.get('row') != row: raise ValueError('source stop was not declared')
     if obj(handoff / 'source-credential-scan.json').get('status') != 'absent': raise ValueError('source credential scan is not absent')
-    for step in STEPS:
+    for step in steps:
         launch_record = obj(evidence / (step + '-planar-launch.json'))
         if launch_record.get('synthetic') is not None: raise ValueError('a synthetic launch record can never be released')
         check_step_logs(handoff / 'logs' / step, entry_row[step])
@@ -206,15 +240,22 @@ def derive(evidence, start, *, published=False, variant=None):
         seen = {'gate': digest(gate_raw), 'start': digest(start_raw), 'launcher': digest(launcher_raw), 'terminal': digest(terminal_raw),
                 'scan': digest(scan_raw), 'job': digest(job_raw), 'trial': digest(trial_raw)}
         if seen != NOT_CREDITED_PINS: raise ValueError('not-credited raw evidence mismatch')
+    elif source_only:
+        if scan != {'execution_id': eid, 'status': 'absent', 'files_scanned': TIME_FORM_FILES_SCANNED, 'credentials': {'claude': 'absent', 'codex': 'absent'}}:
+            raise ValueError('not-credited scan mismatch')
+        terminal_raw = raw(evidence / 'launcher-terminal.json')
+        seen = {'gate': digest(gate_raw), 'start': digest(start_raw), 'launcher': digest(launcher_raw), 'terminal': digest(terminal_raw),
+                'scan': digest(scan_raw), 'job': digest(job_raw), 'trial': digest(trial_raw)}
+        if seen != TIME_FORM_PINS: raise ValueError('not-credited raw evidence mismatch')
     elif (scan.get('execution_id') != eid or scan.get('status') != 'absent' or scan.get('credentials') != {'claude': 'absent', 'codex': 'absent'}
             or type(scan.get('files_scanned')) is not int or scan['files_scanned'] < 1): raise ValueError('credential scan missing or not absent')
-    cleanup = live_cleanup(evidence, name, gate, not_credited=pinned)
+    cleanup = live_cleanup(evidence, name, gate, not_credited=pinned, **({'steps': steps} if source_only else {}))
     if raw(gate_path) != gate_raw or raw(start) != start_raw or raw(config_path) != config_raw or raw(job_dir / 'result.json') != job_raw or raw(results[0]) != trial_raw:
         raise ValueError('evidence changed during cleanup audit')
-    if pinned and (raw(evidence / 'launcher.json') != launcher_raw or raw(evidence / 'launcher-terminal.json') != terminal_raw or raw(evidence / 'credential-scan.json') != scan_raw):
+    if (pinned or source_only) and (raw(evidence / 'launcher.json') != launcher_raw or raw(evidence / 'launcher-terminal.json') != terminal_raw or raw(evidence / 'credential-scan.json') != scan_raw):
         raise ValueError('evidence changed during cleanup audit')
-    if pinned:
-        return {'schema': NOT_CREDITED_EVIDENCE, 'case': CASE, 'row': row, 'execution_id': eid, 'credited': False, 'gate_sha256': entry['gate_sha256'],
+    if pinned or source_only:
+        return {'schema': NOT_CREDITED_EVIDENCE if pinned else TIME_FORM_EVIDENCE, 'case': CASE, 'row': row, 'execution_id': eid, 'credited': False, 'gate_sha256': entry['gate_sha256'],
                 'start_sha256': seen['start'], 'launcher_sha256': seen['launcher'], 'terminal_sha256': seen['terminal'], 'scan_sha256': seen['scan'],
                 'implementation_sha256': gate['implementation_sha256'], 'case_sha256': gate['case_sha256'], 'config_sha256': digest(canonical(config)),
                 'job_result_sha256': seen['job'], 'trial_result_sha256': seen['trial'], 'source_outcome_sha256': digest(canonical(outcome)),
@@ -241,6 +282,7 @@ def _selection(raw):
     review = json.loads(raw, object_pairs_hook=unique)
     if isinstance(review, dict):
         if review.get('schema') == NOT_CREDITED_REVIEW: return NOT_CREDITED_VARIANT
+        if review.get('schema') == TIME_FORM_REVIEW: return TIME_FORM_VARIANT
         if review.get('schema') == 'handoff-release-review-v1': return None
     raise ValueError('release review malformed')
 
@@ -261,15 +303,35 @@ def _review_not_credited(raw, evidence):
     return review
 
 
+def _review_time_form(raw, evidence):
+    review = json.loads(raw, object_pairs_hook=unique)
+    fields = {'schema', 'decision', 'independent_review', 'credited', 'audit', 'reviewer', 'reviewed_at', 'execution_id', 'evidence_sha256'}
+    if (not isinstance(review, dict) or set(review) != fields or review['schema'] != TIME_FORM_REVIEW or review['decision'] != TIME_FORM_DECISION
+            or review['independent_review'] is not True or review['credited'] is not False or review['audit'] != TIME_FORM_AUDIT
+            or evidence.get('schema') != TIME_FORM_EVIDENCE or evidence.get('credited') is not False):
+        raise ValueError('release review malformed')
+    if (not isinstance(review['reviewer'], str) or not review['reviewer'].strip() or review['execution_id'] != evidence['execution_id']
+            or review['execution_id'] != TIME_FORM_EXECUTION or review['evidence_sha256'] != digest(canonical(evidence))):
+        raise ValueError('release review binding mismatch')
+    try:
+        if datetime.fromisoformat(review['reviewed_at']).tzinfo is None: raise ValueError()
+    except (TypeError, ValueError): raise ValueError('release review time invalid') from None
+    return review
+
+
+def _review_check(variant): return {NOT_CREDITED_VARIANT: _review_not_credited, TIME_FORM_VARIANT: _review_time_form}.get(variant, _review)
+
+
 def validate_published(start, marker_path, marker):
     try:
         import codex_run
         start = Path(start); marker_path = Path(marker_path); records = start.parent
         if codex_run._ACTIVE_ADMISSION.get() != records.resolve(): return False
         if set(marker) != {'schema', 'execution_id', 'review_path', 'review_sha256', 'evidence_sha256'}: return False
-        variant = {'handoff-release-marker-v1': None, NOT_CREDITED_MARKER: NOT_CREDITED_VARIANT}.get(marker['schema'], 'refused')
+        variant = {'handoff-release-marker-v1': None, NOT_CREDITED_MARKER: NOT_CREDITED_VARIANT, TIME_FORM_MARKER: TIME_FORM_VARIANT}.get(marker['schema'], 'refused')
         if variant == 'refused' or marker_path != records / (marker['execution_id'] + '.resolved.json'): return False
         if variant == NOT_CREDITED_VARIANT and marker['execution_id'] != NOT_CREDITED_EXECUTION: return False
+        if variant == TIME_FORM_VARIANT and marker['execution_id'] != TIME_FORM_EXECUTION: return False
         closed = records / (marker['execution_id'] + '.closed.json')
         if closed.exists() or closed.is_symlink() or marker_path.is_symlink(): return False
         root = launch.reviews_root().resolve(strict=True)
@@ -281,7 +343,7 @@ def validate_published(start, marker_path, marker):
         if _selection(review_raw) != variant: return False
         evidence = derive(launch.jobs_root() / marker['execution_id'], start, published=True, variant=variant)
         if marker['evidence_sha256'] != digest(canonical(evidence)): return False
-        (_review_not_credited if variant == NOT_CREDITED_VARIANT else _review)(review_raw, evidence)
+        _review_check(variant)(review_raw, evidence)
         return True
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError): return False
 
@@ -298,8 +360,8 @@ def publish(evidence, review):
         if marker_path.exists() or marker_path.is_symlink() or (records / (evidence.name + '.closed.json')).exists(): raise ValueError('conflicting account marker')
         selection = _selection(review_raw)
         derived = derive(evidence, start, variant=selection)
-        (_review_not_credited if selection == NOT_CREDITED_VARIANT else _review)(review_raw, derived)
-        marker = {'schema': NOT_CREDITED_MARKER if selection == NOT_CREDITED_VARIANT else 'handoff-release-marker-v1', 'execution_id': evidence.name, 'review_path': str(review),
+        _review_check(selection)(review_raw, derived)
+        marker = {'schema': {NOT_CREDITED_VARIANT: NOT_CREDITED_MARKER, TIME_FORM_VARIANT: TIME_FORM_MARKER}.get(selection, 'handoff-release-marker-v1'), 'execution_id': evidence.name, 'review_path': str(review),
                   'review_sha256': digest(review_raw), 'evidence_sha256': digest(canonical(derived))}
         fd = os.open(marker_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, 'wb') as output: output.write(canonical(marker) + b'\n'); output.flush(); os.fsync(output.fileno())

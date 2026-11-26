@@ -7,8 +7,8 @@ rule of TS-9.4, the gap rule of TS-12, the Claude dispatch qualifiers of
 TS-24.8 and the Codex provenance of TS-24.4), TS-7.3 (resume), TS-8.11,
 TS-8.14 (the `not run` word), TS-8.15 (an empty change), TS-17.14 (the design
 gate's closing line), TS-18.5 (the second map), TS-18.7 (the plan-length
-question), TS-20.10 (stop conditions) and TS-23 (TS-23.3, TS-23.5 and
-TS-23.14) and layout entries LAY-1.5.6, LAY-3.23 and LAY-3.29. Follow it whenever
+question), TS-20.10 (stop conditions), TS-24.9 (handoff precision) and TS-23
+(TS-23.3, TS-23.5 and TS-23.14) and layout entries LAY-1.5.6, LAY-3.23 and LAY-3.29. Follow it whenever
 you create, update or read a record.
 
 ## Where it lives
@@ -254,6 +254,15 @@ interruption and later discovery lines as
 the result. The ordinary completion line and its state transition still apply;
 a start or observation alone never completes a step.
 
+Every driver step of a task gets its own `started` line and start record
+before it acts (TS-24.9). That includes each packet render, worker and
+reviewer, and the finishing of an interrupted approval or commit in a new
+session. Two things are not such steps and get none. The final check belongs to
+no task; in workflow mode a check-runner dispatched for it is recorded in
+`reviews/run-status.md` by the orchestrator's last workflow call (TS-9.8).
+Start-of-run reconciliation gets none; its corrections are logged and written
+to `gaps.md` (TS-7.8).
+
 Every start is closed (TS-7.11). A later line closes each `started` line,
 under the same invocation ID: either the step line, which links the completion
 observation, or a `session-observed` line linking an observation that says the
@@ -470,6 +479,11 @@ Rules that apply to the table:
   reviewer and planner questions only. A host model mismatch goes to the
   operator, never the decider, whatever the autonomy allowance, and its
   answer resumes the same attempt from its first unfinished step (TS-7.7).
+- A new attempt starts at `mapped` when the profile has a map stage, and at
+  `packet-rendered` otherwise, as the new-attempt edges show (TS-24.9). The
+  planner runs once (TS-18.1), so a new attempt never re-enters `planned`. A
+  replan under TS-23.11 keeps its own rule, in the loop reference, step 2, the
+  plan block.
 
 ## Files are the truth
 
@@ -547,8 +561,10 @@ whose `packet-rendered` line records an empty change resumes at its checks,
 never at a worker, and once those checks have passed at approval, never at a
 review (TS-7.3, TS-8.15).
 Preserve prior verdicts, attempt history and counters: changing host alone is
-not a failed review. Never run a complete step again. Resume works only from the
-record and the files; a workflow's own run cache is not used.
+not a failed review. Changing host re-renders no packet, worker or reviewer, as
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md` says (TS-24.9). Never run a complete
+step again. Resume works only from the record and the files; a workflow's own
+run cache is not used.
 
 ## Append only
 

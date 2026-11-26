@@ -4,7 +4,7 @@ The single definition of the five files that pass work between agents in the
 execution loop: the worker packet, the worker report, the checks file, the
 reviewer packet and the review. Implements PRD-R9 to PRD-R13, TS-8 (TS-8.1 to
 TS-8.5, TS-8.7, TS-8.8, TS-8.11 to TS-8.15), TS-18.6, TS-19.5, TS-19.7,
-TS-19.8, TS-23 (with the dispatch templates of TS-23.16) and layout entry
+TS-19.8, TS-24.9, TS-23 (with the dispatch templates of TS-23.16) and layout entry
 LAY-1.5.7. Follow it whenever you write or read one of these
 files. Where the files live, who writes each and the
 task record are in the project and task record references
@@ -30,11 +30,12 @@ ${CLAUDE_PLUGIN_ROOT}/references/task-record.md).
 - No packet or report contains an absolute path (TS-19.7). Name every file
   relative to the root of the working tree. This holds for text you copy in as
   well: in copied text, and in check output, write `<working tree>` wherever
-  the absolute path of the working tree root appears and `~` wherever the
-  user's home directory appears. Make the two substitutions in that order,
-  the working tree first and then the home directory, because the working
-  tree may lie under the home directory. That substitution is the only edit
-  allowed to copied text.
+  the absolute path of the working tree root appears, `<home>` (the Planar
+  home directory, TS-4.2, written as `${CLAUDE_PLUGIN_ROOT}/references/profiles.md`
+  writes it) wherever that directory appears, and `~` wherever the user's home
+  directory appears. Make the substitutions in that order, the working tree
+  first, then `<home>`, then the home directory, because each may lie under
+  the next. Those substitutions are the only edit allowed to copied text.
 - A packet is the complete input for one agent. The agent must not need to open
   any file to understand its task, so quote what it needs in full, never
   summarise it, and never say "see" a file.
@@ -48,7 +49,12 @@ freeze the source path and digest, schema version, actual host and selected
 role bindings with source paths. Include these in packets, results and session
 audit observations. For Codex also record configured and observed model and
 effort separately as `${CLAUDE_PLUGIN_ROOT}/references/hosts.md` requires;
-never revise a packet with observations obtained later.
+never revise a packet with observations obtained later. A reused packet keeps
+the configuration of the dispatch it was rendered for and is not revised for a
+later dispatch; in a packet, TS-24.4's "passed on the dispatch" means the
+dispatch the packet was rendered for. The new dispatch's host and binding go in
+its start record and log line, as `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`,
+"Interrupted run and host handoff", says (TS-24.9).
 
 Each worker and reviewer packet has a `## Resolved configuration` section,
 containing the frozen profile source path and digest, schema version, actual
@@ -363,7 +369,9 @@ the selected (authoritative) packet and a note that the tree may contain a parti
 An incomplete review is rerun from its start. Keep completed independent
 check and review results that still apply to the same candidate. Never rewrite
 a completed numbered artifact or invent a missing packet or result from chat.
-Pending batches retain the special checks-boundary behavior below.
+Pending batches retain the special checks-boundary behavior below. A host
+change re-renders no worker or reviewer packet; the retry gets the same
+selected packet and a fresh start record (TS-24.9).
 
 ## Checks file
 

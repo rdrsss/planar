@@ -118,7 +118,7 @@ class AgentImage(unittest.TestCase):
                     'git_version': out('sh', '-c', 'git --version'), 'user': out('id', '-un', user='agent'),
                     'setsid': out('setsid', '--version'), 'python3': out('python3', '--version')}
         self.assertEqual(versions['claude'], '2.1.329 (Claude Code)')
-        self.assertEqual(versions['codex'], 'codex-cli 0.171.0')
+        self.assertEqual(versions['codex'], 'codex-cli 0.172.0')
         self.assertEqual(versions['git_version'], 'git version 2.39.5')
         self.assertEqual(versions['user'], 'agent')
         writable = sorted(out('find', '/dev', '-type', 'd', '-writable', user='agent').split())

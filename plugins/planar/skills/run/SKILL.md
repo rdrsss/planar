@@ -12,8 +12,10 @@ to it. Follow that contract for all subsequent resource resolution and
 dispatch. If the file or a required capability is unavailable, stop and report
 it before the affected action.
 
+If a file you read, this skill included, comes back truncated, read the rest in ranges until you have read it whole, and act on no part before that. The run's stops are in section 3, "Opening checks", and section 5, "When the run needs the operator, or reaches a stop point", and a refusal of the opening checks writes nothing.
+
 Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35, PRD-R50 and PRD-N6;
-TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.6, TS-7.7, TS-7.8, TS-24.8, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
+TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.6, TS-7.7, TS-7.8, TS-23.15, TS-24.8, TS-24.9, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
 TS-8.10 to TS-8.15, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-9.7, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-17.13, TS-18.5 to TS-18.7, TS-19.1 to TS-19.4, TS-19.12, TS-19.13,
 TS-11.4, TS-27.1, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.10, TS-21.6, TS-21.1, TS-21.2, TS-21.5, TS-7.9 and TS-23 (TS-23.16); layout
 entry LAY-1.3.5.
@@ -41,7 +43,7 @@ a step names a reference, read that file in full and follow it exactly.
   write each preflight observation as a `session-<invocation-id>-<sequence>.md`
   file (LAY-3.23), no other name.
 - **A refusal is final.** When an opening check fails, write nothing and
-  create nothing. Your whole final reply is the plain statement that check
+  create nothing, `reviews/run-status.md` included. Your whole final reply is the plain statement that check
   gives, followed, only when `<home>` is not the default, by the one-line
   notice of section 2, item 1 naming the directory in use. Do not repair the cause,
   and do not go on to a later check.
@@ -236,13 +238,7 @@ round", items 3 to 5, and the `worktree` rule in
    if it lists any path outside the project's replication target, stop.
    Say: "The working tree has uncommitted changes: `<paths>`. Under
    `worktree: none` a run starts only from a clean tree. Nothing was run."
-   When `tasks/` exists, this is a restart: the loop reference, "At the
-   start of every run", says what to do. On a continuation, under either
-   `worktree` value, an unattributed change in the working tree in use (the
-   loop reference's definition; replicate-written paths are attributed) is the
-   handoff stop's "ambiguous changes": write no run heading, record, header,
-   gap or `decisions.md` entry, restore and delete nothing, and put it to the
-   operator.
+   When `tasks/` exists, this is a restart: the loop reference, "At the start of every run", says what to do. On a continuation, under either `worktree` value, an unattributed change in the working tree in use (the loop reference's definition; replicate-written paths are attributed) is the handoff stop's "ambiguous changes". The stop says exactly: "The working tree has changes no task accounts for: `<paths>`. Nothing was run; say how to treat them." It writes no run heading, record, header, gap, `decisions.md` or `reviews/run-status.md` entry (TS-9.6, TS-24.9), restores and deletes nothing, and puts the change to the operator.
 5. If replication is enabled for the project, do the target check of
    `${CLAUDE_PLUGIN_ROOT}/skills/replicate/SKILL.md`, "Check the target",
    now, writing nothing. If it asks the operator a question, stop with that

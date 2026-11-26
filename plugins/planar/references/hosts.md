@@ -2,7 +2,7 @@
 
 This reference packages the bounded evidence and intended host contract for
 PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7,
-TS-7.10, TS-9.8, TS-17.12, TS-23.15 and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
+TS-7.10, TS-9.8, TS-17.12, TS-23.15, TS-24.9 and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
 engine, database, MCP service or shipped runner is introduced, except the
@@ -183,7 +183,10 @@ that its children stopped. This is a single-run protocol, not a lock or lease.
 The receiving session needs the project location and a continuation request.
 Read its existing specs, records, packets, artifacts and Git state; do not
 require the previous transcript, provider cache, final handoff message or a
-source-vendor model call. Verify approval digests, working tree identity,
+source-vendor model call. The receiving session also runs no command of the
+source host's CLI, not even its version command (`codex --version` or
+`claude --version`); it takes the source host's CLI version from the records,
+as the hand-off run's own provenance and the log lines give it. Verify approval digests, working tree identity,
 profile compatibility and attribution before work. Stop and identify changed
 digests, an unrelated tree, ambiguous changes or precisely which required
 packet or evidence is missing; never invent evidence from conversation.
@@ -191,8 +194,8 @@ Ambiguous changes are the unattributed changes of the loop reference's
 "Uncommitted work and attribution"; paths the replicate step wrote are
 attributed. They are checked in the working tree the run uses, under either
 `worktree` value, as the opening paragraph of "At the start of every run"
-says, and put to the operator before any record, header, gap or `decisions.md`
-write. The stop resets, restores and
+says, and put to the operator before any record, header, gap, `decisions.md`
+or `reviews/run-status.md` write. The stop resets, restores and
 deletes no file.
 Explain the recovered task and attempt, completed steps, first unfinished
 step and any blocking capability to the operator before dispatch.
@@ -214,8 +217,25 @@ bookkeeping without duplicate approvals or commits. Preserve numbered evidence,
 verdicts, attempts and policy limits. A host change is not a failed review and
 does not reset revision or stall counters.
 
-A compatible profile switch affects future dispatches only: it neither
-rejudges completed evidence nor removes required stages. Block an incompatible
+A host change re-renders no packet (TS-24.9). A retried worker or reviewer is
+given the same selected packet as before, with a fresh start record that names
+its predecessor (TS-7.3, TS-7.6); a completed packet is replaced only when it
+is malformed (TS-7.2). This holds for worker and reviewer packets alike. The
+reused packet's resolved configuration still records the dispatch it was
+rendered for. The new dispatch's host and binding are not written into the
+packet: they are recorded in its start record and its log line (TS-7.10), and
+a Codex result block the new dispatch writes records that dispatch's own
+values (TS-24.4).
+
+A compatible profile switch is one where the new profile has the same stages,
+reviewer focuses and limits as the old one for the task's remaining steps, and
+differs only in its host bindings (TS-17.9). One exception is named: replacing
+a substituted test agent with the real agent, or the reverse, for example a
+stuck reviewer with the reviewer (TEST-2.6), changes a reviewer's agent, not a
+host binding, and is still a compatible switch. It is recorded as a change of
+the reviewer's identity, and a review in progress is run again under the new
+identity. A compatible profile switch affects future dispatches only: it
+neither rejudges completed evidence nor removes required stages. Block an incompatible
 profile at the affected dispatch and explain the missing stage or capability.
 Blocking it clears no revision or stall limit and does not unblock a `blocked`
 task.

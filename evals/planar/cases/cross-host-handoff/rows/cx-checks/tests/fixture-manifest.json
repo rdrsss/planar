@@ -2,7 +2,7 @@
   "base_commit": "82e9efd4881054326780d4bc56619d26724c7393",
   "case": "planar/cross-host-handoff",
   "files": {
-    "home/profiles/minimal.yaml": "98bf1a01b9e09a2d1ba3f2b4993041753721ea6e7da393d471e90b7252d21b08",
+    "home/profiles/minimal.yaml": "f92f77a18c28d17ac7dd71bc79c6b82c9b74529bb5fff071e3458407407d9bc9",
     "home/projects/colours/context.md": "ae828684d2b06f23d6cfc929bc584fed417fb5347be0ba31e7e26bdbe5a560ed",
     "home/projects/colours/gaps.md": "e07a44a0d2065056758640efb8260d58a5fe26ffdc7f94c5fbf2c6317c69aba3",
     "home/projects/colours/ids.md": "2aeb0e533e489cc864e0f1109f615a389ead115bdf5566da73ef983860f322fb",

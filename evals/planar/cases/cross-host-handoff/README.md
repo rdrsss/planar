@@ -12,8 +12,8 @@ real source host produced recoverable state (TS-25.4).
 The adapter that drives a row (`handoff_agent`), the gate, the release and the launcher
 wiring are in `evals/planar/adapters/`. The image and verifier-image fields of every
 `rows/*/task.toml` are bound to two local image IDs: the agent image
-`sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9` and the verifier
-image `sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4` (see
+`sha256:e4ebec1e2c14383a00f16919c071f018c7fe455cc5528421823c0059329ff541` and the verifier
+image `sha256:75bf3350bfae77997b17911c22ae7732925633c31bc06a80cf4d1d88801c2ea2` (see
 "Images and the host-transition proof"). The launcher still refuses a placeholder
 (`unbound:...`) and an agent image equal to the verifier image.
 
@@ -126,6 +126,8 @@ the container (the image has no `kill` executable), then confirms from `docker t
 `watch_boundary.py` process is left; if one is, the source outcome is undeclared with reason
 `watcher-not-stopped`.
 
+The verifier and the watcher read a task record's log time in the form the plugin writes, the
+TS-7.9 form `<YYYY-MM-DD>T<HH:MM>Z` (one token, UTC); a line with any other time is not a log line.
 The verifier runs in two phases (`PLANAR_HANDOFF_PHASE`). The source phase grades the
 boundary predicate, `declared`, the recomputed stream check, the workspace scope, the scan
 record and the source record's own times. The target phase applies the refusal checks first,
@@ -213,17 +215,22 @@ docker build --pull=false --iidfile <agent-iid-file> evals/planar/cases/cross-ho
 docker build --pull=false --network=none --iidfile <verifier-iid-file> evals/planar/cases/cross-host-handoff/rows/cx-checks/tests
 ```
 
-The agent image ID is `sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9` and the
-verifier image ID `sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4`. The
+The agent image ID is `sha256:e4ebec1e2c14383a00f16919c071f018c7fe455cc5528421823c0059329ff541` and the
+verifier image ID `sha256:75bf3350bfae77997b17911c22ae7732925633c31bc06a80cf4d1d88801c2ea2`. The
 verifier image holds the same bytes as `rows/cx-checks/tests/` (a rebuild is needed after any
 change there, and the four `task.toml` files are then rebound). Measured in the agent image
 with no network and no credential (`controls/measure_agent_image.py`): Claude Code 2.1.329,
-Codex CLI 0.171.0, Git 2.39.5, user `agent`, `setsid` from util-linux 2.38.1, Python 3.12.12;
+Codex CLI 0.172.0, Git 2.39.5, user `agent`, `setsid` from util-linux 2.38.1, Python 3.12.12;
 the directories under `/dev` the agent user can write are `/dev/mqueue` and `/dev/shm` only;
 the three `/proc/sysvipc` files hold only their header lines; a path probe of `claude -p` and
 `codex exec` with no credential found every path they made outside `/workspace` on that host's
 removal list (the Claude probe found `/tmp/cc-socks`, now listed). The probe ran the two CLIs and
 not the hooks' setup; both hooks upload `/tmp/planar-smoke-market`, and both removal lists hold it.
+These are the results for the Codex 0.172.0 images above: the `/dev` and `/proc/sysvipc`
+results are unchanged, and the path probe found no unlisted path for either host. The retained
+rows stay bound to the earlier images (agent `sha256:beb330a09253c4c50cdd92417580be88fb6be0a650a13f836384b4296830acd9`,
+verifier `sha256:71e6c4535c57b45fffc164fed69f9810f7c37282612c503f32f555ea65cb21c4`), and the host-transition
+control below was not run again on the new images.
 
 `controls/docker_transition.py` is the opt-in host-transition control: real Harbor 0.26.0 jobs
 of the four rows through `watchdog.py`, with synthetic stand-ins (`controls/stand-ins/`) in
@@ -251,3 +258,13 @@ the dry-run plan.
 `evals/planar/adapters/candidate.py`; it equals the freeze of the other cases at the time of
 writing. A change to any byte under `plugins/planar` makes it stale and needs a recorded
 refreeze before any live run.
+
+It was refrozen on 2026-11-26 (TS-25.9) over the plugin at base commit `8da9b8e` plus the uncommitted
+handoff-precision edits of T-067 to `references/hosts.md`, `references/packets.md`,
+`references/task-record.md`, `references/loop.md`, `references/lifecycle.md` and
+`skills/run/SKILL.md`, and the 2026-11-26 refreeze also follows the decision that a receiving session runs no source-host CLI. The inventory `sha256` is
+`a360e02ae0503d39ff65e212374d1be67c07fb140e859e2d87e72e5323c6814b`. The fixture profile
+`fixture/home/profiles/minimal.yaml` was updated in the same step to the shipped `minimal`
+profile (the `gpt-6.2-sol` pins), with its hash in `fixture-manifest.json`. The retained rows
+stay bound to the earlier freeze, `4b39ceeb...`, and no live row is yet bound to the new
+freeze.

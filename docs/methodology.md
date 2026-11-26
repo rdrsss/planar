@@ -339,18 +339,26 @@ specs, task records, packets, artifacts and Git state, verifies the approval
 digests, working tree, profile and attribution, and explains the recovered
 task, attempt, completed steps, next step and blockers before dispatch. It
 needs no old conversation, handoff summary, provider cache or source-vendor
-model call. Missing evidence, changed digests, an unrelated tree or ambiguous
+model call. It also runs no command of the source host's CLI, not even its
+version command, and takes the source host's CLI version from the records.
+Missing evidence, changed digests, an unrelated tree or ambiguous
 changes stop recovery rather than being guessed. Ambiguous changes are the
 unattributed changes of the loop reference (paths the replicate step wrote are
 attributed); they are checked in whichever working tree the run uses and put to
-the operator before any record, run heading, gap or `decisions.md` write, and
-the stop resets, restores and deletes no file.
+the operator before any record, run heading, gap, `decisions.md` or
+`reviews/run-status.md` write, and the stop resets, restores and deletes no
+file. The stop says one fixed sentence: "The working tree has changes no task
+accounts for: `<paths>`. Nothing was run; say how to treat them." Like any
+refusal of the run's opening checks, it writes nothing.
 
 Each new step starts with an invocation recorded before work. The driver adds
 immutable sourced observations for acceptance, completion or interruption and
 later locator discoveries. Each implementation, review and check dispatch gets
 its own start record, whose path the dispatch gives; packets carry no
-invocation and are shared by reviewers and retries. On Claude the log keeps the
+invocation and are shared by reviewers and retries. Each packet render, and the
+finishing of an interrupted approval or commit in a new session, is a driver
+step with its own start record too; the final check and start-of-run
+reconciliation get none. On Claude the log keeps the
 full model ID either way. The Agent tool is given the family alias, so skill
 mode records the alias as dispatched, while the workflow's `agent()` takes the
 full model ID, so workflow mode records the full ID. The effort is passed as
@@ -359,6 +367,12 @@ observation goes to the operator, whose answer resumes the same attempt. Native 
 unavailable or unverifiable locators remain audit gaps. Final checks report
 linked and unlinked invocations and unresolved locators. Recovery uses durable
 project evidence, independently of provider transcripts.
+
+Changing host re-renders no packet. A retried worker or reviewer is given the
+same selected packet, which keeps the configuration of the dispatch it was
+rendered for; the new host and model go in the retry's own start record and log
+line. A new attempt starts at the map step, or at the packet render when the
+profile has no map stage, and never goes back to planning.
 
 A completed worker report leads to checks without repeating the worker. An
 installed Codex session demonstrated this transition on a restored scratch
@@ -371,8 +385,16 @@ check batches retain their completed results. The driver reconciles a
 completed file with a stale log and finishes interrupted approval or commit
 bookkeeping without duplicates. Past evidence, verdicts, attempts and revision
 limits survive a host change. A compatible profile change affects future
-dispatches; an incompatible one blocks the affected dispatch, and clears no
-revision or stall limit and does not unblock a blocked task. A required check
+dispatches. A change is compatible when the stages, reviewer focuses and
+limits stay the same and only the host bindings differ; swapping a substituted
+test agent for the real agent, or back, also counts, and is recorded as a
+change of the reviewer's identity, with a review in progress run again. An
+incompatible one blocks the affected dispatch, and clears no
+revision or stall limit and does not unblock a blocked task. The run skill
+keeps its re-read rule and stop pointer in its first 2048 bytes. Codex was seen
+to cut a long skill at about 8 KB in T-057, and codex-cli 0.172.0 injected
+36,000 bytes whole in T-067's measure, so the placement stays as a precaution.
+A required check
 on an unavailable source host stays pending and blocks approval. Live
 cross-host recovery is accepted for four bounded rows, one credited execution
 each. T-046 closes Part B and Part C's four cross-host handoff rows (Claude to
@@ -411,7 +433,9 @@ settings file is left alone, and a decision to stop does not count against
 it. The decider never approves a spec set, pushes, merges or changes settings.
 Before a run that is to take every task to the end, a readiness pass asks in
 one question for whatever the tasks need from outside the project, lists any
-installed host tool that differs from the version a task's checks pin, and
+installed host tool that differs from the version a task's checks pin (a
+session receiving a host handoff compares only its own host's tool and reports
+the source host's version as read from the records, not checked), and
 flags a task that would change the profile the run was frozen on, and records the answer under the run heading. An answer
 that sets a stop condition is recorded with its scope and expiry, by default
 that task until the end of the run. A stall over documentation wording or map

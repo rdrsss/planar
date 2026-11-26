@@ -25,7 +25,8 @@ separate verifier reported `infrastructure_error` and reward 0 because native
 dispatch evidence verification was not implemented. The cached regrade does
 not change that outcome.
 
-Harbor 0.26.0 is locked. The recorded execution used Docker on Linux arm64,
+Harbor 0.26.0 is locked. The harness now pins Codex CLI 0.172.0; recorded
+results keep the pins they ran on. The recorded execution used Docker on Linux arm64,
 Codex CLI 0.169.0 and the pinned agent image
 `sha256:80c72c37a539e081165e5cebf0f4a6e33852e34df7cee7afaefc3bc0ab0da5a7`.
 The separate verifier ran without network access. Agent-writable native logs

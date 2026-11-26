@@ -375,7 +375,7 @@ class Transition(unittest.TestCase):
             self.check((evidence / 'handoff/logs/source/codex.txt').read_bytes() == stream, 'the Codex stream file equals the exported log')
         for step, host in (('source', source_host), ('target', target_host)):
             self.check(bool(tree(evidence / 'handoff/logs' / step)), 'the %s log directory is present and non-empty' % step)
-            self.check(self.read(evidence, '%s-planar-launch.json' % step)['cli_version'] == {'claude': '2.1.329', 'codex': '0.171.0'}[host],
+            self.check(self.read(evidence, '%s-planar-launch.json' % step)['cli_version'] == {'claude': '2.1.329', 'codex': '0.172.0'}[host],
                        '%s --version is the %s CLI\'s' % (step, host))
         self.check(verifier_defects(evidence, self.verifier_image, ('source', 'target')) == [],
                    'the source and target verifiers ran with network none from the bound image')

@@ -43,7 +43,7 @@ plus one Git installation layer; a no-network container reported Git 2.39.5,
 Python 3.12.12 and `codex-cli 0.169.0`. Availability and this local layer
 comparison are not an installation or runtime proof on another machine.
 
-The harness now pins Codex 0.171.0. This case's agent image carries 0.169.0, so
+The harness now pins Codex 0.172.0. This case's agent image carries 0.169.0, so
 the adapter refuses it, and a further Codex row needs a new reviewed agent image
 with the pinned version, besides the verifier rebuild already noted here.
 
@@ -92,14 +92,14 @@ Claude (`--host claude`, default Codex).
   read and packet-contract modules, packaging and manifest copy). It reads
   Claude Code session logs; an unrecognised shape grades `incomplete`.
 - `claude/candidate.json`: a fresh freeze of the current plugin, made on
-  2026-11-22 over the committed tree at `f771abc` (T-057, which includes the
-  earlier uncommitted `references/hosts.md`, `references/loop.md` and
-  `skills/run/SKILL.md` edits; no uncommitted plugin change was present),
-  inventory `sha256`
-  `4b39ceebdd71193b35f5ecaa9fe36e9ae575ab1e4035aa291464519e6eb64abe`. The
-  Codex `candidate.json` is the same freeze, byte for byte. It supersedes the
-  previous freeze (`c2fba6464ce3...`, base `efcd85e` plus uncommitted T-057
-  bytes, commit `29f6def`). The accepted Codex and Claude rows stay bound to
+  2026-11-26 (TS-25.9) over the plugin at base commit `8da9b8e` plus the
+  uncommitted handoff-precision edits of T-067 to `references/hosts.md`,
+  `references/packets.md`, `references/task-record.md`, `references/loop.md`,
+  `references/lifecycle.md` and `skills/run/SKILL.md`, the 2026-11-26 refreeze also following the decision that a receiving session runs no source-host CLI, inventory `sha256`
+  `a360e02ae0503d39ff65e212374d1be67c07fb140e859e2d87e72e5323c6814b`. The
+  Codex `candidate.json` is the same freeze, byte for byte, and so is the
+  cross-host handoff case's. It supersedes the previous freeze (`4b39ceeb...`,
+  base `f771abc`). The accepted Codex and Claude rows stay bound to
   `587dd47229fd...` and are not rerun, regraded or relabelled; no live row is
   bound to the new freeze. If `plugins/planar` changes afterwards the launcher
   refuses, and a refreeze is a case change with its own review.

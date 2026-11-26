@@ -21,7 +21,7 @@ INVENTORY = {
  TaskConfig: 'path git_url git_commit_id name ref overwrite download_dir source',
  TaskEnvironmentConfig: 'network_mode allowed_hosts build_timeout_sec docker_image os cpus memory_mb storage_mb gpus gpu_types tpu mcp_servers env skills_dir healthcheck workdir allow_internet',
 }
-CODEX_VERSION = '0.171.0'
+CODEX_VERSION = '0.172.0'
 PUBLIC_CONFIG = {'plugins':{'_default':{'enabled':False}},'skills':{'bundled':{'enabled':False}},'features':{'apps':False,'remote_plugin':False,'multi_agent':True}}
 SENTINELS = ('<reserved-job-name>','<reserved-job-directory>','<variant-case-instance>','<variant-driver-effort>')
 

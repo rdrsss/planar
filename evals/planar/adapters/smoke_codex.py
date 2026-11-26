@@ -34,7 +34,7 @@ CONFIG = {
     'skills': {'bundled': {'enabled': False}},
     'features': {'apps': False, 'remote_plugin': False, 'multi_agent': True},
 }
-CODEX_VERSION = '0.171.0'
+CODEX_VERSION = '0.172.0'
 
 
 class SmokeCodex(Codex):

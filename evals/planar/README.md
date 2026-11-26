@@ -54,14 +54,23 @@ the Part B experiment below ran on Harbor 0.26.0 and Codex CLI 0.171.0. The
 independent assessments apply to the recorded candidate packages, images
 and fixture. Project-local audit files are absent from repository-only clones.
 
-The harness pins Codex CLI 0.171.0 on the host and in the agent image
-(operator decision of 2026-11-21). All evidence above except the Part B
-experiment ran on 0.169.0 and stays bound to it. Only `native-lineage-portable` has a 0.171.0 agent image, built
-from its `agent-image/Dockerfile` as image
-`sha256:e6190efb2319d17763a47ef5b0fc1307fa2bfd25af693e09f326f286e8561cde`; the
-other Codex cases keep 0.169.0 images, which the adapter refuses. `report-v2`
-cannot re-report an experiment frozen under 0.169.0, because it re-derives each
-job configuration from the live pin. The retained T-046 pretrial release
+The harness pins Codex CLI 0.172.0 on the host and in the agent image
+(operator decision of 2026-11-25, which moved the pin from 0.171.0, which an
+operator decision of 2026-11-21 had set in place of 0.169.0). The earlier
+evidence keeps its recorded 0.169.0 or 0.171.0 pin: all evidence above except
+the Part B experiment ran on 0.169.0, and the Part B experiment and the
+cross-host handoff rows ran on 0.171.0. `cross-host-handoff` now has a 0.172.0
+agent image,
+`sha256:e4ebec1e2c14383a00f16919c071f018c7fe455cc5528421823c0059329ff541`.
+`native-lineage-portable` keeps its 0.171.0 agent image, built from its
+`agent-image/Dockerfile` as image
+`sha256:e6190efb2319d17763a47ef5b0fc1307fa2bfd25af693e09f326f286e8561cde`, which
+the adapter refuses at setup until a reviewed 0.172.0 image is bound; the other
+Codex cases keep 0.169.0 images, which the adapter refuses likewise. `report-v2`
+cannot re-report an experiment frozen under an older pin, because it re-derives each
+job configuration from the live pin. The retained 0.171.0 reports stay
+historical and are not regenerated; the handoff verifier's `summarize_target('codex', ...)`
+still parses their Codex logs. The retained T-046 pretrial release
 (`schema2_pretrial_release.verify` and `validate_published`) still verifies under
 its recorded 0.169.0 pin, so retained evidence keeps passing
 `make evals-evidence-test`. The first live run on 0.171.0 is the Part B experiment (see
@@ -550,6 +559,21 @@ or grade key, and the two derives gave the equal evidence digest
 or grade is stated for that execution, and it fills no row slot. Source:
 `reviews/t046-r1-not-credited-independent-release-20261123.md`.
 
+The second not-credited disposition (`handoff_release.py`; variant
+`not-credited-verifier-time-form-v1`, review schema
+`handoff-not-credited-time-form-review-v1`, decision
+`release-account-not-credited-verifier-defect`, marker schema
+`handoff-not-credited-time-form-marker-v1`). It is pinned to one execution,
+`planar-t044-05f3352488c94ef39fdede0c03a6e5f6` (row `xc-checks`), whose source
+step stopped because the case verifier could not parse the TS-7.9 log time form,
+so the source was graded `boundary-missed` and the target step never ran. The
+route therefore checks the source step alone, and refuses any record, log or
+cleanup of a target step. Its evidence row has `credited` false and no reward,
+verifier status or grade key, so no grade is stated and the execution fills no
+row slot. The release is by an independent review of the pinned bytes. A rerun
+needs a refrozen case and a new gate. This paragraph states no new result.
+Source: `reviews/audit-t067-s64-1.md`.
+
 The four credited rows. All four share case digest
 `f922aae903c85504fa16b20e739ee015315c883c9b0024dda30773c73948de60`,
 implementation
@@ -617,3 +641,15 @@ owns it in T-046 and none occurred); and O1 log order on a Claude target, which
 belongs to the verifier's owner (the open item above).
 The project-local review files named here are absent from a repository-only
 clone.
+
+The case as it now stands carries a refrozen candidate (inventory `sha256`
+`a360e02ae0503d39ff65e212374d1be67c07fb140e859e2d87e72e5323c6814b`, refrozen
+2026-11-26 under TS-25.9), a fixture profile equal to the shipped `minimal`
+profile (the `gpt-6.2-sol` pins), Codex CLI 0.172.0 and rebuilt images (agent
+`sha256:e4ebec1e2c14383a00f16919c071f018c7fe455cc5528421823c0059329ff541`,
+verifier
+`sha256:75bf3350bfae77997b17911c22ae7732925633c31bc06a80cf4d1d88801c2ea2`). No
+live row is bound to them yet. The rows above stay as recorded, with the
+candidate, images and pins they ran on; their `gpt-6.1-sol` reviewer pin is the
+historical fixture binding. A later report takes the next report number and
+never overwrites `report-v1.*`.

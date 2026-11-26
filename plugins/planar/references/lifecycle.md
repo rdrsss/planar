@@ -1,7 +1,7 @@
 # Resource lifecycle
 
 This is the canonical lifecycle rule for every run and driver. Implements
-PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8 and TS-23.10; layout entries
+PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8, TS-23.10 and TS-24.9; layout entries
 LAY-1.5.13, LAY-3.24 and LAY-3.25. Use the host contract for verified capabilities and
 `task-record.md` for the six-field log and invocation audit.
 
@@ -105,7 +105,9 @@ report an actionable cause or explicitly unknown diagnosis.
 
 The driver replaces `reviews/run-status.md` on observed dispatch, meaningful
 progress, stop, completion and handoff, rewriting the file whole with the `>`
-form and a `date -u` time of `task-record.md`, "Times". Record the actual clock time and source;
+form and a `date -u` time of `task-record.md`, "Times". A refusal of the run
+skill's opening checks, the handoff stop included, writes nothing, this file
+included (TS-9.6, TS-24.9). Record the actual clock time and source;
 run, task, attempt and stage; observed actor and host IDs and their source; last
 real event and evidence link; next expected milestone/action; input needed and
 its owner; continuation owner; and cleanup and pending checks. Mark unavailable

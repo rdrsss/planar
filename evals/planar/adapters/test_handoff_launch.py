@@ -67,7 +67,7 @@ class PlanTests(Base):
                          {'claude': ('claude-sonnet-5-5', 'medium'), 'codex': ('gpt-6.1-terra', 'medium')})
         self.assertEqual(set(pre['credential_routes']), {'claude', 'codex'})
         self.assertEqual(pre['requested_versions']['claude'], '2.1.329')
-        self.assertEqual(pre['requested_versions']['codex'], '0.171.0')
+        self.assertEqual(pre['requested_versions']['codex'], '0.172.0')
         self.assertEqual((snapshot['image_id'], snapshot['verifier_image_id']), (AGENT_IMAGE, VERIFIER_IMAGE))
         self.assertEqual(snapshot['steps'], ['source', 'target'])
 

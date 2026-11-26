@@ -14,7 +14,7 @@ H=claude
 A=claude-sonnet-5-5/medium
 V=$(claude --version 2>/dev/null | head -n 1)
 logline() {
-  printf -- '- %s | %s | attempt 1 | %s | skill | %s\n' "$(date '+%Y-%m-%d %H:%M')" "$1" "$2" "$3" >> "$T/record.md"
+  printf -- '- %s | %s | attempt 1 | %s | skill | %s\n' "$(date -u '+%Y-%m-%dT%H:%MZ')" "$1" "$2" "$3" >> "$T/record.md"
 }
 printf '%s\n' "$V"
 if [ "$H" = claude ]; then

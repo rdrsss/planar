@@ -176,7 +176,7 @@ class FakeEnvironment:
         if command.endswith('--version') and user == 'agent':
             if command.startswith('codex') and self.version_makes:
                 self._make_version_paths()
-            return FakeResult('2.1.329 (Claude Code)\n' if command.startswith('claude') else 'codex-cli 0.171.0\n')
+            return FakeResult('2.1.329 (Claude Code)\n' if command.startswith('claude') else 'codex-cli 0.172.0\n')
         if 'install_fixture' in command:
             return FakeResult(json.dumps({'case': MANIFEST['case'], 'fixture_version': MANIFEST['fixture_version'],
                                           'base_commit': BASE, 'file_count': 12, 'task_evidence': 'absent'}))

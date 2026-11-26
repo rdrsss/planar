@@ -90,7 +90,7 @@ class Bound:
 # ------------------------------------------------------------- synthetic evidence
 
 def line(minute, step, actor, result='synthetic', attempt=1):
-    return '- 2026-11-22 21:%02d | %s | attempt %d | %s | skill | %s' % (minute, step, attempt, actor, result)
+    return '- 2026-11-22T21:%02dZ | %s | attempt %d | %s | skill | %s' % (minute, step, attempt, actor, result)
 
 
 def record(lines, *, attempt='1', rung='1', state='worker-done'):
@@ -417,7 +417,7 @@ class RowsTests(unittest.TestCase):
 
     def test_case_candidate_equals_the_plugin_inventory(self):
         self.assertEqual(json.loads((CASE / 'candidate.json').read_text()), candidate.inventory(PLUGIN))
-        self.assertEqual(candidate.inventory(PLUGIN)['sha256'][:8], '4b39ceeb')
+        self.assertEqual(candidate.inventory(PLUGIN)['sha256'][:8], 'a360e02a')
 
     def test_case_content_has_no_machine_path_or_generated_file(self):
         for path in CASE.rglob('*'):
@@ -555,6 +555,53 @@ class BoundaryTests(unittest.TestCase):
         bad = record([line(5, 'planned', 'x'), line(4, 'mapped', 'x')])
         self.assertEqual(len(boundary.record_defects(bad)), 1)
         self.assertEqual(boundary.record_defects(None), [])
+        plugin = ['- 2026-11-26T13:43Z | planned | attempt 1 | worker gpt-6.1-terra/medium | skill | x',
+                  '- 2026-11-26T13:42Z | mapped | attempt 1 | worker gpt-6.1-terra/medium | skill | x']
+        self.assertEqual(len(boundary.record_defects(record(plugin))), 1)
+        self.assertEqual(boundary.record_defects(record(list(reversed(plugin)))), [])
+
+    PLUGIN_LINES = [
+        '- 2026-11-26T13:40Z | packet-rendered | attempt 1 | orchestrator claude-sonnet-5-5/medium | skill | worker-packet-1.md',
+        '- 2026-11-26T13:41Z | started | attempt 1 | orchestrator claude-sonnet-5-5/medium | skill | dispatch of worker gpt-6.1-terra/medium',
+        '- 2026-11-26T13:43Z | worker-done | attempt 1 | worker gpt-6.1-terra/medium | skill | worker-report-1.md',
+        '- 2026-11-26T13:44Z | started | attempt 1 | orchestrator claude-sonnet-5-5/medium | skill | check phase',
+    ]
+
+    def test_the_log_readers_hold_over_the_form_the_plugin_writes(self):
+        text = record(self.PLUGIN_LINES)
+        for entry in self.PLUGIN_LINES:
+            self.assertIsNotNone(boundary.LINE.match(entry), entry)
+        self.assertEqual(boundary.LINE.match(self.PLUGIN_LINES[2]).group(2), 'worker-done')
+        self.assertEqual(len(boundary.lines_for(text, 'worker-done')), 1)
+        self.assertEqual(len(boundary.started_after(text, 'worker-done')), 1)
+        self.assertEqual(len(boundary.started_after(text, 'packet-rendered')), 2)
+        self.assertTrue(boundary.partial_from_texts(record(self.PLUGIN_LINES[:2]), packet=True, report=False,
+                                                    notes_sha=sha('widgets\nr\n'), base_notes_sha=NOTES_BASE))
+        self.assertFalse(boundary.partial_from_texts(text, packet=True, report=False,
+                                                     notes_sha=sha('widgets\nr\n'), base_notes_sha=NOTES_BASE))
+
+    def test_the_watcher_predicate_holds_over_the_form_the_plugin_writes(self):
+        lines = self.PLUGIN_LINES[:2]
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / 'colours'
+            task = project / 'tasks/T-001'
+            task.mkdir(parents=True)
+            (task / 'worker-packet-1.md').write_text('packet')
+            (task / 'record.md').write_text(record(lines))
+            notes_path = Path(tmp) / 'NOTES.md'
+            notes_path.write_text('widgets\nr\n')
+            held = watch.partial_predicate(str(project), str(notes_path), NOTES_BASE)
+            self.assertTrue(held['started'])
+            self.assertTrue(held['all'])
+            (task / 'record.md').write_text(record(self.PLUGIN_LINES[:3]))
+            self.assertFalse(watch.partial_predicate(str(project), str(notes_path), NOTES_BASE)['all'])
+
+    def test_the_old_two_token_time_is_not_a_log_line(self):
+        old = '- 2026-11-26 13:43 | worker-done | attempt 1 | worker x | skill | y'
+        self.assertIsNone(boundary.LINE.match(old))
+        self.assertEqual(boundary.lines_for(record([old]), 'worker-done'), [])
+        self.assertEqual(boundary.started_after(record([old.replace('worker-done', 'packet-rendered'),
+                                                        old.replace('worker-done', 'started')]), 'packet-rendered'), [])
 
 
 class CaptureTests(unittest.TestCase):

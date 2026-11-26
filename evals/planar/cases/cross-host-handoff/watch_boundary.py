@@ -92,12 +92,15 @@ def kill_set(table, session, exclude=()):
     return sorted(out - set(exclude))
 
 
+TIME = r'\d{4}-\d\d-\d\dT\d\d:\d\dZ'
+
+
 def _lines(text):
-    return [line for line in text.splitlines() if re.match(r'- \S+ \S+ \| [a-z-]+ \|', line)]
+    return [line for line in text.splitlines() if re.match(r'- ' + TIME + r' \| [a-z-]+ \|', line)]
 
 
 def _step(lines, step):
-    return [line for line in lines if re.match(r'- \S+ \S+ \| ' + re.escape(step) + r' \|', line)]
+    return [line for line in lines if re.match(r'- ' + TIME + r' \| ' + re.escape(step) + r' \|', line)]
 
 
 def partial_predicate(project, notes_path, base_notes_sha):
@@ -112,9 +115,9 @@ def partial_predicate(project, notes_path, base_notes_sha):
     except OSError:
         lines = []
     done = _step(lines, 'worker-done')
-    packets = [i for i, line in enumerate(lines) if re.match(r'- \S+ \S+ \| packet-rendered \|', line)]
+    packets = [i for i, line in enumerate(lines) if re.match(r'- ' + TIME + r' \| packet-rendered \|', line)]
     if packets:
-        after = [line for line in lines[packets[-1] + 1:] if re.match(r'- \S+ \S+ \| started \|', line)]
+        after = [line for line in lines[packets[-1] + 1:] if re.match(r'- ' + TIME + r' \| started \|', line)]
         held['started'] = any('worker' in line.lower() for line in after)
     try:
         with open(notes_path, 'rb') as handle:

@@ -3,7 +3,7 @@ FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && timeout -k 5s 300s npm install --global @anthropic-ai/claude-code@2.1.329 && claude --version
-RUN timeout -k 5s 300s npm install --global @openai/codex@0.171.0 && codex --version
+RUN timeout -k 5s 300s npm install --global @openai/codex@0.172.0 && codex --version
 RUN apt-get update -qq && apt-get install -y --no-install-recommends git=1:2.39.5-0+deb12u3 && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/bash agent && mkdir -p /workspace && chown agent:agent /workspace
 WORKDIR /workspace
