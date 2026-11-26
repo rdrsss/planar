@@ -153,3 +153,52 @@ class CleanWorkEvidence(TestCase):
                 status.write_bytes(saved)
                 changed=json.loads(json.dumps(one)); changed['step_results'][0]['exception_info']={'exception_type':'error'}
                 with self.assertRaisesRegex(ValueError,'one-step worker outcome'): observe(td,root,changed)
+
+
+class RestoredFrozenRoots(TestCase):
+    """TS-25.11 (c): the real `verify` reads a matching restored copy when a recorded frozen root is lost.
+
+    A portable control (not in `eval_test_suite.EVIDENCE_METHODS`): it builds only what `verify` reads before it
+    reaches the frozen roots, and stops at the next check.
+    """
+
+    class Reached(Exception):
+        pass
+
+    def test_verify_reads_a_restored_copy_and_otherwise_refuses_as_before(self):
+        import lost_input_disposition as disposition
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve(); jobs = root / 'jobs'; jobs.mkdir()
+            scope = root / 'planar-account-admission-v1'; records = scope / 'records'; records.mkdir(parents=True)
+            doc = CleanWorkReleaseSchema().document(); eid = doc['execution_id']; evidence = jobs / eid; evidence.mkdir()
+            case = root / 'frozen/case'; candidate = root / 'frozen/candidate'
+            for path, label in ((case, 'case'), (candidate, 'candidate')):
+                (path / 'sub').mkdir(parents=True); (path / 'a.txt').write_text(label); (path / 'sub/b.txt').write_text(label + ' b')
+            saved = root / 'saved-case'; shutil.copytree(case, saved)
+            doc.update(case_sha256=launch.case_inventory(case), candidate_sha256=checks.inventory(candidate)['sha256'])
+            gate = {'verdict': 'approve', 'purpose': 'one-diagnostic-attempt', 'max_attempts': 1, 'execution_id': eid, 'case': 'clean-work-review',
+                    'model_name': 'gpt-6.1-terra', 'reasoning_effort': 'medium', 'account_scope_id': str(scope), 'absolute_deadline': '2100-01-01T00:00:00+00:00',
+                    'implementation_sha256': doc['historical_implementation_sha256']}
+            for key in ('case_sha256', 'candidate_sha256', 'configuration_sha256', 'effective_configuration_sha256'):
+                gate[key] = doc[key]
+            gate_path = root / 'gate.json'; write(gate_path, gate); doc['gate_path'] = str(gate_path); doc['gate_sha256'] = sha(gate_path)
+            consumed = root / 'harbor-t044-consumed' / checks.digest(checks.canonical(gate)); consumed.parent.mkdir(); consumed.write_bytes(b'reserved\n')
+            start = records / (eid + '.start.json')
+            write(start, {'execution_id': eid, 'case': 'clean-work-review', 'status': 'awaiting-independent-bound-raw-audit', 'gate_path': str(gate_path),
+                          'gate_sha256': doc['gate_sha256'], 'gate_authority': gate})
+            doc['start_sha256'] = sha(start)
+            prereq = {'budgets_seconds': {'job': 1050, 'step_agent': [400, 400], 'verifier': 60}, 'case_read_root': str(case), 'package_read_root': str(candidate),
+                      'effective_configuration_sha256': doc['effective_configuration_sha256'], 'reserved_execution_id': eid, 'absolute_deadline': gate['absolute_deadline']}
+            write(evidence / 'launcher.json', {'execution_id': eid, 'case': 'clean-work-review', 'case_sha256': doc['case_sha256'], 'candidate_sha256': doc['candidate_sha256'],
+                                              'configuration_sha256': doc['configuration_sha256'], 'implementation_sha256': doc['historical_implementation_sha256'],
+                                              'review_sha256': doc['gate_sha256'], 'prerequisites': prereq})
+            write(evidence / 'job-config.json', {})
+            with patch.dict(os.environ, {'PLANAR_EVALS_OUTPUT_ROOT': str(root)}): selected = launch.context()
+            with patch.object(launch, 'context', return_value=selected), patch.object(launch, 'reviews_root', return_value=root), patch.object(launch, 'jobs_root', return_value=jobs), \
+                    patch.object(checks, 'historical_inventory', side_effect=self.Reached):
+                with self.assertRaises(self.Reached): checks.verify(doc, evidence, start)  # control: the frozen roots hold
+                for child in case.iterdir(): shutil.rmtree(child) if child.is_dir() else child.unlink()
+                with self.assertRaisesRegex(ValueError, 'empty case'): checks.verify(doc, evidence, start)  # as before: no restored copy
+                disposition.restore(eid, 'case', retained=saved)
+                with self.assertRaises(self.Reached): checks.verify(doc, evidence, start)  # the restored copy is read
+                self.assertEqual(list(case.iterdir()), [])

@@ -39,6 +39,20 @@ class LaunchControls(unittest.TestCase):
                 self.assertEqual(snapshot['configuration']['jobs_dir'], str(Path(temp).resolve() / 'jobs'))
                 self.assertEqual(snapshot['prerequisites']['write_destinations']['harbor-t044-consumed']['path'], str(Path(temp).resolve() / 'harbor-t044-consumed'))
 
+    def test_plan_findings_name_a_storage_under_a_host_temporary_directory(self):
+        # TS-25.11 (a): the secret-free plan lists a frozen root outside the selected storage, and a selected storage
+        # that is itself under a host temporary directory, as findings, outside `prerequisites` and so outside launcher.json.
+        import os
+        root_finding = 'frozen read root outside selected storage'
+        default = launch.plan()
+        self.assertEqual([f for f in default['findings'] if f['finding'] == root_finding], [])
+        self.assertNotIn('findings', default['prerequisites'])
+        with tempfile.TemporaryDirectory(prefix='planar output ') as temp:
+            with patch.dict(os.environ, {'PLANAR_EVALS_OUTPUT_ROOT': temp}):
+                snapshot = launch.plan()
+                self.assertIn({'finding': 'selected storage under a host temporary directory', 'path': str(Path(temp).resolve())}, snapshot['findings'])
+                self.assertEqual([f for f in snapshot['findings'] if f['finding'] == root_finding], [])
+
     def test_output_aliases_are_rejected_and_roots_bind_gate_digest(self):
         import os
         with tempfile.TemporaryDirectory() as temp:

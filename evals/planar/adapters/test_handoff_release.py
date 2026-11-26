@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -47,7 +48,7 @@ class Evidence(unittest.TestCase):
         for name in ('launcher-terminal.json', 'watchdog-terminal.json'):
             write(e / name, {'execution_id': EID, 'status': 'completed', 'return_code': 0})
         write(e / 'harbor-process.json', {'execution_id': EID, 'pid': 4194303})
-        write(e / 'launcher.json', {'row': self.row, 'prerequisites': {'case_read_root': str(CASE)}})
+        write(e / 'launcher.json', {'row': self.row, 'case_sha256': launch.case_inventory(CASE), 'prerequisites': {'case_read_root': str(CASE)}})
         entry = ROWS[self.row]
         base = (EID + '-' + TRIAL).lower()
         for step in release.STEPS:
@@ -274,6 +275,43 @@ class ReviewAndMarkerTests(unittest.TestCase):
             token = codex_run._ACTIVE_ADMISSION.set(records.resolve()); self.addCleanup(codex_run._ACTIVE_ADMISSION.reset, token)
             with patch.object(launch, 'reviews_root', return_value=root), patch.object(launch, 'jobs_root', return_value=root / 'jobs'):
                 self.assertFalse(release.validate_published(start, path, marker), 'no evidence tree: derive fails, so the account stays blocked')
+
+
+class RestoredCopy(Evidence):
+    """TS-25.11 (c): a derivation or cleanup whose recorded case root is lost reads a matching restored copy."""
+    row = 'cx-checks'
+
+    def test_cleanup_reads_rows_from_a_matching_restored_copy(self):
+        import lost_input_disposition as disposition
+        lost_case = self.root / 'lost-case'
+        lost_case.mkdir()
+        digest = launch.case_inventory(CASE)
+        launcher = json.loads((self.evidence / 'launcher.json').read_text())
+        launcher['prerequisites']['case_read_root'] = str(lost_case)
+        (self.evidence / 'launcher.json').write_text(json.dumps(launcher))
+        with self.assertRaises((ValueError, OSError)):
+            self.cleanup()
+        copy = self.root / 'planar-restored-inputs-v1' / EID / ('case-' + digest)
+        shutil.copytree(CASE, copy, ignore=shutil.ignore_patterns('__pycache__'))
+        self.assertEqual(disposition.read_root(EID, 'case', lost_case, digest), copy)
+        self.assertEqual(self.cleanup()['resources'], 'absent')
+        (copy / 'extra.txt').write_text('one more file')
+        with self.assertRaises((ValueError, OSError)):
+            self.cleanup()
+
+    def test_derive_reads_a_matching_restored_copy_when_the_recorded_root_is_empty(self):
+        import contextlib
+        import lost_input_disposition as disposition
+        import test_lost_input_disposition as lost
+        with contextlib.ExitStack() as stack:
+            s = lost.build_handoff(stack)
+            before = s.derive()
+            saved = shutil.copytree(s.case, s.out / 'saved-case')
+            lost.empty(s.case)
+            with self.assertRaisesRegex(ValueError, 'empty case'):
+                s.derive()
+            disposition.restore(s.eid, 'case', retained=saved)
+            self.assertEqual(s.derive(), before)
 
 
 class NotCredited(Evidence):

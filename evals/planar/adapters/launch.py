@@ -144,6 +144,71 @@ def reviews_root():
     return Path(context().output_root)
 
 
+def _host_temp_roots():
+    """The host temporary directories, each as given and resolved (TS-25.11 (a))."""
+    import tempfile
+    names = [tempfile.gettempdir(), os.environ.get('TMPDIR'), '/tmp']
+    roots = set()
+    for name in names:
+        if not name:
+            continue
+        roots.add(Path(name).absolute())
+        try:
+            roots.add(Path(name).resolve())
+        except (OSError, RuntimeError):
+            pass
+    return roots
+
+
+def _selected_storage():
+    """The selected storage: the resolved eval output root and the resolved project directory, and nothing else."""
+    return [reviews_root().resolve(), project_dir().resolve()]
+
+
+def _is_inside(path, roots):
+    """True when the resolved `path` equals one of `roots` or lies under it."""
+    resolved = Path(path).resolve()
+    for root in roots:
+        root = Path(root).resolve()
+        if resolved == root or resolved.is_relative_to(root):
+            return True
+    return False
+
+
+def frozen_root_findings(case_name, candidate_root, case_root, source_packet):
+    """Findings for the frozen read roots of one launch and for a selected storage under a host temporary directory (TS-25.11 (a)).
+
+    A root left to the launcher's default (None) is the checkout's own source, not a frozen copy, as is a root equal to
+    the checkout's own candidate or case path.
+    """
+    storage = _selected_storage()
+    exempt = {Path(CANDIDATE).resolve(), (EVALS / 'planar/cases' / str(case_name)).resolve()}
+    findings = []
+    for label, root in (('candidate', candidate_root), ('case', case_root), ('source_packet', source_packet)):
+        if root is None:
+            continue
+        resolved = Path(root).resolve()
+        if resolved in exempt or _is_inside(resolved, storage):
+            continue
+        findings.append({'finding': 'frozen read root outside selected storage', 'root': label, 'path': str(resolved)})
+    temp = _host_temp_roots()
+    seen = set()
+    for root in storage:
+        if root in seen:
+            continue
+        seen.add(root)
+        if _is_inside(root, temp):
+            findings.append({'finding': 'selected storage under a host temporary directory', 'path': str(root)})
+    return findings
+
+
+def require_durable_roots(case_name, candidate_root, case_root, source_packet):
+    """Refuse a frozen read root outside the selected storage, naming it (TS-25.11 (a)); the storage-under-temporary finding is plan-only."""
+    for finding in frozen_root_findings(case_name, candidate_root, case_root, source_packet):
+        if finding['finding'] == 'frozen read root outside selected storage':
+            raise ValueError(f"frozen read root outside selected storage: {finding['root']} {finding['path']}")
+
+
 def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial_deadline=1500, effort='medium', source_packet=None, execution_id=None, absolute_deadline=None, runtime_recheck=False, host='codex', row=None):
     if case_name == HANDOFF:
         if host not in ('codex', 'handoff'): raise ValueError('handoff case runs on the handoff host only')
@@ -380,7 +445,8 @@ def plan(case_name='plugin-smoke', *, candidate_root=None, case_root=None, trial
             **({'verifier_image_id': task.verifier.environment.docker_image} if case_name == 'installed-role-smoke-v2' else {}),
             'implementation_sha256': source_digest() if case_name == 'native-lineage-portable' else source_digest(CASES[case_name]), 'candidate_sha256': expected['sha256'],
             'configuration_sha256': config_digest, 'purpose': 'one-diagnostic-attempt',
-            'harbor_version': '0.26.0', 'codex_version': CODEX_VERSION, 'configuration': config}
+            'harbor_version': '0.26.0', 'codex_version': CODEX_VERSION, 'configuration': config,
+            'findings': frozen_root_findings(case_name, candidate_root, case_root, source_packet)}
     if claude:
         import smoke_claude
         del snapshot['codex_version']
@@ -494,7 +560,8 @@ def _plan_handoff(*, candidate_root, case_root, trial_deadline, effort, source_p
             'models': {'claude': smoke_claude.MODEL, 'codex': 'gpt-6.1-terra'}, 'efforts': {'claude': smoke_claude.EFFORT, 'codex': 'medium'},
             'steps': list(handoff_gate.STEPS), 'source_min_reward': 1, 'killed_return_codes': list(killed),
             'closed_configuration': {'verifier_disable': False, 'resume_trajectory': False, 'override_error_policy': {}, 'mounts': [], 'steps': list(handoff_gate.STEPS)},
-            'configuration': config}
+            'configuration': config,
+            'findings': frozen_root_findings(HANDOFF, candidate_root, case_root, None)}
 
 
 def check_subscription_file(auth_path, host):
@@ -578,10 +645,12 @@ def execute(auth_path, review_path, case_name='plugin-smoke', *, candidate_root=
         if not execution_id or not candidate_root or not case_root: raise ValueError('installed-role frozen reservation required')
         effective = config_for(execution_id, jobs_root()/execution_id, Path(case_root).resolve(strict=True), effort, host)
         binding = installed_role_gate.expected(snapshot, execution_id, absolute_deadline, effective)
+        require_durable_roots(case_name, candidate_root, case_root, source_packet)
         with installed_role_gate.admit(review_path, binding, snapshot):
             return _execute_inner(auth_path, review_path, case_name, candidate_root=candidate_root, case_root=case_root,
                 trial_deadline=trial_deadline, execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline,
                 emit=emit, _installed_binding=binding, host=host)
+    require_durable_roots(case_name, candidate_root, case_root, source_packet)
     kwargs={'candidate_root':candidate_root,'case_root':case_root,'trial_deadline':trial_deadline,'execution_id':execution_id,
             'effort':effort,'absolute_deadline':absolute_deadline,'emit':emit,'schema2_context':schema2_context,'source_packet':source_packet}
     if case_name not in ('retained-a-fresh-b','clean-work-review','clean-retained-a-continuation'):
@@ -616,6 +685,7 @@ def _execute_handoff(codex_auth_path, review_path, claude_auth_path, *, candidat
     case = Path(case_root).resolve(strict=True)
     effective = config_for(execution_id, jobs_root() / execution_id, case, effort, 'handoff', row)
     binding = handoff_gate.expected(snapshot, execution_id, absolute_deadline, effective)
+    require_durable_roots(HANDOFF, candidate_root, case_root, None)
     with handoff_gate.admit(review_path, binding, snapshot):
         return _execute_handoff_inner(codex_auth_path, review_path, claude_auth_path, case=case, candidate_root=candidate_root, snapshot=snapshot, binding=binding,
                                       execution_id=execution_id, effort=effort, absolute_deadline=absolute_deadline, emit=emit, row=row)

@@ -11,6 +11,7 @@ from harbor.models.job.result import JobResult
 from harbor.models.trial.result import TrialResult
 from candidate import inventory
 import launch
+import lost_input_disposition
 from clean_work_outcomes import observe
 from retained_b_early_evidence import read_safe
 from terminal_failure import historical_inventory
@@ -137,7 +138,7 @@ def verify(doc, evidence, start):
     budgets=prereq.get('budgets_seconds')
     if not isinstance(budgets,dict) or budgets.get('job')!=1050 or budgets.get('step_agent')!=[400,400] or type(budgets.get('verifier')) not in (int,float) or budgets['verifier']!=60:
         raise ValueError('reviewed time limits differ')
-    case=Path(prereq['case_read_root']); candidate=Path(prereq['package_read_root'])
+    case=lost_input_disposition.read_root(eid,'case',prereq['case_read_root'],doc['case_sha256']); candidate=lost_input_disposition.read_root(eid,'candidate',prereq['package_read_root'],doc['candidate_sha256'])
     if launch.case_inventory(case)!=doc['case_sha256'] or inventory(candidate)['sha256']!=doc['candidate_sha256']:
         raise ValueError('frozen inputs changed')
     historical_inventory(doc['historical_commit'],doc['historical_tree'],doc['historical_implementation_sha256'],case='clean-work-review')

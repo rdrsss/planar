@@ -53,6 +53,12 @@ def admission_scope():
         finally: _ACTIVE_ADMISSION.reset(token)
 
 
+def _disposed(start, resolved):
+    """A start whose frozen inputs are lost is released only by a valid reviewed disposition binding (TS-25.11 (b))."""
+    import lost_input_disposition
+    return lost_input_disposition.released(start, resolved)
+
+
 def shared_pending(records, *, _held_controller=None):
     def released(start):
         closed=start.with_name(start.name.replace('.start.json','.closed.json'))
@@ -63,18 +69,18 @@ def shared_pending(records, *, _held_controller=None):
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from installed_role_release import validate_published
                 marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
-                return validate_published(start,resolved,marker)
+                return validate_published(start,resolved,marker) or _disposed(start,resolved)
             if data.get('case') == 'cross-host-handoff':
                 # Fail closed: a handoff start is released only by a published, re-derived release; anything else keeps the account blocked.
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from handoff_release import validate_published
                 marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
-                return validate_published(start,resolved,marker)
+                return validate_published(start,resolved,marker) or _disposed(start,resolved)
             if data.get('case') == 'clean-work-review':
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from clean_work_release import validate_published
                 release=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
-                return validate_published(start,resolved,release)
+                return validate_published(start,resolved,release) or _disposed(start,resolved)
             if (data.get('runnable_contract')=='planar-schema2-runnable-context-v2' or 'selection_context_sha256' in data or 'selection_source' in data or ('reservation_sha256' in data and data.get('runnable_contract')!='planar-schema2-runnable-v1')):
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or start.is_symlink() or closed.is_symlink() or not closed.is_file() or resolved.exists() or resolved.is_symlink(): return False
                 import schema2, schema2_execution
@@ -112,7 +118,7 @@ def shared_pending(records, *, _held_controller=None):
                 if pretrial_stop or not (evidence/'native-trial-start.json').is_file() or (evidence/'native-trial-start.json').is_symlink():
                     if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                     from schema2_pretrial_release import validate_published
-                    return validate_published(start,resolved)
+                    return validate_published(start,resolved) or _disposed(start,resolved)
                 if set(data) != {'experiment','execution_id','runnable_contract','reservation_sha256','gate_marker_sha256','gate_raw_sha256'}: return False
                 manifest=Path(data['experiment'])/'manifest.json'
                 if manifest.is_symlink() or not manifest.is_file(): return False
@@ -123,7 +129,7 @@ def shared_pending(records, *, _held_controller=None):
                 if _ACTIVE_ADMISSION.get()!=records.resolve() or closed.exists() or closed.is_symlink() or resolved.is_symlink() or not resolved.is_file(): return False
                 from clean_retained_release import validate_published
                 marker=json.loads(resolved.read_text(),object_pairs_hook=__import__('terminal_failure_schema').unique)
-                return validate_published(start,resolved,marker)
+                return validate_published(start,resolved,marker) or _disposed(start,resolved)
             # Only the schema-1 experiment producer uses a generic marker.
             if data.get('case') != 'retained-a-fresh-b':
                 if set(data) != {'experiment','execution_id'}: return False
@@ -150,7 +156,7 @@ def shared_pending(records, *, _held_controller=None):
             if release.get('type')=='terminal-failure-v1':
                 if _ACTIVE_ADMISSION.get()!=records.resolve(): return False
                 from terminal_failure import validate_published
-                return validate_published(start, resolved, release)
+                return validate_published(start, resolved, release) or _disposed(start, resolved)
             if release.get('type')=='aborted-before-work':
                 gate=data.get('gate_authority',{})
                 review=Path(release['release_path']); project_reviews=(launch.project_dir()/'reviews').resolve(strict=True)

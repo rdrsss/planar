@@ -16,6 +16,7 @@ from datetime import datetime
 
 from harbor.models.job.config import JobConfig
 import launch
+import lost_input_disposition
 from retained_b_early_evidence import read_safe, safe_path
 from terminal_failure_schema import unique
 
@@ -102,7 +103,8 @@ def live_cleanup(evidence, trial_name, gate, *, not_credited=False, run=subproce
     except PermissionError: raise ValueError('native process group unknown') from None
     else: raise ValueError('native process group active')
     launcher = obj('launcher.json')
-    rows = json.loads((Path(launcher['prerequisites']['case_read_root']) / 'rows.json').read_text())
+    case = lost_input_disposition.read_root(eid, 'case', launcher['prerequisites']['case_read_root'], launcher['case_sha256'])
+    rows = json.loads((case / 'rows.json').read_text())
     entry = rows[launcher['row']]
     for step in STEPS:
         host = entry[step]
@@ -163,7 +165,8 @@ def derive(evidence, start, *, published=False, variant=None):
     for key in ('case', 'case_sha256', 'candidate_sha256', 'implementation_sha256', 'configuration_sha256', 'image_id', 'verifier_image_id', 'row'):
         if launcher.get(key) != gate.get(key): raise ValueError('launcher and gate mismatch')
     row = launcher['row']
-    case = Path(launcher['prerequisites']['case_read_root']); candidate = Path(launcher['prerequisites']['package_read_root'])
+    case = lost_input_disposition.read_root(eid, 'case', launcher['prerequisites']['case_read_root'], gate['case_sha256'])
+    candidate = lost_input_disposition.read_root(eid, 'candidate', launcher['prerequisites']['package_read_root'], gate['candidate_sha256'])
     if case.is_symlink() or candidate.is_symlink() or launch.case_inventory(case) != gate['case_sha256']: raise ValueError('case or implementation identity changed')
     if pinned:
         if gate['implementation_sha256'] != NOT_CREDITED_SOURCE or gate['case_sha256'] != NOT_CREDITED_CASE: raise ValueError('not-credited implementation mismatch')

@@ -192,7 +192,9 @@ class CredentialOrderTests(Base):
         read = MagicMock()
         def refuse(*args, **kwargs):
             raise Refused('gate not consumed')
+        # The frozen case lies under the selected storage (TS-25.11 (a)), so the durable-root guard passes and `admit` refuses as before.
         with patch.object(launch, 'plan', return_value=snapshot), patch.object(handoff_gate, 'expected', return_value={}), \
+                patch.object(launch, 'reviews_root', return_value=Path(case).parent), \
                 patch.object(handoff_gate, 'admit', side_effect=refuse), patch.object(launch, 'check_subscription_file', read), \
                 patch.object(launch, 'credential_scan', read), patch('smoke_claude.read_token', read):
             with self.assertRaises(Refused):

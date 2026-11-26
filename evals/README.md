@@ -84,6 +84,20 @@ Git identity. Without an output override the destination is the selected
 project's `scratch/scratch-evals`; `EVALS_OUTPUT_ROOT` (Make) or
 `PLANAR_EVALS_OUTPUT_ROOT` (direct) explicitly selects a different owned root.
 The plan records the selected context for a fresh matching review gate.
+Every frozen read root a launch is given (a frozen candidate, case, case
+instance or source packet, or an experiment's snapshot) is created under the
+selected eval output root or the selected project directory, never under a host
+temporary directory, whose periodic cleanup can empty it. `launch.execute`, the
+one entry every launch route goes through, refuses a frozen read root outside
+them, naming the root, after its own plan and gate-binding checks and before the
+gate is consumed, the shared account lock is taken or any credential is read. The
+checkout's own default candidate and case paths are not frozen copies and are not
+refused. The secret-free plan lists a frozen root outside the selected storage,
+and a selected storage that is itself under a host temporary directory (only an
+explicit external output override can be), as `findings`, so a gate review sees
+them before a gate is written. The rule applies to new launches; re-deriving a
+start that is already recorded reads the roots that start recorded, wherever
+they are.
 Historical recovery requires the exact previously recorded output root and
 `PLANAR_EVALS_LAYOUT_KIND=legacy-reviews` or `override-jobs`; provide the
 exact original gate with `PLANAR_EVALS_REVIEW_PATH`. The launcher record must
@@ -178,6 +192,103 @@ review file described above.
 
 Current status: the roles are shipped but have not yet been dispatched in a
 live run.
+
+## Released starts whose frozen inputs are lost
+
+A start is the durable record that holds the shared account while a run is
+unresolved. A release of an `installed-role-smoke-v2`, `cross-host-handoff` or
+`clean-work-review` start re-derives the start's identity from the frozen case
+and candidate copies its `launcher.json` names
+(`prerequisites.case_read_root` and `prerequisites.package_read_root`). If such a
+copy is lost, for example emptied by a host cleanup of a temporary directory, the
+derivation refuses (`empty case`) and the start keeps blocking every new launch.
+There are two ways to settle it. Both write only new files in the selected eval
+output root (`<out>` below) and edit no start, launcher, gate, resolved marker or
+job evidence. Neither credits an outcome or changes a recorded verdict, and
+neither reads a credential or starts a model call.
+
+```mermaid
+flowchart TD
+    A[Start has a resolved marker, but a frozen read root is lost] --> B{Can the exact bytes be found in project evidence or Git?}
+    B -- yes --> C[restore: byte-exact copy into project storage]
+    C --> D[The release re-derives and passes on its own]
+    B -- no --> E[record: the harness writes the disposition record]
+    E --> F[An independent gate-reviewer report names the record's SHA-256 and approves]
+    F --> G[publish: copy the report, write the binding]
+    G --> H[The shared account is released, nothing else changes]
+```
+
+Restore a lost frozen copy when its exact bytes survive. The restored copy lives
+at one fixed place, found from the execution ID and the recorded digest alone,
+never from a path an operator supplies:
+
+```text
+<out>/planar-restored-inputs-v1/<execution ID>/<kind>-<sha256>/
+<out>/planar-restored-inputs-v1/<execution ID>/<kind>-<sha256>.source.json
+```
+
+`<kind>` is `case` or `candidate`. The `.source.json` file beside the tree names
+the commit and path, or the retained directory, it came from. The digest is the
+one the start's gate recorded, never one the caller gives. The harness stages the
+copy, checks its inventory digest against that value, and only then moves it into
+place; a source that differs by even one file is refused and nothing is written.
+A derivation whose recorded root is missing, empty or does not match its digest
+then reads the restored copy, so the derived identity, and the resolved marker's
+evidence digest, are the same as before the loss. The recorded read root is not
+rewritten. A restored copy that is a link, or whose digest differs, is ignored.
+
+Dispose of a start when no byte-exact copy exists. A disposition is three files,
+each binding only files written before it:
+
+1. The disposition record, `<out>/planar-lost-inputs-v1/<start>.disposition.json`,
+   written by `record`. It names the start, each lost read root with the digest
+   the launcher recorded for it (`case_sha256`, `candidate_sha256` and, for a
+   source packet root, `source_packet_sha256`), the evidence that re-derivation
+   is impossible, and the SHA-256 of the start, its resolved marker, its
+   `launcher.json` and its gate. `record` refuses unless the start is resolved,
+   pending, not closed and has a lost root, and takes evidence only from the
+   project's `reviews/`.
+2. The review: an independent gate-reviewer report in the project's `reviews/`
+   (`gate-<subject>-<n>.md`). It holds one line, exactly
+   `disposition-record-sha256: <the record's SHA-256>`, and its last two
+   non-empty lines are `verdict: approve` and `status: complete`.
+3. The binding, `<out>/planar-account-admission-v1/records/<start>.lost-input.json`,
+   written last by `publish` under the admission lock. `publish` copies the report
+   byte for byte to `<out>/planar-lost-inputs-v1/<start>.review-<sha256>.md`
+   (the validators read reviews only under the selected output root), refuses when
+   the copy's SHA-256 differs from the report's, and binds the record and the copy
+   by path and SHA-256.
+
+The account treats the start as released only when the binding is valid: both
+bound files match their digests, the copy approves the record by its SHA-256, and
+the record's digests match the start, resolved marker, launcher and gate as they
+are now. Every other case stays pending: no binding or no review copy; a review
+that does not approve or names another digest; a review copy or a record changed
+by one byte; a record whose start, resolved-marker, launcher or gate digest does
+not match; a start with no resolved marker; a clean-retained start whose record
+omits the lost source packet's digest. A binding never stands in for a release
+whose read roots still re-derive: once the roots are restored, the release is
+released or held by its own checks, and the binding no longer applies. The
+terminal-failure, clean-retained and schema-2 pretrial releases take the
+disposition route when their roots are lost.
+
+The harness's command-line interface prints one JSON document and exits non-zero
+on a refusal. Set `PLANAR_EVALS_PROJECT_DIR` as for the launcher; relative
+`--evidence` and `--report` paths are relative to the selected project directory:
+
+```sh
+CLI='uv run --project evals --locked python evals/planar/adapters/lost_input_disposition.py'
+$CLI census                                   # read only: roots outside the selected storage, and what they still match
+$CLI pending                                  # the starts that still block the shared account
+$CLI restore --execution-id EID --kind case --retained DIR
+$CLI restore --execution-id EID --kind candidate --commit FULL_HASH --path plugins/planar
+$CLI record --execution-id EID --evidence reviews/restore-report.md [--evidence ...]
+$CLI publish --execution-id EID --report reviews/gate-subject-1.md
+```
+
+`restore` takes exactly one source: a retained directory, or a full commit hash
+with a repository-relative path. Run these only against a selected output root
+you own, with the admission lock free.
 
 ## Claude host
 

@@ -69,6 +69,24 @@ class ReleaseControls(TestCase):
             (root/'link').symlink_to('file')
             with self.assertRaises(ValueError): release.artifact_digest(root)
 
+    def test_derive_reads_a_matching_restored_copy_when_the_recorded_root_is_empty(self):
+        # TS-25.11 (c): the recorded read root stays as the launcher wrote it; the restored copy is found from the
+        # execution ID and the recorded digest alone. Without one, the derivation refuses as before.
+        import contextlib
+        import shutil
+        import lost_input_disposition as disposition
+        import test_lost_input_disposition as lost
+        with contextlib.ExitStack() as stack:
+            s = lost.build_installed(stack)
+            before = s.derive()
+            saved = shutil.copytree(s.case, s.out / 'saved-case')
+            lost.empty(s.case)
+            with self.assertRaisesRegex(ValueError, 'empty case'):
+                s.derive()
+            disposition.restore(s.eid, 'case', retained=saved)
+            self.assertEqual(s.derive(), before)
+            self.assertEqual(list(s.case.iterdir()), [])
+
     def test_synthetic_producer_review_publication_and_consumption(self):
         # Only current process/resource absence is mocked; all gate, native
         # producer, artifact, review, publication and consumer bytes are real.

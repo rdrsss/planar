@@ -10,7 +10,7 @@ one-use gate and confirmed cleanup.
 
 | Case or path | Available evidence and scope |
 | --- | --- |
-| `cases/installed-role-smoke-v2` | Standalone installed-role diagnostic. The original online verdict remains incomplete, reward 0. An independent offline assessment of the exact retained export accepted the bounded Codex capability row. The Claude and the refrozen Codex live runs and their regrades are recorded in the capability table below. |
+| `cases/installed-role-smoke-v2` | Standalone installed-role diagnostic. The original online verdict remains incomplete, reward 0. An independent offline assessment of the exact retained export accepted the bounded Codex capability row. The Claude and the refrozen Codex live runs and their regrades are recorded in the capability table below. Its account release re-derives from the frozen case and candidate its launcher recorded and reads a matching restored copy when a recorded root is lost (see [Released starts whose frozen inputs are lost](../README.md#released-starts-whose-frozen-inputs-are-lost)). |
 | `cases/plugin-smoke` | Historical first diagnostic; original online infrastructure error/reward 0 and separate narrower cached assessment. |
 | `cases/native-lineage-smoke` | Historical frozen version-1 lineage/artifact contract with an independently audited online reward 1. |
 | `cases/native-lineage-current` | Separate frozen successor with one independently audited online reward 1 for its bounded lineage/artifact contract. Its name does not select an arbitrary current package. |
@@ -278,6 +278,10 @@ injecting a fault; the worker verifier must pass before review starts. A
 structurally positive review remains incomplete with reward 0 until an
 independent bound raw audit establishes the packet and delivery chronology.
 See the [case contract and limits](cases/clean-work-review/README.md).
+Its account release re-derives from the frozen case and candidate its launcher
+recorded; when a recorded root is lost it reads a matching restored copy, and
+otherwise the start stays pending (see
+[Released starts whose frozen inputs are lost](../README.md#released-starts-whose-frozen-inputs-are-lost)).
 
 The opt-in native no-auth control uses synthetic worker data and deliberately
 omits review and approval. It exercises host integration and failure gating,
@@ -318,6 +322,10 @@ launches do not participate in this experiment admission lock and must not run
 concurrently against that account.
 Independent review of the exact integration, inputs and gate is required for
 each live execution; a prior baseline does not authorize another run.
+An experiment's frozen candidate and case snapshots must lie under the selected
+eval output root or the selected project directory: `launch.execute` refuses a
+frozen read root outside them, naming it, and the plan lists it as a finding (see
+[Released starts whose frozen inputs are lost](../README.md#released-starts-whose-frozen-inputs-are-lost)).
 After verified native identity and cleanup, a behavioral outcome requires a
 valid separate-verifier binary reward, its retained reward file and matching
 structured `status.json`. Missing, conflicting or infrastructure evidence stays
@@ -494,6 +502,11 @@ retries and one execution per gate. Rows: `cx-checks` (Claude to Codex,
 `deliberate-stop`), `xc-checks` (Codex to Claude, `deliberate-stop`),
 `cx-partial` (Claude to Codex, `controlled-crash-sigkill`) and `xc-partial`
 (Codex to Claude, `controlled-crash-sigkill`).
+
+The release of a handoff start re-derives from the frozen case and candidate its
+launcher recorded. When a recorded root is lost it reads a matching restored copy,
+and otherwise the start stays pending until a reviewed disposition releases the
+shared account (see [Released starts whose frozen inputs are lost](../README.md#released-starts-whose-frozen-inputs-are-lost)).
 
 Common to every live row (each row's gate, "Digests", "Images" and "Pins"):
 candidate inventory

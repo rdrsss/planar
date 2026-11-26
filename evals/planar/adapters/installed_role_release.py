@@ -14,6 +14,7 @@ from harbor.models.job.config import JobConfig
 from harbor.models.job.result import JobResult
 from harbor.models.trial.result import TrialResult
 import launch
+import lost_input_disposition
 import retained_b_census
 from retained_b_early_evidence import read_safe, safe_path
 from terminal_failure_schema import unique
@@ -298,7 +299,8 @@ def derive(evidence, start, *, historical_source=None, variant=None, published=F
     launcher=obj(evidence/'launcher.json')
     for key in ('case','case_sha256','candidate_sha256','implementation_sha256','configuration_sha256','image_id','verifier_image_id'):
         if launcher.get(key)!=gate.get(key): raise ValueError('launcher and gate mismatch')
-    case=Path(launcher['prerequisites']['case_read_root']); candidate=Path(launcher['prerequisites']['package_read_root'])
+    case=lost_input_disposition.read_root(eid,'case',launcher['prerequisites']['case_read_root'],gate['case_sha256'])
+    candidate=lost_input_disposition.read_root(eid,'candidate',launcher['prerequisites']['package_read_root'],gate['candidate_sha256'])
     host=launcher_host(launcher)
     if host=='claude' and (historical_source is not None or variant is not None) and not (variant=='claude-setup-error-v1' and historical_source is not None):
         raise ValueError('historical dispositions are Codex-only')
