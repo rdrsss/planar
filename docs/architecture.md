@@ -338,6 +338,17 @@ one idiom the [host reference](../plugins/planar/references/hosts.md) names
 for work that is not a dispatch; that reference records the idioms as
 measured (TS-9.8).
 
+On the Codex dedicated route (TS-9.9, TS-24.10) the session is the parent of
+its orchestrator. Before it dispatches the orchestrator it writes that
+orchestrator's entry in `reviews/run-status.md`, with its handle and run, then
+records the wait and yields. The entry has no output path, since the task
+records stand in. It is reconciled from the host's status and those records,
+and never closed as abandoned while the host lists the orchestrator live. A
+stop request is a line appended to `reviews/stop-request.md`, which only the
+session writes. The orchestrator reads it before each dispatch, completes its
+current step and returns, and the session closes the request as `honoured`, or
+as `stale` when an earlier run left it open (LAY-3.30).
+
 ### Replication
 
 Because specs live outside the repository, they are not versioned or
@@ -480,7 +491,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | --- | --- | --- |
 | Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. | Judge the content. |
 | Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency (including each changed section against the open task that builds it), or feasibility (a run note is a spike, not a source); or through a lens such as API, security or data. An unaccounted changed section and an unsettled spike an open task depends on are blockers. The profile says which run. | Rewrite the specs. |
-| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
+| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; it reads `reviews/stop-request.md` before each dispatch and honours an open request for its run by returning; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
 | Decider | In an autonomous run, takes a decision that would otherwise go to the operator and appends it, one decision per entry, with its reasoning. | Approve specs, push, merge, or change settings. |
@@ -495,7 +506,11 @@ The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
 profiles it hands that to the orchestrator agent and steps in only when the
 operator is needed. In workflow mode the orchestrator decides each step and the
-workflow makes the dispatches it names, whatever the driver.
+workflow makes the dispatches it names, whatever the driver. On the Codex
+dedicated route the session is the parent of the orchestrator: it dispatches
+only that orchestrator, never an execution role, and so stays free for the
+operator while a round runs. Its steering is a stop request or a drafted
+amendment, applied at a stopped boundary.
 
 ### Symbol maps and plans
 
@@ -581,7 +596,8 @@ Workflow mode is used only when the session has the Workflow tool and
 and says so. The instructions specify the same packets, agents and task
 records for both modes, and a run begun in one mode can be continued in the
 other from the records. Workflow mode is Claude-only; Codex is limited to the
-intended minimal skill-mode profile. The Claude scenarios for both modes, the
+intended minimal skill-mode profile, which with `driver: orchestrator` runs by
+the dedicated route on its verified surface. The Claude scenarios for both modes, the
 continuation between them and the fall-back have passed in the checks of the
 tasks that own them.
 

@@ -130,7 +130,16 @@ check applied and identified review as the next stage.
 Automatic Codex skill activation, complete plaintext role-prompt delivery, both
 cross-host handoff directions, the evaluation experiments and an acceptance run
 of the final checks over all tasks remain pending. Richer Codex profiles,
-autonomy and workflow mode remain deferred for Codex. See
+autonomy and workflow mode remain deferred for Codex.
+
+On Codex, a `driver: orchestrator` profile with the minimal topology runs its
+rounds through a dedicated orchestrator, so the chat stays free for the
+operator while a round runs. This is built on the verified surface only: the
+terminal Codex app (`codex` in a terminal, codex-tui), codex-cli 0.172.0 or newer, with v2 child
+agents. Steering is a stop request or a drafted amendment, applied at a
+stopped boundary. Other surfaces are refused, and `driver: session` is the
+opt-out. The route's own acceptance is its live checks, still pending; the
+shipped `minimal` profile stays session driven. See
 the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
 and [host contract](plugins/planar/references/hosts.md) for scope and limits.
 

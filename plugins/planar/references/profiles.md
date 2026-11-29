@@ -2,7 +2,7 @@
 
 The single definition of the profile format: what a profile file holds, how a
 profile name is resolved to a file, how the file is validated, and what each
-key means. Implements PRD-R27, PRD-R31, PRD-R32 and PRD-R50, TS-17 (TS-17.1 to
+key means. Implements PRD-R27, PRD-R31, PRD-R32, PRD-R50 and PRD-R51, TS-9.9, TS-24.10, TS-17 (TS-17.1 to
 TS-17.8), TS-4.6, TS-17.9, TS-17.10, TS-17.11, TS-17.12, TS-18.2, TS-24.3, TS-24.8, TS-27.6 and TS-23 (TS-23.8 and
 TS-23.13), the reference layout entries LAY-1.5.9 and LAY-1.9.1. Follow it
 whenever you read, write or check a profile.
@@ -104,7 +104,10 @@ reviewers, `spec_check`, the decider, `introspect` (the process-auditor), `audit
 on which host, is in "Version 2 keys". Validate all keys and types against these
 rules and the shared topology below. Missing target-host roles or rungs block
 before the affected operation. Codex supports only the serial minimal workflow;
-structural bindings do not establish support for richer modes.
+structural bindings do not establish support for richer modes. On Codex,
+`driver: orchestrator` is allowed with that topology only by the dedicated
+route (`${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "The dedicated route";
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Dedicated orchestrator route").
 
 For a session driver establish both selected model and effort from host
 configuration or explicit operator confirmation, with its source separate from
@@ -146,7 +149,7 @@ A branch for the other host is validated structurally but never probed.
 | `version` | integer `2` | required | required |
 | `name` | a profile name | required | required |
 | `description` | any text | optional | optional |
-| `driver` | `session` or `orchestrator` | required | required |
+| `driver` | `session` or `orchestrator` | required | required; `orchestrator` only by the dedicated route, on a verified surface |
 | `driver_execution.<host>` | a binding | required | required |
 | `workflow_driver_execution.<host>` | a binding | required only for workflow mode with `driver: session`; unused under `driver: orchestrator` | not used: workflow mode is Claude only |
 | `parallel` | `true` or `false` | optional, default `false` | optional; only the serial minimal workflow is supported |
@@ -345,7 +348,11 @@ and escalates as the escalation reference
 - `session`: the session the operator is talking to does the bookkeeping
   itself, after version-2 selected model and effort validation above.
 - `orchestrator`: the session dispatches the `orchestrator` agent using the
-  resolved driver binding (version 1 uses `driver_model`).
+  resolved driver binding (version 1 uses `driver_model`). On Codex this is the
+  dedicated route of TS-24.10, on a verified surface only.
+
+`session` and workflow mode are explicit opt-outs of the dedicated route, never
+fallbacks: the run refuses an unverified surface and does not switch to either.
 
 Either way the bookkeeping rules are the ones in the loop reference.
 

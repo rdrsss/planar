@@ -95,9 +95,12 @@ flowchart TD
 - **Operator.** The person directing the work. Answers open questions,
   approves the specs and decides what merges.
 - **Session.** The host session the operator is talking to. Runs the
-  skills and reports. Under the minimal profile it also drives the loop.
+  skills and reports. Under the minimal profile it also drives the loop. On
+  the Codex dedicated route it is the parent: it dispatches the orchestrator
+  and no execution role, and stays free to take operator turns.
 - **Orchestrator.** An agent that drives the loop and keeps the task
-  records, under the basic profiles.
+  records, under the basic profiles. On the Codex dedicated route it also
+  reads `reviews/stop-request.md` before each dispatch.
 - **Spec checker** and **spec reviewer.** Agents that check and judge a spec
   set before the operator is asked to approve it.
 - **Planner** and **mapper.** Agents that write each task's plan and symbol
@@ -446,7 +449,8 @@ fixed templates. At the end of the run the operator is shown what was decided.
 
 The execution loop can be run by Planar's own orchestration skill or by a
 Claude Code dynamic workflow. Codex is scoped to the minimal skill-mode
-profile; workflow mode, richer profiles and autonomy are deferred there. The
+profile, which runs through the dedicated orchestrator route when its driver is
+`orchestrator`; workflow mode, richer profiles and autonomy are deferred there. The
 instructions specify the same steps, packets, agents and records in both, and
 both read the same profile. Skill mode is the default.
 
@@ -509,6 +513,17 @@ is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
 until the dispatch is reconciled. A driver never waits by polling, except by
 the one idiom the [host reference](../plugins/planar/references/hosts.md)
 names for work that is not a dispatch (TS-9.8).
+
+On the Codex dedicated route the parent session may yield once it has written
+its orchestrator's `reviews/run-status.md` entry and its wait. Before it yields
+it reports who continues, the next step and what wakes it; an orchestrator that
+returns while the parent is yielded waits for the parent's next turn. The
+operator steers by a stop request, a line appended to `reviews/stop-request.md`
+that only the session writes. The orchestrator honours it at its next boundary
+between dispatches and never interrupts a running one, and the session closes
+it as `honoured`, or as `stale` when an earlier run left it open. An amendment
+affecting the running project is drafted at any time but applied only at a
+stopped boundary, once the orchestrator and its children have stopped.
 
 ## Process introspection
 
