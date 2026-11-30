@@ -91,7 +91,7 @@
     },
     {
       "path": "references/hosts.md",
-      "sha256": "d7702db4758d568d19ae4d713271e0afb1c6cfbd7123baf6a3c0a8152a4d2119"
+      "sha256": "4e857d3fd57fdcccbad028592f9b3399e84d6550ae57d950d4fffbea4b6a2ae1"
     },
     {
       "path": "references/lifecycle.md",
@@ -182,5 +182,5 @@
       "sha256": "fcdd69baa2f2262e5d5ebe2736108b860abe6018c39b807553a0059e1810f8a6"
     }
   ],
-  "sha256": "2812f209af7a12865a025084c4fee7ec6df46017c18087efec89f22d43d57da7"
+  "sha256": "0864030518d43f73e93ce0af92dcab5cd653719af8de5e63114099452c693e2c"
 }

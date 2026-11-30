@@ -520,21 +520,29 @@ and takes no surface check.
 
 ### Verified surfaces and versions
 
-- Codex: the terminal Codex app (codex-tui, launched as `codex` in a
-  terminal), whose rollout line 1 reads `originator: codex-tui` and
-  `source: vscode`. The terminal app itself writes `source: vscode`; VS Code is
-  not involved. Child threads read
+- Codex: the verified surface is the terminal Codex app (codex-tui, launched as
+  `codex` in a terminal) attached to the shared app-server daemon, whose rollout
+  line 1 reads `originator: codex-tui` and `source: vscode`.
+  `source: vscode` marks a terminal `codex` attached to that daemon, not every
+  terminal `codex`: a standalone terminal `codex`, which starts its own
+  `codex-code-mode-host` child, reads `source: cli`, is unverified, and the run
+  skill's profile check refuses it. *Assumption:* the `-c` flag is what started
+  T-071's standalone launch, since it is the only flag that differed. Child
+  threads read
   `thread_source: subagent` and `multi_agent_version: v2`. The verified
   minimum is codex-cli 0.172.0. Evidence: the two probes of 2026-11-24 and the
   read-only surface record of 2026-11-25 (`reviews/codex-capabilities.md`,
   "Dedicated orchestrator in the Codex chat, 2026-11-24" and "Verified surface
-  for the dedicated route, 2026-11-25"), both on codex-cli 0.172.0.
+  for the dedicated route, 2026-11-25"), both on codex-cli 0.172.0. The T-071
+  live chats of 2026-11-28 and 2026-11-29 (`tasks/T-071/record.md`) show the
+  standalone launch reading `source: cli` and the daemon-attached launches
+  reading `source: vscode` (TS-24.10).
 - Feature state seen on 2026-11-25: `codex features list` showed `multi_agent`
   "deprecated true" and `multi_agent_v2` "stable false". What selected the v2
   children is not explained by that state, so it is recorded as unexplained.
 - A version at or above the minimum is accepted, and the readiness pass flags a
   newer one for re-measure (`loop.md`, "Readiness pass"). An older version,
-  another surface (for example a terminal app whose line 1 reads
+  another surface (for example a standalone terminal `codex`, whose line 1 reads
   `source: cli`, or `codex exec`) is unverified, and the profile check of the
   run skill refuses it (TS-9.6, the one place that refusal is defined). That
   check runs before any child exists, so it refuses only the surface and the
