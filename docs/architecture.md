@@ -30,6 +30,8 @@ changes with it.
 
 For how the pieces are used, see [methodology.md](methodology.md).
 
+The TLA+ models of three concurrent protocols and their TLC results are in [formal/README.md](formal/README.md); they are not a standing check.
+
 The Codex host contract and its bounded capability evidence are
 summarized in [hosts.md](../plugins/planar/references/hosts.md). The local app-server and
 native collaboration probes establish separate primitives, not a complete
