@@ -37,20 +37,36 @@ report, if its last line is not `status: pass`, or if `spec_set.status` is
 `drafting`. If a spec file is newer than that report, say so, tell the
 operator to run `check` again, and stop.
 
-Before accepting that pass, changing any status or dispatching reviewers,
-independently read its retained mechanical evidence in the report or its
-named durable project-relative path (TS-11.5). Verify the actual ID-counting
-and graph-check commands or script and observed results are present: ID counts;
-entry and complete-graph node and edge set comparisons with missing and extra
-sets; normalized-title mismatches; and unknown dependencies, self-dependencies
-and cycles. Inspect whether the results support the pass and agree with the
-report. Extraction alone, a verdict alone, or an uninspected evidence path
-is insufficient; explicit empty mismatch sets and clean validity results can
-support a pass. If evidence is missing, unreadable, incomplete or
-contradictory, record the specific evidence gap in the operator-facing result,
-treat the check as incomplete or failed, leave index and status unchanged, and
-stop without dispatching reviewers. Do not infer a pass. This inspection does
-not establish backend payload or model observation.
+Before accepting that pass, changing any status or dispatching reviewers, run
+the comparison command from the project directory with `n` set to the report
+number, as `${CLAUDE_PLUGIN_ROOT}/references/conventions.md` ("Spec check
+evidence") defines it (TS-11.5). Then read the second line of `ids.md`:
+
+- If it names `reviews/spec-check-<n>.md` (a fixed-string match on the whole
+  path), the `check` skill has already accepted the report and rewritten the
+  index, so the saved script's input has changed and a re-run would differ.
+  Do not re-run. Rely on the `check` skill's byte-identical re-run, which
+  `spec_set.checked` in `project.yaml` naming `reviews/spec-check-<n>.md`
+  records. If `spec_set.checked` does not name it, the record is missing and
+  that is an evidence gap.
+- If it names another report, or `ids.md` does not exist, run the re-run
+  command from the same section; an output that differs is an evidence gap.
+
+Then independently read the retained mechanical evidence in the report
+(TS-11.5). Verify the actual ID-counting and graph-check script and observed
+results are present: ID counts; entry and complete-graph node and edge set
+comparisons with missing and extra sets; normalized-title mismatches; and
+unknown dependencies, self-dependencies and cycles. Inspect whether the
+results support the pass and agree with the report. Extraction alone, a
+verdict alone, or an uninspected evidence path is insufficient; explicit empty
+mismatch sets and clean validity results can support a pass. If evidence is
+missing, unreadable, incomplete or contradictory, if the report names no
+script file, if the file is missing or differs from the embedded script, or
+if a required re-run differs, record the specific evidence gap in the
+operator-facing result, treat the check as incomplete or failed, leave index
+and status unchanged, and stop without dispatching reviewers. Do not infer a
+pass. This inspection does not establish backend payload or model
+observation.
 
 If `spec_set.status` is `approved`, go to step 7.
 
@@ -167,7 +183,9 @@ change, leave the status at `reviewed` and say `draft` is next.
 Every spec edit after approval re-runs the ID check (PRD-Q21, TS-21.3).
 Require a `reviews/spec-check-<n>.md` newer than the edit and ending
 `status: pass`; if there is none, tell the operator to run `check` and stop.
-The check leaves the status at `approved`. "Amending an
+Accept that check only by the evidence check of section 1 (TS-11.5). The
+check leaves the status at `approved` and writes `spec_set.checked` naming its
+report (TS-21.3). "Amending an
 approved spec set" in `${CLAUDE_PLUGIN_ROOT}/references/project.md` defines the
 two choices; ask the operator which, and treat no answer as a full review.
 

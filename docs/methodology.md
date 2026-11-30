@@ -170,8 +170,25 @@ Before review, a check confirms that:
 - every requirement is built by a task and tested by a check, or says why
   not; every task cites what it implements; every check is used.
 
+An ID counts as defined where it starts a heading, a bullet (a task entry
+included), a scenario tag in the testing spec, or a row of its own file's entry
+table; a coverage row or a cross-reference row only cites it.
+
 A withdrawn ID keeps a one-line stub in its file; a withdrawn ID with no stub
 fails the check. A spec set that fails this check does not go to review.
+
+Counting 300 IDs by eye is unreliable, so the checker saves the script it
+counts with, at `reviews/spec-check-<n>-script.<ext>`, and the report carries
+that script and its whole output, copied in by one shell command, not retyped.
+Before it accepts a pass, the `check` skill confirms that the script in the
+report is byte-identical to the saved file, then runs the saved script again
+and requires the same output, all before it updates the ID index, since the
+script reads the index and the update would change what it prints. The `review`
+skill confirms the script too, and runs it again only when the index names an
+earlier report; when the index already names this one, it relies on the
+`check` skill's run, which the check status in `project.yaml` records. A
+missing script, a mismatch or a differing re-run leaves the index and status
+unchanged and no reviewer is dispatched.
 
 ### 5. Spec review
 
@@ -416,7 +433,9 @@ citation check, and the operator is then asked to either sign off a small
 amendment, such as a typo, or send a changed requirement back through spec
 review. An amendment that changes a task's `cites` or `checks`, or decides the
 order of work, re-derives that task's `touches` and `after` in the same edit and
-updates both dependency graphs.
+updates both dependency graphs. The check records its report in the spec
+set's check status on a pass, even for an approved set, whose status it leaves
+as `approved`.
 
 An answer the operator gives to a question during a run is its own
 sign-off: it is written into the spec and the task record, and the run

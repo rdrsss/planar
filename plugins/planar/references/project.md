@@ -40,6 +40,7 @@ resolve it as the settings reference
 ├── decisions.md          decisions taken by the decider
 ├── reviews/
 │   ├── spec-check-<n>.md
+│   ├── spec-check-<n>-script.<ext>
 │   ├── spec-review-<n>-<focus>.md
 │   ├── final-checks.md
 │   ├── run-status.md
@@ -83,6 +84,7 @@ Write each file only if you are its writer:
 | `gaps.md` | `gap`, the operator's way to add an entry; during a run a driver, in the gap skill's entry form, for its own `TS-7.2` reconciliation gap and any other gap the loop calls for that it records (LAY-3.8, TS-7.8) |
 | `decisions.md` | `run`, `decider` |
 | `reviews/spec-check-<n>.md` | `spec-checker` |
+| `reviews/spec-check-<n>-script.<ext>` | `spec-checker` (LAY-3.31) |
 | `reviews/spec-review-<n>-<focus>.md` | `spec-reviewer` |
 | `reviews/final-checks.md` | the orchestrating actor (LAY-3.19); in workflow mode from the `check-runner`'s results (TS-9.7) |
 | `reviews/run-status.md` | the orchestrating actor (LAY-3.25) |
@@ -263,7 +265,8 @@ whoever made the edit.
 
 An edit to an approved spec comes first: `draft` makes it and its change-log
 entry without asking. Then the ID check re-runs, which does not change the
-status of an approved set. Then `review`, after that check, asks the operator
+status of an approved set; on a pass it still writes `spec_set.checked`
+naming its report (TS-21.3). Then `review`, after that check, asks the operator
 to choose; `draft` does not ask before the edit:
 
 - **Sign off**, for a small amendment: add an entry to `spec_set.amendments`,
