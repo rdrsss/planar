@@ -28,8 +28,8 @@ a step names a reference, read that file in full and follow it exactly.
 
 - **Only these means.** Use file reads and writes, shell commands, and
   dispatching a subagent with a prompt and, when the profile gives them, a
-  model and effort. Use nothing else: no other skill invocation, no
-  background task (the one exception is the dedicated orchestrator's dispatch on Codex, as TS-24.10 and `loop.md`, "The dedicated route", say; TS-9.5), no task-list or planning tool. A workflow is used only
+  model and effort. Use nothing else: no other skill invocation, never ask for a
+  background task (the one exception is the dedicated orchestrator's dispatch on Codex, as TS-24.10 and `loop.md`, "The dedicated route", say; a dispatch the host makes asynchronous, as every Agent dispatch is on Claude Code's interactive CLI (`hosts.md`, "Waiting"), breaks no rule and is awaited as `lifecycle.md`, "Waiting", says; TS-9.5), no task-list or planning tool. A workflow is used only
   for workflow mode as described below. To ask the
   operator something, end your reply with the question and wait.
 - **Where you write.** Write only inside the project directory and the
@@ -169,6 +169,8 @@ TS-17.11).
 Codex supports only the serial minimal skill-mode loop; reject workflow mode, autonomy, ladders and richer profiles before dispatch.
 `driver: session` keeps the rules of TS-24.3. A version-2 `driver: orchestrator` profile with that topology takes the dedicated route (TS-24.10): read the surface and codex-cli version as `hosts.md`, "Dedicated orchestrator route", says, and run `codex features list`. Refuse an unverified surface or a version below the recorded minimum, and refuse a version-1 Codex profile with `driver: orchestrator`.
 The refusal names the surface, version and feature state found and the opt-out `driver: session`, for example: "The dedicated orchestrator route is not verified on this surface: `<originator>`, `<source>`, codex-cli `<version>`, features `<state>`. Nothing was run. A profile with `driver: session` is the opt-out." Like every refusal of the opening checks it writes nothing (TS-9.6). An Astra parent may open the round; refuse before dispatch an Astra `driver_execution` binding or execution role pin. Do not use a fallback to `driver: session` or a parent-run round, or any fallback, to make an unsupported Codex request appear supported.
+
+On Claude Code, in skill mode, a profile with `driver: orchestrator` is refused on the interactive CLI until a later amendment verifies how an orchestrator waits there (TS-9.6, TS-9.9): run `printenv CLAUDE_CODE_ENTRYPOINT` as its own command; when it prints `cli`, at any version, refuse with exactly this sentence on that line: "Under `driver: orchestrator` the orchestrator cannot wait for its dispatches on Claude Code's interactive CLI (`CLAUDE_CODE_ENTRYPOINT` is `cli`), where no dispatch blocks. Nothing was run. A user or project profile with `driver: session` runs on this surface." It writes nothing; it refuses on no other value (unset, `sdk-cli` or another runs as before) and never in workflow mode. This is the one place the refusal is defined.
 
 For PRD-R49 and TS-26, a driver invokes no skill (TS-26.5). When it makes a
 relevant discovery or receives a change request during a run, it records it in

@@ -149,7 +149,7 @@ A branch for the other host is validated structurally but never probed.
 | `version` | integer `2` | required | required |
 | `name` | a profile name | required | required |
 | `description` | any text | optional | optional |
-| `driver` | `session` or `orchestrator` | required | required; `orchestrator` only by the dedicated route, on a verified surface |
+| `driver` | `session` or `orchestrator` | required; `orchestrator` is refused in skill mode on Claude Code's interactive CLI (run skill, "Check 1. The profile") | required; `orchestrator` only by the dedicated route, on a verified surface |
 | `driver_execution.<host>` | a binding | required | required |
 | `workflow_driver_execution.<host>` | a binding | required only for workflow mode with `driver: session`; unused under `driver: orchestrator` | not used: workflow mode is Claude only |
 | `parallel` | `true` or `false` | optional, default `false` | optional; only the serial minimal workflow is supported |
@@ -349,7 +349,10 @@ and escalates as the escalation reference
   itself, after version-2 selected model and effort validation above.
 - `orchestrator`: the session dispatches the `orchestrator` agent using the
   resolved driver binding (version 1 uses `driver_model`). On Codex this is the
-  dedicated route of TS-24.10, on a verified surface only.
+  dedicated route of TS-24.10, on a verified surface only. On Claude Code the
+  Claude Code half of the dedicated route is off until a later amendment verifies how an
+  orchestrator waits there (TS-9.9), and in skill mode `orchestrator` is refused
+  on the interactive CLI (run skill, "Check 1. The profile").
 
 `session` and workflow mode are explicit opt-outs of the dedicated route, never
 fallbacks: the run refuses an unverified surface and does not switch to either.

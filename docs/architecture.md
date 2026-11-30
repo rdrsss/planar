@@ -331,7 +331,16 @@ capabilities; this design adds no watcher, scheduler or messaging connector.
 A driver does not end its turn while work is outstanding. Only a session
 driver may end its turn, and only to await the host's completion notice of a
 dispatch already recorded as started, after recording that wait. A dispatched
-orchestrator waits through a foreground dispatch. A dispatch outside any task
+orchestrator waits through a dispatch that blocks until the agent returns, as
+the [host reference](../plugins/planar/references/hosts.md) records per
+surface (a foreground dispatch on headless `claude -p`, measured on 2.1.331;
+`wait_agent` on Codex). On Claude Code's interactive CLI no dispatch blocks, so
+the [run skill](../plugins/planar/skills/run/SKILL.md), "Check 1. The
+profile", refuses a skill-mode run whose profile sets `driver: orchestrator`
+there. A completion notice never outranks the task records: a `failed` notice
+for an agent whose result the records hold changes nothing, and a run moved by
+"Move to background and exit" is found with `claude agents --json --all` and
+reopened with `claude attach <id>` (TS-7.8). A dispatch outside any task
 is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
 until the dispatch is reconciled. Drivers never wait by polling, except by the
 one idiom the [host reference](../plugins/planar/references/hosts.md) names
@@ -505,7 +514,8 @@ context is a sign the packet, or the specs behind it, are incomplete.
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
 profiles it hands that to the orchestrator agent and steps in only when the
-operator is needed. In workflow mode the orchestrator decides each step and the
+operator is needed; on Claude Code's interactive CLI such a run is refused in
+skill mode by the [run skill](../plugins/planar/skills/run/SKILL.md). In workflow mode the orchestrator decides each step and the
 workflow makes the dispatches it names, whatever the driver. On the Codex
 dedicated route the session is the parent of the orchestrator: it dispatches
 only that orchestrator, never an execution role, and so stays free for the

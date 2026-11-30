@@ -99,12 +99,14 @@ flowchart TD
   the Codex dedicated route it is the parent: it dispatches the orchestrator
   and no execution role, and stays free to take operator turns.
 - **Orchestrator.** An agent that drives the loop and keeps the task
-  records, under the basic profiles. On the Codex dedicated route it also
+  records, under the basic profiles (refused in skill mode on Claude Code's
+  interactive CLI, where no dispatch blocks). On the Codex dedicated route it also
   reads `reviews/stop-request.md` before each dispatch.
 - **Spec checker** and **spec reviewer.** Agents that check and judge a spec
   set before the operator is asked to approve it.
 - **Planner** and **mapper.** Agents that write each task's plan and symbol
-  map, under the basic profiles.
+  map, under the basic profiles, which hand the loop to the orchestrator and
+  so are refused in skill mode on Claude Code's interactive CLI.
 - **Worker.** An agent that implements one task.
 - **Reviewer.** An agent that judges one task's result.
 - **Process auditor.** An agent that, when the operator asks for a process
@@ -527,7 +529,16 @@ the [lifecycle reference](../plugins/planar/references/lifecycle.md) (TS-9.6).
 A driver does not end its turn while work is outstanding. Only a session
 driver may end its turn, and only to await the host's completion notice of a
 dispatch already recorded as started, after recording that wait. A dispatched
-orchestrator waits through a foreground dispatch. A dispatch outside any task
+orchestrator waits through a dispatch that blocks until the agent returns, as
+the [host reference](../plugins/planar/references/hosts.md) records per
+surface (a foreground dispatch on headless `claude -p`, measured on 2.1.331;
+`wait_agent` on Codex). On Claude Code's interactive CLI no dispatch blocks, so
+the [run skill](../plugins/planar/skills/run/SKILL.md), "Check 1. The
+profile", refuses a skill-mode run whose profile sets `driver: orchestrator`
+there. A completion notice never outranks the task records: a `failed` notice
+for an agent whose result the records hold changes nothing, and a run moved by
+"Move to background and exit" is found with `claude agents --json --all` and
+reopened with `claude attach <id>` (TS-7.8). A dispatch outside any task
 is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
 until the dispatch is reconciled. A driver never waits by polling, except by
 the one idiom the [host reference](../plugins/planar/references/hosts.md)

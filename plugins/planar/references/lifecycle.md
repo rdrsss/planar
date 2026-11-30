@@ -162,10 +162,15 @@ wait for a completion notice is written.
   recorded, and only after it has recorded that wait: the `awaiting
   completion` line of `task-record.md`, which names the awaited invocation,
   the time and what is expected next (TS-7.11).
-- A dispatched orchestrator (`driver: orchestrator`) waits through a
-  foreground dispatch, which blocks until the agent returns. Ending its turn
-  ends it and returns to the session, which TS-9.1 allows only at the loop's
-  return points. So it never ends its turn to wait.
+- A dispatched orchestrator (`driver: orchestrator`) waits through a dispatch
+  that blocks until the agent returns, as `hosts.md` records per surface (a
+  foreground dispatch on headless `claude -p`, measured on 2.1.331; `wait_agent`
+  on Codex). Ending its turn ends it and returns to the session, which TS-9.1
+  allows only at the loop's return points. So it never ends its turn to wait.
+  On Claude Code's interactive CLI no dispatch blocks, so a skill-mode
+  `driver: orchestrator` run is refused there (the run skill, "Check 1. The
+  profile"), and the workflow orchestrator's wait there for its own `decider`
+  and in-run `spec_check` dispatches is open (TS-Q13).
 - A dispatch outside any task has no `started` line. These are the final
   check's check-runner in workflow mode (TS-23.10), and an auditor or a gate
   reviewer whose review belongs to no task (TS-17.12). For it, an entry in
@@ -197,6 +202,10 @@ wait for a completion notice is written.
   wait ends within the host's call limit, the driver waits that way. It acts
   on an agent's output only after the agent has returned, never on a file's
   status line or a promise to look later.
+- On Claude Code's interactive CLI the session driver, the session's own
+  auditors and gate reviewers outside a task, and a design gate under
+  `driver: session` await the completion notice under the recorded wait above
+  (TS-9.8; `hosts.md`, "Interactive CLI").
 - Never wait by a polling loop, with one exception: work that is not a
   dispatch, such as an eval job or a build, and that may outlast the host's
   call limit. That work may use the polling idiom that

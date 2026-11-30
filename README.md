@@ -143,6 +143,13 @@ shipped `minimal` profile stays session driven. See
 the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
 and [host contract](plugins/planar/references/hosts.md) for scope and limits.
 
+On Claude Code the dedicated route is off. The interactive CLI returns from
+every subagent dispatch at once, so the
+[run skill](plugins/planar/skills/run/SKILL.md) refuses a skill-mode run whose
+profile sets `driver: orchestrator` (the shipped `basic` and `basic-parallel`
+included) until a later amendment verifies how an orchestrator waits there. A
+`driver: session` profile, such as the shipped `minimal`, runs.
+
 See [architecture](docs/architecture.md) and [methodology](docs/methodology.md)
 for the components and workflow.
 

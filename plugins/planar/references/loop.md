@@ -63,8 +63,8 @@ already ends at the next dispatches, and under `driver: session` there is no
 return.
 
 A task's design gate (TS-17.14) is loop work: the driver holds it and
-dispatches its gate reviewer as a foreground dispatch, the orchestrator under
-`driver: orchestrator` (TS-9.9, TS-17.12). A gate review or an audit that
+dispatches its gate reviewer and waits for it as "Waiting" says, the
+orchestrator under `driver: orchestrator` (TS-9.9, TS-17.12). A gate review or an audit that
 belongs to no task is the session's ("Gates and briefs (TS-17.15)").
 
 On the dedicated route the session is the parent: it dispatches the
@@ -290,9 +290,18 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
 "Waiting", and the measured idioms of
 `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Waiting" (TS-9.8). In this loop:
 
-- an orchestrator waits through each foreground dispatch and never ends its
-  turn to wait; it ends its turn only where this file returns it to the
-  session;
+- an orchestrator waits through each dispatch in a call that blocks until the
+  agent returns, as `hosts.md` records per surface (a foreground dispatch on
+  headless `claude -p`, measured on 2.1.331; `wait_agent` on Codex), and never
+  ends its turn to wait; it ends its turn only where this file returns it to
+  the session. On Claude Code's interactive CLI no dispatch blocks, so a
+  skill-mode `driver: orchestrator` run is refused there (the run skill,
+  "Check 1. The profile"), and the workflow orchestrator's wait there for its
+  own `decider` and in-run `spec_check` dispatches is open (TS-Q13);
+- on Claude Code's interactive CLI the session driver, the session's own
+  auditors and gate reviewers outside a task, and a design gate under
+  `driver: session` await the completion notice under the recorded wait
+  (TS-9.8; `hosts.md`, "Interactive CLI");
 - a session driver records an `awaiting completion` line before it ends its
   turn on a recorded start;
 - the one dispatch of this file outside any task is the workflow final check
@@ -381,7 +390,8 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   orchestrator and its children are confirmed stopped, through TS-26 and the
   approval gate (TS-21), and resumes from durable evidence (TS-24.5).
 - **Roles outside the round.** A task's design gate is loop work that the
-  orchestrator holds ("Who acts") and waits for through a foreground dispatch.
+  orchestrator holds ("Who acts") and waits for through its blocking wait
+  (`wait_agent` on Codex, `hosts.md`).
   Gate reviews and audits outside any task, such as live eval batches and
   introspection, and the spec pipeline roles stay with the session.
 - **No substitute.** If a required capability is missing, the route is refused
@@ -572,6 +582,19 @@ Do these, in this order, each time the driver starts, before step 1:
    An entry for a dedicated orchestrator is the session's: it has no output
    file, so the session reconciles it ("The dedicated route"), and an
    orchestrator leaves it alone.
+
+   The task records outrank a completion notice (TS-7.2, TS-7.8). A notice
+   whose status is `failed` for an agent whose result the records hold (its
+   return line and its complete output file) is no failure and changes
+   nothing; for an agent whose result they lack, the step is unfinished and is
+   resumed (TS-7.3), never recorded as failed on the notice alone. A run moved
+   by "Move to background and exit" on Claude Code's interactive CLI is found
+   with `claude agents --json --all` and reopened with `claude attach <id>`
+   (`hosts.md`, "Claude Code, measured while that half is off"). That listing
+   is the fork session's status only, not its agents'. While it lists the fork
+   live, an entry that names a run in it stays open and no successor is
+   dispatched. Whether a running orchestrator survives the move is not
+   measured.
 2. **Finish an interrupted approval.** For each task whose checkbox is
    ticked or whose `state` is `approved`, but whose log has no `approved`
    line: finish step 13 from its first part not yet done. Finishing it is a

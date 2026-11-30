@@ -136,8 +136,13 @@ line.
   `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Claude dispatch identity",
   says. In workflow mode see "Workflow protocol". Only you and the script
   dispatch other agents, and those agents never dispatch (TS-11.2).
-- Wait through each foreground dispatch, which blocks until the agent
-  returns, and act on its output only then, never on a file's status line.
+- Wait through each dispatch in a call that blocks until the agent returns,
+  as `hosts.md` records per surface (a foreground dispatch on headless
+  `claude -p`, measured on 2.1.331; `wait_agent` on Codex), and act on its
+  output only then, never on a file's status line. On Claude Code's
+  interactive CLI no dispatch blocks: a skill-mode run is refused there before
+  an orchestrator is dispatched, and a workflow-mode run is not refused, its
+  own wait there being open (TS-Q13).
   Never end your turn to wait: ending your turn ends you and returns you to
   the session, which you do only where `loop.md` returns you. Never poll,
   except by the idiom `hosts.md` names for work that is not a dispatch. While
@@ -153,8 +158,8 @@ line.
   LAY-3.30).
 - On Codex, wait for each child as `hosts.md`, "Dedicated orchestrator route",
   says. A re-issued bounded wait on the same child is one wait. You hold a
-  task's design gate as loop work and wait for its gate reviewer through a
-  foreground dispatch (`loop.md`, step 2, item 5). You dispatch no gate review
+  task's design gate as loop work and wait for its gate reviewer as for any
+  child (`loop.md`, step 2, item 5). You dispatch no gate review
   or audit outside a task, and you leave the dedicated orchestrator's
   `run-status.md` entry to the session (TS-24.10).
 - Before each dispatch or driver step, start its invocation and capture
