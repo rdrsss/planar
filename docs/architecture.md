@@ -373,12 +373,18 @@ has grown for its idle limit (300 seconds unless the caller gives one), or at it
 hard limit. A `wait` step is meant to wait on a named process, log or file, and
 silence never kills it: it is killed only at an explicit hard deadline, and
 otherwise a target that shows no life is flagged and reported. A step with no
-declared kind is only reported. A kill takes the whole process group. The script
+declared kind is only reported. The idle check and a kill cover the step's whole
+process tree, found by parent links, with descendants that started their own
+session included. The CPU time of descendants that have exited counts as
+progress. A `work` step whose CPU time cannot be read is never killed at its
+idle limit, and is reported as unmeasured, not stale. The script
 writes a heartbeat file in the project's scratch directory, rewritten only by
 the step's own progress, so a fresh heartbeat proves the step and not a watcher
 is alive. The driver reads the heartbeat files at the points it already wakes at
 (a completion notice, before a dispatch, the start of a run) and treats a stale
 one as an interruption to report and reconcile, never as a kill of its own.
+A heartbeat that no task or run entry accounts for, such as one left by an
+interrupted introspection, is reported and removed by the next introspection.
 Anything uncertain goes to the driver or the operator as a question. No
 monitoring agent runs for ordinary steps. On Claude Code a stop of a dispatched
 agent may only be queued, so a replaced agent counts as live until its completion

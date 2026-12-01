@@ -91,7 +91,7 @@
     },
     {
       "path": "references/hosts.md",
-      "sha256": "19dc6bab55f1374328d2704c56a1a53823717d5707c254c7fbffc2a92cd810b0"
+      "sha256": "7f36346001558ddac28b4f3039152bca5f986757f324181927093b1210ed587b"
     },
     {
       "path": "references/lifecycle.md",
@@ -143,7 +143,7 @@
     },
     {
       "path": "scripts/watchdog.py",
-      "sha256": "de86b1071c10ddd7da2b3a7beb8065a01ff829025e730ecb84d571eb8e409200"
+      "sha256": "d88817f3a773fa54068cfe3d8e2ecfa827b5ac46e5238d3d52af2d1de089fd61"
     },
     {
       "path": "skills/amend/SKILL.md",
@@ -163,7 +163,7 @@
     },
     {
       "path": "skills/introspect/SKILL.md",
-      "sha256": "ef79d16889f95896d45e5245576259c9bb2e8952d992879e49202aa86e8b3b7d"
+      "sha256": "0936839e2761cb0969843e7c16b05aead59ae51487dbfdd6108edf160c717e5e"
     },
     {
       "path": "skills/project/SKILL.md",
@@ -186,5 +186,5 @@
       "sha256": "fcdd69baa2f2262e5d5ebe2736108b860abe6018c39b807553a0059e1810f8a6"
     }
   ],
-  "sha256": "61ffe7f298057c027260a1c9de128b8afa8a50a6a1602a8ab1a9e0bf45b55551"
+  "sha256": "f2efb593b3701829263fe4b3db61a6c752416684a8384e42b7879aaddaa114cd"
 }
