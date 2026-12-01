@@ -643,8 +643,8 @@ The project-local review files named here are absent from a repository-only
 clone.
 
 The case as it now stands carries a refrozen candidate (inventory `sha256`
-`a360e02ae0503d39ff65e212374d1be67c07fb140e859e2d87e72e5323c6814b`, refrozen
-2026-11-26 under TS-25.9), a fixture profile equal to the shipped `minimal`
+`0864030518d43f73e93ce0af92dcab5cd653719af8de5e63114099452c693e2c`, last
+refrozen 2026-11-30 under TS-25.9, by T-076), a fixture profile equal to the shipped `minimal`
 profile (the `gpt-6.2-sol` pins), Codex CLI 0.172.0 and rebuilt images (agent
 `sha256:e4ebec1e2c14383a00f16919c071f018c7fe455cc5528421823c0059329ff541`,
 verifier

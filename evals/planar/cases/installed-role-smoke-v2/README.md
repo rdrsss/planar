@@ -92,17 +92,19 @@ Claude (`--host claude`, default Codex).
   read and packet-contract modules, packaging and manifest copy). It reads
   Claude Code session logs; an unrecognised shape grades `incomplete`.
 - `claude/candidate.json`: a fresh freeze of the current plugin, made on
-  2026-11-26 (TS-25.9) over the plugin at base commit `8da9b8e` plus the
-  uncommitted handoff-precision edits of T-067 to `references/hosts.md`,
-  `references/packets.md`, `references/task-record.md`, `references/loop.md`,
-  `references/lifecycle.md` and `skills/run/SKILL.md`, the 2026-11-26 refreeze also following the decision that a receiving session runs no source-host CLI, inventory `sha256`
-  `a360e02ae0503d39ff65e212374d1be67c07fb140e859e2d87e72e5323c6814b`. The
+  2026-12-01 UTC (TS-25.9) by T-077 over the plugin bytes of its commit (base
+  `68cc383`; T-077 changes no plugin file), after the plugin commits from
+  `ecc96ee` (T-071) on left the 2026-11-26 freeze stale; inventory `sha256`
+  `0864030518d43f73e93ce0af92dcab5cd653719af8de5e63114099452c693e2c`. The
   Codex `candidate.json` is the same freeze, byte for byte, and so is the
-  cross-host handoff case's. It supersedes the previous freeze (`4b39ceeb...`,
-  base `f771abc`). The accepted Codex and Claude rows stay bound to
-  `587dd47229fd...` and are not rerun, regraded or relabelled; no live row is
-  bound to the new freeze. If `plugins/planar` changes afterwards the launcher
-  refuses, and a refreeze is a case change with its own review.
+  cross-host handoff case's (T-076's refreeze). It supersedes the previous
+  freeze (`a360e02a...`, base `8da9b8e` plus T-067's uncommitted edits). The
+  accepted Codex and Claude rows stay bound to `587dd47229fd...` and are not
+  rerun, regraded or relabelled; no live row is bound to the new freeze. If
+  `plugins/planar` changes afterwards the launcher refuses, and a refreeze is a
+  case change with its own review. The model-free export test
+  (`test_installed_role_export.ExportTests.test_collection`) builds its own
+  fixture candidate and case and reads neither the live plugin nor this freeze.
 - `controls/docker_control_claude.py`: opt-in no-auth, no-network controls for
   the native plugin install and the guarded collection. Not run by the suite.
 
