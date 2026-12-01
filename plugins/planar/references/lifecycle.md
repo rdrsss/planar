@@ -1,8 +1,8 @@
 # Resource lifecycle
 
 This is the canonical lifecycle rule for every run and driver. Implements
-PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8, TS-23.10 and TS-24.9; layout entries
-LAY-1.5.13, LAY-3.24 and LAY-3.25. Use the host contract for verified capabilities and
+PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8, TS-23.10, TS-24.9, TS-9.9 and TS-24.10; layout entries
+LAY-1.5.13, LAY-3.24, LAY-3.25 and LAY-3.30. Use the host contract for verified capabilities and
 `task-record.md` for the six-field log and invocation audit.
 
 ## Ownership and dispatch
@@ -124,6 +124,24 @@ records and immutable evidence remain authoritative. On resume reconcile it
 with live host state before asserting current status. Never refresh it on an
 invented timer.
 
+On the dedicated route (`loop.md`, "The dedicated route"; TS-9.9) the session
+writes one more entry before it dispatches an orchestrator, as `- <time> |
+orchestrator <handle or "handle pending"> run <run-id> tasks <IDs> | task
+records | started`. It fills in the handle as soon as it is observed, and on
+Codex adds the thread ID and the children's `multi_agent_version`. Its wait line has the same form as any other. The
+entry has no output path, since the task records stand in for one. It is
+closed only from the host's agent or thread status and the task records, and
+never as abandoned while the host lists the orchestrator live (TS-7.8,
+TS-9.8). An entry whose orchestrator has no live process and no terminal event
+is closed, after the operator's confirmation of TS-24.5 that the driver and its
+children stopped, by a current-time abandonment line. A stop request is never kept in this file but in
+`reviews/stop-request.md`, which only the session writes, by appending
+(LAY-3.30). Before it yields to await an orchestrator, the session reports who
+continues, what the next step is and what wakes it: a completion notice only
+where `hosts.md` shows the host delivers one, otherwise the operator's next
+turn (TS-9.6, TS-9.9). Closing a child handle was not exercised on Codex, so
+record once that individual closure is unsupported there.
+
 Before the parent turn ends, report observed active work with exact ownership
 and observation time, stopped awaiting input, externally blocked, or completed
 /stopped with the next action. Include pending tests/acceptance and cleanup as
@@ -144,10 +162,15 @@ wait for a completion notice is written.
   recorded, and only after it has recorded that wait: the `awaiting
   completion` line of `task-record.md`, which names the awaited invocation,
   the time and what is expected next (TS-7.11).
-- A dispatched orchestrator (`driver: orchestrator`) waits through a
-  foreground dispatch, which blocks until the agent returns. Ending its turn
-  ends it and returns to the session, which TS-9.1 allows only at the loop's
-  return points. So it never ends its turn to wait.
+- A dispatched orchestrator (`driver: orchestrator`) waits through a dispatch
+  that blocks until the agent returns, as `hosts.md` records per surface (a
+  foreground dispatch on headless `claude -p`, measured on 2.1.331; `wait_agent`
+  on Codex). Ending its turn ends it and returns to the session, which TS-9.1
+  allows only at the loop's return points. So it never ends its turn to wait.
+  On Claude Code's interactive CLI no dispatch blocks, so a skill-mode
+  `driver: orchestrator` run is refused there (the run skill, "Check 1. The
+  profile"), and the workflow orchestrator's wait there for its own `decider`
+  and in-run `spec_check` dispatches is open (TS-Q13).
 - A dispatch outside any task has no `started` line. These are the final
   check's check-runner in workflow mode (TS-23.10), and an auditor or a gate
   reviewer whose review belongs to no task (TS-17.12). For it, an entry in
@@ -161,6 +184,14 @@ wait for a completion notice is written.
 - A session under `driver: orchestrator` is not a driver. It may end its turn
   to await such an auditor or gate reviewer that it dispatched itself, under
   the same entry rule.
+- A session that has dispatched a dedicated orchestrator (TS-9.9) is the third
+  case in which a session under `driver: orchestrator` may end its turn. It may
+  do so after the entry of "Progress, handoff and last observation" and its
+  wait are written.
+- Re-issuing the same bounded blocking wait on the same dispatch continues one
+  wait and is not a polling loop. Each call uses the longest bound `hosts.md`
+  records, and nothing but this section's reports comes between calls: no
+  status-file read and no sleep (TS-9.8).
 - The snapshot keeps both lines until the dispatch is reconciled by its result
   or an abandonment (TS-9.6, TS-7.8). The awaited start stays open until the
   notice comes.
@@ -171,6 +202,10 @@ wait for a completion notice is written.
   wait ends within the host's call limit, the driver waits that way. It acts
   on an agent's output only after the agent has returned, never on a file's
   status line or a promise to look later.
+- On Claude Code's interactive CLI the session driver, the session's own
+  auditors and gate reviewers outside a task, and a design gate under
+  `driver: session` await the completion notice under the recorded wait above
+  (TS-9.8; `hosts.md`, "Interactive CLI").
 - Never wait by a polling loop, with one exception: work that is not a
   dispatch, such as an eval job or a build, and that may outlast the host's
   call limit. That work may use the polling idiom that

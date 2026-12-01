@@ -417,7 +417,7 @@ class RowsTests(unittest.TestCase):
 
     def test_case_candidate_equals_the_plugin_inventory(self):
         self.assertEqual(json.loads((CASE / 'candidate.json').read_text()), candidate.inventory(PLUGIN))
-        self.assertEqual(candidate.inventory(PLUGIN)['sha256'][:8], 'a360e02a')
+        self.assertEqual(candidate.inventory(PLUGIN)['sha256'][:8], '08640305')
 
     def test_case_content_has_no_machine_path_or_generated_file(self):
         for path in CASE.rglob('*'):

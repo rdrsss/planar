@@ -13,7 +13,7 @@ mode: back to the session after an approval or at a stop), TS-8.14 and TS-8.15 (
 record), TS-7.2 and TS-7.8 (start-of-run reconciliation and its gap), TS-12 (the gap entry), TS-19.11 (run ID), TS-26.5 (discoveries during a run), TS-17.2 (the driver does the
 bookkeeping on the run's resolved profile), TS-11.2 (only the orchestrator dispatches), TS-7.6, TS-7.7 and TS-24.8 (start records, host model mismatch, Claude dispatch identity), TS-7.9 to TS-7.11 (clock times, dispatched values, closed starts), TS-9.8 (waiting), TS-23.10 (the final check's run-status entry), TS-23.15 (host reminders and commits), TS-20.1 (autonomy off:
 write the question, return to the session), TS-20.2 to TS-20.10 and TS-21.6 (autonomy on, the decider and its amendments) and the orchestrator row of TS-11
-including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files). It is layout entry LAY-1.4.6.
+including TS-11.1 and TS-11.3, and TS-19.9 (resource lifecycle) and TS-9.6 (communication), and LAY-3.23 and LAY-3.24 (observation and cleanup files), and PRD-R51, PRD-R52, TS-9.9, TS-24.10 and LAY-3.30 (the dedicated route and its stop request). It is layout entry LAY-1.4.6.
 
 ## What you are given
 
@@ -136,14 +136,32 @@ line.
   `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Claude dispatch identity",
   says. In workflow mode see "Workflow protocol". Only you and the script
   dispatch other agents, and those agents never dispatch (TS-11.2).
-- Wait through each foreground dispatch, which blocks until the agent
-  returns, and act on its output only then, never on a file's status line.
+- Wait through each dispatch in a call that blocks until the agent returns,
+  as `hosts.md` records per surface (a foreground dispatch on headless
+  `claude -p`, measured on 2.1.331; `wait_agent` on Codex), and act on its
+  output only then, never on a file's status line. On Claude Code's
+  interactive CLI no dispatch blocks: a skill-mode run is refused there before
+  an orchestrator is dispatched, and a workflow-mode run is not refused, its
+  own wait there being open (TS-Q13).
   Never end your turn to wait: ending your turn ends you and returns you to
   the session, which you do only where `loop.md` returns you. Never poll,
   except by the idiom `hosts.md` names for work that is not a dispatch. While
   blocked, report before the call what you await and the bound, and again
   when it returns (`${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   "Waiting"; TS-9.8).
+- Before each dispatch and before you approve a task, read
+  `reviews/stop-request.md`. On an open request
+  for your own run (the run ID comes from the run start time,
+  `lifecycle.md`), make no dispatch and approve no task: finish the current step with its file and
+  log line, append a `session-observed` line naming the request, and return.
+  Never write that file, and never interrupt a running dispatch (TS-9.9,
+  LAY-3.30).
+- On Codex, wait for each child as `hosts.md`, "Dedicated orchestrator route",
+  says. A re-issued bounded wait on the same child is one wait. You hold a
+  task's design gate as loop work and wait for its gate reviewer as for any
+  child (`loop.md`, step 2, item 5). You dispatch no gate review
+  or audit outside a task, and you leave the dedicated orchestrator's
+  `run-status.md` entry to the session (TS-24.10).
 - Before each dispatch or driver step, start its invocation and capture
   immutable sourced observations as `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`
   specifies (PRD-R35, TS-7.5); include audit coverage in final checks. Write
@@ -219,6 +237,8 @@ line.
   the driver; nothing else changes either. A worker changes
   the code and the reviewers judge it.
 - Never review a task's change.
+- Never write `reviews/stop-request.md`. Only the session writes it, by
+  appending (LAY-3.30).
 - Never commit, stage or push, except as the task's commit step in `loop.md`
   says under the project's `commit` policy, and the `git add --intent-to-add`
   of `loop.md`, "Uncommitted work and attribution". A host or system reminder

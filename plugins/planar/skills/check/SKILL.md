@@ -1,6 +1,6 @@
 ---
 name: check
-description: "Planar plugin: run the ID, citation and traceability check on a project's spec set. Dispatches the spec-checker agent, saves its report as reviews/spec-check-<n>.md, and on a pass updates ids.md and the spec-set status. Use when the operator asks to check the specs, or before review, as /planar:check."
+description: "Planar plugin: run the ID, citation and traceability check on a project's spec set. Dispatches the spec-checker agent, saves its report as reviews/spec-check-<n>.md, and on a pass updates ids.md and spec_set.checked, and the spec-set status unless the set is approved. Use when the operator asks to check the specs, or before review, as /planar:check."
 ---
 
 # Check the spec set
@@ -46,29 +46,46 @@ profile that omits `spec_check` retains its existing `spec-checker` behavior).
 Freeze and record the profile source, digest, schema, host, binding and binding
 source before dispatch. Apply the host observation and mismatch rules before
 using the result. Give it the project directory and
-`<n>`, and nothing else. It does its counting with shell commands, writes
-`reviews/spec-check-<n>.md` itself and edits nothing else
-(`${CLAUDE_PLUGIN_ROOT}/references/project.md` lists it as the writer). Do not
-write or edit the report yourself.
+`<n>`, and nothing else. It saves one counting script at
+`reviews/spec-check-<n>-script.<ext>`, runs it, writes
+`reviews/spec-check-<n>.md` itself with the script and its output, and edits
+nothing else (`${CLAUDE_PLUGIN_ROOT}/references/project.md` lists it as the
+writer of both files). Do not write or edit the report or the script yourself.
 
 Read the report. Its last line is `status: pass` or `status: fail`. If it is
 missing or the file is incomplete, record the specific gap in the
 operator-facing result, treat the check as not run, change nothing, and stop.
 
-Before accepting a pass or changing the index or check status, independently
-read the retained mechanical evidence in the report or its named durable
-project-relative path (TS-11.5). Verify it contains the actual ID-counting and
-graph-check commands or script and observed results: ID counts; comparison of
-entry and complete-graph node and edge sets, including missing and extra sets;
-normalized-title mismatches; and unknown dependencies, self-dependencies and
-cycles. Inspect whether those results agree with the report and, if it claims
-a pass, support that pass. Extraction alone, a verdict alone, or an uninspected evidence path
-is insufficient. Empty mismatch sets and clean validity results can support a
-pass. If evidence is missing, unreadable, incomplete or contradictory, record
-the specific evidence gap in the operator-facing result, treat the check as
-incomplete or failed, change neither index nor status, and stop without
-dispatching reviewers. Do not infer a pass. This inspection does not establish
-backend payload or model observation.
+Before accepting a pass or changing the index or check status, run these two
+commands from the project directory, in this order, with `n` set to the report
+number, as `${CLAUDE_PLUGIN_ROOT}/references/conventions.md` ("Spec check
+evidence") defines them (TS-11.5):
+
+1. the comparison command: it exits 0 only when the report names exactly one
+   script file, the file exists and the script embedded in the report is
+   byte-identical to it;
+2. the re-run command: it runs the saved script again and exits 0 only when
+   its output is byte-identical to the output embedded in the report.
+
+Make the re-run here, before section 4, because section 4 rewrites `ids.md`,
+which the script reads as its index baseline; after that update the same
+script prints a different new-ID list. A report that names no script file, a
+missing file, a non-zero comparison or a differing re-run is an evidence gap.
+
+Then independently read the retained mechanical evidence in the report
+(TS-11.5). Verify it contains the actual ID-counting and graph-check script and
+observed results: ID counts; comparison of entry and complete-graph node and
+edge sets, including missing and extra sets; normalized-title mismatches; and
+unknown dependencies, self-dependencies and cycles. Inspect whether those
+results agree with the report and, if it claims a pass, support that pass.
+Extraction alone, a verdict alone, or an uninspected evidence path is
+insufficient. Empty mismatch sets and clean validity results can support a
+pass. If evidence is missing, unreadable, incomplete or contradictory, or a
+command above fails, record the specific evidence gap in the operator-facing
+result, treat the check as incomplete or failed, change none of `ids.md`, the
+status and `spec_set.checked`, and stop without dispatching reviewers. Do not
+infer a pass. This inspection does not establish backend payload or model
+observation.
 
 ## 4. On a pass
 
@@ -99,11 +116,13 @@ backend payload or model observation.
    withdrawn stub, which is `withdrawn`, using shell commands to collect them,
    and write its date line with `printf` in the command that creates it, from
    `date -u +%Y-%m-%d` (TS-7.9).
-2. Set `spec_set.status` to `checked` and `spec_set.checked` to the date and
-   the report path in `project.yaml`, the date read by `date -u +%Y-%m-%d` in
-   the command that writes it, by the environment form of "Times (TS-7.9)", for
-   example `t=$(date -u +%Y-%m-%d) r=reviews/spec-check-<n>.md perl -pi -e
-   's/^  checked: .*/  checked: $ENV{t}, $ENV{r}/' project.yaml`, unless the status is `approved`. An
+2. Write `spec_set.checked` as the date and the report path in `project.yaml`
+   on every accepted pass, an approved set included, only after the outputs
+   matched (TS-11.5). Read the date by `date -u +%Y-%m-%d` in the command that
+   writes it, by the environment form of "Times (TS-7.9)", for example
+   `t=$(date -u +%Y-%m-%d) r=reviews/spec-check-<n>.md perl -pi -e
+   's/^  checked: .*/  checked: $ENV{t}, $ENV{r}/' project.yaml`. Set
+   `spec_set.status` to `checked` unless the status is `approved`. An
    approved set keeps its status: a check does not change it (TS-21.3). Tell
    the operator that the choice between sign off and full review is next, as
    "Amending an approved spec set" in

@@ -95,13 +95,18 @@ flowchart TD
 - **Operator.** The person directing the work. Answers open questions,
   approves the specs and decides what merges.
 - **Session.** The host session the operator is talking to. Runs the
-  skills and reports. Under the minimal profile it also drives the loop.
+  skills and reports. Under the minimal profile it also drives the loop. On
+  the Codex dedicated route it is the parent: it dispatches the orchestrator
+  and no execution role, and stays free to take operator turns.
 - **Orchestrator.** An agent that drives the loop and keeps the task
-  records, under the basic profiles.
+  records, under the basic profiles (refused in skill mode on Claude Code's
+  interactive CLI, where no dispatch blocks). On the Codex dedicated route it also
+  reads `reviews/stop-request.md` before each dispatch.
 - **Spec checker** and **spec reviewer.** Agents that check and judge a spec
   set before the operator is asked to approve it.
 - **Planner** and **mapper.** Agents that write each task's plan and symbol
-  map, under the basic profiles.
+  map, under the basic profiles, which hand the loop to the orchestrator and
+  so are refused in skill mode on Claude Code's interactive CLI.
 - **Worker.** An agent that implements one task.
 - **Reviewer.** An agent that judges one task's result.
 - **Process auditor.** An agent that, when the operator asks for a process
@@ -167,8 +172,25 @@ Before review, a check confirms that:
 - every requirement is built by a task and tested by a check, or says why
   not; every task cites what it implements; every check is used.
 
+An ID counts as defined where it starts a heading, a bullet (a task entry
+included), a scenario tag in the testing spec, or a row of its own file's entry
+table; a coverage row or a cross-reference row only cites it.
+
 A withdrawn ID keeps a one-line stub in its file; a withdrawn ID with no stub
 fails the check. A spec set that fails this check does not go to review.
+
+Counting 300 IDs by eye is unreliable, so the checker saves the script it
+counts with, at `reviews/spec-check-<n>-script.<ext>`, and the report carries
+that script and its whole output, copied in by one shell command, not retyped.
+Before it accepts a pass, the `check` skill confirms that the script in the
+report is byte-identical to the saved file, then runs the saved script again
+and requires the same output, all before it updates the ID index, since the
+script reads the index and the update would change what it prints. The `review`
+skill confirms the script too, and runs it again only when the index names an
+earlier report; when the index already names this one, it relies on the
+`check` skill's run, which the check status in `project.yaml` records. A
+missing script, a mismatch or a differing re-run leaves the index and status
+unchanged and no reviewer is dispatched.
 
 ### 5. Spec review
 
@@ -413,7 +435,9 @@ citation check, and the operator is then asked to either sign off a small
 amendment, such as a typo, or send a changed requirement back through spec
 review. An amendment that changes a task's `cites` or `checks`, or decides the
 order of work, re-derives that task's `touches` and `after` in the same edit and
-updates both dependency graphs.
+updates both dependency graphs. The check records its report in the spec
+set's check status on a pass, even for an approved set, whose status it leaves
+as `approved`.
 
 An answer the operator gives to a question during a run is its own
 sign-off: it is written into the spec and the task record, and the run
@@ -446,7 +470,8 @@ fixed templates. At the end of the run the operator is shown what was decided.
 
 The execution loop can be run by Planar's own orchestration skill or by a
 Claude Code dynamic workflow. Codex is scoped to the minimal skill-mode
-profile; workflow mode, richer profiles and autonomy are deferred there. The
+profile, which runs through the dedicated orchestrator route when its driver is
+`orchestrator`; workflow mode, richer profiles and autonomy are deferred there. The
 instructions specify the same steps, packets, agents and records in both, and
 both read the same profile. Skill mode is the default.
 
@@ -504,11 +529,31 @@ the [lifecycle reference](../plugins/planar/references/lifecycle.md) (TS-9.6).
 A driver does not end its turn while work is outstanding. Only a session
 driver may end its turn, and only to await the host's completion notice of a
 dispatch already recorded as started, after recording that wait. A dispatched
-orchestrator waits through a foreground dispatch. A dispatch outside any task
+orchestrator waits through a dispatch that blocks until the agent returns, as
+the [host reference](../plugins/planar/references/hosts.md) records per
+surface (a foreground dispatch on headless `claude -p`, measured on 2.1.331;
+`wait_agent` on Codex). On Claude Code's interactive CLI no dispatch blocks, so
+the [run skill](../plugins/planar/skills/run/SKILL.md), "Check 1. The
+profile", refuses a skill-mode run whose profile sets `driver: orchestrator`
+there. A completion notice never outranks the task records: a `failed` notice
+for an agent whose result the records hold changes nothing, and a run moved by
+"Move to background and exit" is found with `claude agents --json --all` and
+reopened with `claude attach <id>` (TS-7.8). A dispatch outside any task
 is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
 until the dispatch is reconciled. A driver never waits by polling, except by
 the one idiom the [host reference](../plugins/planar/references/hosts.md)
 names for work that is not a dispatch (TS-9.8).
+
+On the Codex dedicated route the parent session may yield once it has written
+its orchestrator's `reviews/run-status.md` entry and its wait. Before it yields
+it reports who continues, the next step and what wakes it; an orchestrator that
+returns while the parent is yielded waits for the parent's next turn. The
+operator steers by a stop request, a line appended to `reviews/stop-request.md`
+that only the session writes. The orchestrator honours it at its next boundary
+between dispatches and never interrupts a running one, and the session closes
+it as `honoured`, or as `stale` when an earlier run left it open. An amendment
+affecting the running project is drafted at any time but applied only at a
+stopped boundary, once the orchestrator and its children have stopped.
 
 ## Process introspection
 

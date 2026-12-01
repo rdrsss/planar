@@ -131,9 +131,26 @@ Four bounded cross-host handoff rows passed in the evaluation harness, with
 deliberate stops and controlled crashes in both directions. Automatic Codex
 skill activation, complete plaintext role-prompt delivery and an acceptance run
 of the final checks over all tasks remain pending. Richer Codex profiles,
-autonomy and workflow mode remain deferred for Codex. See
+autonomy and workflow mode remain deferred for Codex.
+
+On Codex, a `driver: orchestrator` profile with the minimal topology runs its
+rounds through a dedicated orchestrator, so the chat stays free for the
+operator while a round runs. This is built on the verified surface only: the
+terminal Codex app (`codex` in a terminal, codex-tui) attached to the shared
+Codex app-server daemon, codex-cli 0.172.0 or newer, with v2 child agents.
+Steering is a stop request or a drafted amendment, applied at a stopped
+boundary. Other surfaces are refused, including a standalone terminal `codex`,
+and `driver: session` is the opt-out. The route's own acceptance is its live checks, still pending; the
+shipped `minimal` profile stays session driven. See
 the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
 and [host contract](plugins/planar/references/hosts.md) for scope and limits.
+
+On Claude Code the dedicated route is off. The interactive CLI returns from
+every subagent dispatch at once, so the
+[run skill](plugins/planar/skills/run/SKILL.md) refuses a skill-mode run whose
+profile sets `driver: orchestrator` (the shipped `basic` and `basic-parallel`
+included) until a later amendment verifies how an orchestrator waits there. A
+`driver: session` profile, such as the shipped `minimal`, runs.
 
 See [architecture](docs/architecture.md) and [methodology](docs/methodology.md)
 for the components and workflow.

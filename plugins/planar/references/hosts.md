@@ -2,7 +2,7 @@
 
 This reference packages the bounded evidence and intended host contract for
 PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7,
-TS-7.10, TS-9.8, TS-17.12, TS-23.15, TS-24.9 and TS-27.2, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
+TS-7.8, TS-7.10, TS-9.6, TS-9.8, TS-9.9, TS-17.12, TS-23.15, TS-24.9, TS-24.10 and TS-27.2, PRD-R51 and PRD-R52, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
 engine, database, MCP service or shipped runner is introduced, except the
@@ -70,7 +70,10 @@ confirmation of both before execution; reading a worker pin does not switch or
 identify the session. If either selected value differs, or the driver is Astra, switch or
 resume in the required model before execution. Astra is drafting-only and is
 never an execution driver, role or fallback. Advanced profiles, ladders,
-autonomy and workflow parity remain deferred.
+autonomy and workflow parity remain deferred. A version-2 profile with
+`driver: orchestrator` and the minimal topology runs on Codex only by the
+dedicated route ("Dedicated orchestrator route" below); a version-1 Codex
+profile is refused there (TS-24.10).
 
 Worker and reviewer receive bounded packets in fresh separate contexts, share
 the worktree with separate output ownership, and do not receive each other's
@@ -345,18 +348,32 @@ The rule these idioms serve is in `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md
 "Waiting". Only a session driver ends its turn with work outstanding, and only
 to await the host's completion notice of a dispatch already recorded as
 started, after recording that wait. A dispatched orchestrator waits through a
-foreground dispatch and never ends its turn to wait. A dispatch outside any
+dispatch that blocks until the agent returns, as this file records per
+surface (a foreground dispatch on headless `claude -p`, measured on 2.1.331;
+`wait_agent` on Codex), and never ends its turn to wait. On Claude Code's
+interactive CLI no dispatch blocks, so a skill-mode `driver: orchestrator` run
+is refused there (the run skill, "Check 1. The profile"), and the workflow
+orchestrator's wait there for its own `decider` and in-run `spec_check`
+dispatches is open (TS-Q13). A dispatch outside any
 task is entered in `reviews/run-status.md` first, which stands in for the
 `started` line. Drivers never poll, except by the one idiom named below for
 work that is not a dispatch.
 
-Each idiom below was measured on 2026-11-25 by T-065, on the surface and host
-version named with it. Nothing is given that was not measured. The surfaces
-not measured are the interactive Claude Code CLI and the Codex chat: for
-them only a blocking foreground dispatch and the bounded `perl` wait below are
-known. T-071 records the idioms by which a Codex parent awaits a dedicated
-orchestrator, and T-072 those by which a Claude Code session dispatches its
-orchestrator in the background and is resumed.
+Each idiom below was measured on the surface and host version named with it:
+by T-065 (2026-11-25; headless `claude -p` 2.1.331 and `codex exec` 0.172.0)
+and, for Claude Code's interactive CLI, by T-072's two measuring sessions
+(2026-11-30; 2.1.332). Nothing is given that was not measured. The idioms by
+which a Codex parent awaits a dedicated orchestrator and the orchestrator
+awaits its children are in "Dedicated orchestrator route" below. No Claude
+Code idiom for the dedicated route is verified, since that half of the route is
+off until a later amendment verifies one (TS-9.9); for other waits on the
+interactive CLI only the recorded facts under "Interactive CLI" and the bounded
+`perl` wait are known.
+
+A session under `driver: orchestrator` may end its turn in a third case,
+beside an auditor and a gate reviewer it dispatched itself outside a task: it
+has dispatched a dedicated orchestrator and has written that orchestrator's
+`reviews/run-status.md` entry and its wait (TS-9.8, TS-9.9).
 
 ### Claude Code
 
@@ -388,7 +405,9 @@ Session driver (the main session of the process):
   call limit, with that bound.
 
 Dispatched orchestrator (a subagent the main session dispatched in the
-foreground):
+foreground). These measures were made on headless `claude -p` 2.1.331 and do
+not hold on the interactive CLI, where no dispatch is foreground ("Interactive
+CLI" below):
 
 - A Bash call with a `timeout` of 900000 ms was accepted.
 - A dispatched subagent's own foreground Bash call was moved to the background
@@ -413,6 +432,38 @@ foreground):
   usable polling idiom on Claude Code. The clause of `orchestrator.md`, "except
   by the idiom `hosts.md` names", is therefore empty for it.
 
+#### Interactive CLI
+
+Measured on Claude Code's interactive CLI (`claude` in a terminal; 2.1.332,
+`entrypoint` `cli`, `--permission-mode manual`) by T-072's two sessions on
+2026-11-30 (`scratch/scratch-t072-measure/measure.md` and
+`scratch/scratch-t072-measure2/measure.md`, by G):
+
+- The Agent tool has no `run_in_background` parameter: its schema offers
+  `description`, `effort`, `isolation`, `model`, `prompt` and `subagent_type`,
+  in the session and in a background orchestrator. Every Agent call, the
+  session's and a background orchestrator's, returned "Async agent launched"
+  within 33 ms, a call that passed `"false"` as a string included (G9a, G9b;
+  first session G2, G2b). So no dispatch blocks on this surface.
+- The completion notice of a dispatch started a later turn of the session by
+  itself, about 1 s after the notice (G9a; first session G5).
+- A child's completion notice once woke a background orchestrator 80 ms after
+  that orchestrator ended its turn (G9b2). This is one observation, not
+  designed and not an idiom, and `claude -p` 2.1.331 measured the opposite
+  ("Dispatched orchestrator" above).
+- Each permission prompt of a background orchestrator and of its child reached
+  the operator, who allowed it once; none was denied (first session G3).
+- So the session driver waits for every dispatch as the exception of
+  `lifecycle.md`, "Waiting", says: it records the dispatch's start, then its
+  wait, and ends its turn until the completion notice. The same holds for the
+  session's own auditors and gate reviewers outside a task, and for a design
+  gate under `driver: session`. A `perl` sleep repeated until the notice
+  reaches an orchestrator is a polling loop on a dispatch (TS-9.8) and was not
+  measured for an orchestrator. An orchestrator cannot wait on this surface for
+  a dispatch, so a skill-mode `driver: orchestrator` run is refused there by
+  the run skill's profile check (`plugins/planar/skills/run/SKILL.md`,
+  "Check 1. The profile").
+
 ### Codex
 
 Measured on `codex exec --json` (codex-cli 0.172.0, originator `codex_exec`,
@@ -434,7 +485,7 @@ Driver session:
   ms it was accepted and blocked until the child returned, 408 s later, and
   returned `timed_out: false`. The longest bound accepted is 3600000 ms, seen
   to block for 408 s of it with no clamp; each later call to the same wait
-  uses that bound (T-071 relies on it).
+  uses that bound ("Dedicated orchestrator route" below relies on it).
 - `spawn_agent` returned at once while the child ran.
 - A background child does not outlive the process: when the driver ended its
   turn without waiting, `codex exec` exited, the child's turn was aborted as
@@ -453,6 +504,171 @@ exit status 142 (128 plus SIGALRM), so the form is quote-safe in both shells:
 ```sh
 perl -e 'alarm <seconds>; exec @ARGV' <command>
 ```
+
+## Dedicated orchestrator route (TS-9.9, TS-24.10)
+
+On the dedicated route the session is the parent: it dispatches one
+orchestrator, which dispatches every execution role, and the chat stays free
+for the operator while a round runs. `loop.md`, "The dedicated route", gives
+the rules; this section gives only the host facts they use. Only the Codex form
+is recorded here. The Claude Code half of the route is off until a later
+amendment verifies a wait idiom there (TS-9.9). A skill-mode
+`driver: orchestrator` run is refused on Claude Code's interactive CLI (the
+run skill, "Check 1. The profile"). On another Claude Code surface, or in
+workflow mode, it keeps the run skill's dispatch of its orchestrator (PRD-R28)
+and takes no surface check.
+
+### Verified surfaces and versions
+
+- Codex: the verified surface is the terminal Codex app (codex-tui, launched as
+  `codex` in a terminal) attached to the shared app-server daemon, whose rollout
+  line 1 reads `originator: codex-tui` and `source: vscode`.
+  `source: vscode` marks a terminal `codex` attached to that daemon, not every
+  terminal `codex`: a standalone terminal `codex`, which starts its own
+  `codex-code-mode-host` child, reads `source: cli`, is unverified, and the run
+  skill's profile check refuses it. *Assumption:* the `-c` flag is what started
+  T-071's standalone launch, since it is the only flag that differed. Child
+  threads read
+  `thread_source: subagent` and `multi_agent_version: v2`. The verified
+  minimum is codex-cli 0.172.0. Evidence: the two probes of 2026-11-24 and the
+  read-only surface record of 2026-11-25 (`reviews/codex-capabilities.md`,
+  "Dedicated orchestrator in the Codex chat, 2026-11-24" and "Verified surface
+  for the dedicated route, 2026-11-25"), both on codex-cli 0.172.0. The T-071
+  live chats of 2026-11-28 and 2026-11-29 (`tasks/T-071/record.md`) show the
+  standalone launch reading `source: cli` and the daemon-attached launches
+  reading `source: vscode` (TS-24.10).
+- Feature state seen on 2026-11-25: `codex features list` showed `multi_agent`
+  "deprecated true" and `multi_agent_v2` "stable false". What selected the v2
+  children is not explained by that state, so it is recorded as unexplained.
+- A version at or above the minimum is accepted, and the readiness pass flags a
+  newer one for re-measure (`loop.md`, "Readiness pass"). An older version,
+  another surface (for example a standalone terminal `codex`, whose line 1 reads
+  `source: cli`, or `codex exec`) is unverified, and the profile check of the
+  run skill refuses it (TS-9.6, the one place that refusal is defined). That
+  check runs before any child exists, so it refuses only the surface and the
+  CLI version. A child version other than `v2` is checked after the spawn
+  ("The parent's idioms").
+- Claude Code: no surface or minimum version is verified while that half of the
+  route is off. 2.1.332 is the version T-072 measured on, not a verified
+  minimum, and `claude -p` cannot carry the route, since it takes no operator
+  turn, which the route needs (TS-9.9; "Claude Code, measured while that half
+  is off" below).
+
+### How a Codex session reads its own surface
+
+- Run `printenv CODEX_THREAD_ID` as its own command.
+- Find `rollout-*-<thread-id>.jsonl` under `~/.codex/sessions/` by name. The
+  date directories use local time, and a resumed thread stays in its creation
+  day.
+- Read line 1 only, and take `originator`, `source` and `cli_version`. Read
+  nothing else of it, and never `~/.codex/auth.json`.
+- An unset variable, or a missing or unreadable line 1, is an unknown surface,
+  which is refused.
+- The feature state is the output of `codex features list` when that command
+  runs, and `unavailable` otherwise.
+
+Evidence: in probe 02 `CODEX_THREAD_ID` matched the parent's native thread
+(`scratch/t071-host-probe-u_dgtdo2/live-02/parent-second-turn.md`).
+
+### The parent's idioms
+
+Measured on the Codex chat, 2026-11-24, codex-cli 0.172.0, on the verified
+surface.
+
+- Spawn the orchestrator with `spawn_agent`, giving the explicit
+  `driver_execution.codex` model and effort, a fresh context
+  (`fork_turns: none`) and the complete `agents/orchestrator.md` instructions.
+- The call returns at once with the agent path (`task_name`), which is the
+  handle recorded first.
+- The thread ID is taken from the child rollout whose line 1 has
+  `parent_thread_id` equal to the parent's own `CODEX_THREAD_ID` and whose
+  agent path ends in that task name ("Session logs for process
+  introspection"). In the same read of line 1 the parent takes the
+  orchestrator's `multi_agent_version` and records it in the orchestrator's
+  `reviews/run-status.md` entry (`lifecycle.md`, "Progress, handoff and last
+  observation"), where the handle and thread ID are already filled in, before
+  it yields. A value other than `v2` is an exposed contradiction (TS-24.10).
+  The orchestrator is already running, so the parent stops it by the route's
+  own means: it appends a stop request for the run to
+  `reviews/stop-request.md` (`loop.md`, "The dedicated route", "Stop
+  requests"), records the version found in the entry, does not yield as if the
+  round were sound, dispatches no successor, and reports the version and the
+  request to the operator. The orchestrator finishes its current step, makes
+  no further dispatch and approves no task. The parent never interrupts or
+  steers it.
+- After the wait is recorded, the parent ends its turn. The orchestrator and
+  its children keep running (probes 01 and 02).
+- On a later turn the parent reads the status with `list_agents` (probe 02:
+  `running`) and the outcome from the task records.
+- Automatic wake-up was not shown, so nothing here promises it. A return while
+  the parent is yielded waits for the parent's next turn.
+- The parent never uses `interrupt_agent` or a steer to stop or steer a live
+  orchestrator (TS-24.10).
+- Closing a handle with `close_agent` was not exercised, so that limitation is
+  recorded once (`lifecycle.md`).
+
+### The orchestrator's idioms
+
+- It waits for each child with `wait_agent` at the longest bound T-065
+  recorded, 3600000 ms. A `timed_out` return is followed by the same call on
+  the same child. The repeat continues one wait and is not polling (TS-9.8).
+- It never ends its turn to wait.
+- Probe 01 showed the nested spawn of a fresh worker and reviewer and their
+  `parent_thread_id` lineage.
+
+### Another session
+
+*Assumption:* no evidence shows what a second Codex session can list. A
+session that did not spawn the orchestrator reads that thread's rollout, found
+by its thread ID. A last turn with no `task_complete` or `turn_aborted` event
+reads as live only while the orchestrator's process is alive: the host's own
+listing or an observed process decides, and the rollout alone is not proof of
+liveness, since an orchestrator killed or cut off leaves no terminal event. A
+terminal event reads as finished. When the process is gone and the last turn
+has no terminal event, or there is no rollout, the status is unknown to the
+host (TS-7.8): the entry is closed after the operator confirms that the driver
+and its children stopped (TS-24.5, PRD-R41), by a current-time abandonment
+line. TEST-S85's third scenario checks this.
+
+### Claude Code, measured while that half is off
+
+Measured by T-072 on the interactive CLI, 2.1.332, on 2026-11-30
+(`scratch/scratch-t072-measure/measure.md` and
+`scratch/scratch-t072-measure2/measure.md`). These are facts, not an idiom: no
+Claude Code idiom for the route is verified.
+
+- Surface. `printenv CLAUDE_CODE_ENTRYPOINT`, run as its own command, and the
+  `entrypoint` field of the session's log both read `cli` in the session, in
+  its fork and in its subagents (G1). A `claude -p` session's log reads
+  `sdk-cli` (T-065's session). The variable under `claude -p` and the values of
+  an IDE extension were not observed. *Assumption:* `cli` stays that surface's
+  value in later versions; no source read documents the variable as a stable
+  signal. The version is `claude --version`.
+- `claude -p` takes no operator turn, which the route needs (TS-9.9), so it
+  cannot carry the route; the `sdk-cli` value above identifies that surface.
+- Exit. `/exit` while background work runs shows the dialog "Background work is
+  running", with "Exit and stop tasks", "Move to background and exit" and
+  "Stay". "Exit and stop tasks" stopped the running agent with the session.
+  "Move to background and exit" forks the conversation into a transient
+  background session hosted by a daemon, under a new session ID; the old
+  transcript ends in a `continued-in` record naming it. A completion notice
+  pending at the move reached the fork as `failed`, for an agent that had
+  completed, and started no turn; a fresh session saw nothing of the fork.
+  `claude agents --json --all` lists the fork with its ID, directory, kind,
+  status and state, and `claude attach <id>` reopens it; a resume of the old
+  ID forks again. The listing gives the fork session's state, not its agents':
+  in the measure it read `blocked` while the fork's only agent had completed.
+  The move counts as an orchestrator outliving its session unseen. Whether a
+  running agent survives the move was not measured.
+- `/clear` left a running agent running, and the cleared session did not know of
+  it until its completion notice arrived (first session, G6).
+- Reconciliation of a moved run is in `loop.md`, "At the start of every run",
+  item 1.
+
+### What `codex exec` does
+
+A background child does not outlive the process there ("Waiting", "Codex"
+above), so `codex exec` cannot carry the route.
 
 ## Commits and host reminders (TS-23.15)
 

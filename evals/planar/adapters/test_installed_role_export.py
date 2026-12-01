@@ -1,6 +1,7 @@
 import asyncio
 import io
 import json
+import os
 import tarfile
 import tempfile
 from pathlib import Path
@@ -8,6 +9,7 @@ import unittest
 from unittest.mock import patch, AsyncMock, Mock
 from installed_role_export import collect, select_task
 from guarded_docker import GuardedDocker
+from candidate import inventory
 
 
 def archive(entries):
@@ -42,12 +44,27 @@ class ExportTests(unittest.TestCase):
             (proof / 'initial').mkdir(parents=True)
             (proof / 'logs').mkdir()
             (fake._evidence_root / 'planar-fixture-provenance.json').write_text(json.dumps({'initial_result':'absent'}))
-            with patch('installed_role_export.fixture_snapshot', new=AsyncMock(return_value={'repository/README.md': b'x'})), patch('guarded_docker.subprocess.run', return_value=Mock(stdout=b'')):
-                asyncio.run(GuardedDocker.download_dir(fake, '/workspace/home', Path(directory)/'export'))
+            candidate = Path(directory) / 'fixture-candidate'
+            (candidate / '.claude-plugin').mkdir(parents=True)
+            (candidate / '.claude-plugin/plugin.json').write_bytes(b'{}\n')
+            (candidate / 'skills/run').mkdir(parents=True)
+            (candidate / 'skills/run/SKILL.md').write_bytes(b'run\n')
+            case = Path(directory) / 'fixture-case'
+            case.mkdir()
+            (case / 'candidate.json').write_text(json.dumps(inventory(candidate)))
+            environment = {'PLANAR_T044_CANDIDATE_SNAPSHOT': str(candidate), 'PLANAR_T044_CASE_SNAPSHOT': str(case)}
+            def export(target):
+                with patch('installed_role_export.fixture_snapshot', new=AsyncMock(return_value={'repository/README.md': b'x'})), patch('guarded_docker.subprocess.run', return_value=Mock(stdout=b'')), patch.dict(os.environ, environment):
+                    asyncio.run(GuardedDocker.download_dir(fake, '/workspace/home', target))
+            export(Path(directory) / 'export')
             root = Path(directory) / 'export'
             self.assertEqual((root/'repository/RESULT.txt').read_bytes(), b'2\n')
             self.assertTrue((root/'task/record.md').is_file())
             self.assertEqual((root/'task/preflight-worker-1.md').read_bytes(), b'x')
+            self.assertEqual(inventory(root / '_planar_host' / 'candidate'), inventory(candidate))
+            (candidate / 'skills/run/SKILL.md').write_bytes(b'rux\n')
+            with self.assertRaisesRegex(ValueError, 'candidate identity changed'):
+                export(Path(directory) / 'export-changed')
 
     def test_invalid_entries(self):
         for entry in [('../record.md', b'x', tarfile.REGTYPE), ('auth.json', b'x', tarfile.REGTYPE),

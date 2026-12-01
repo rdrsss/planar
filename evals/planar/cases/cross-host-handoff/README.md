@@ -268,3 +268,17 @@ handoff-precision edits of T-067 to `references/hosts.md`, `references/packets.m
 profile (the `gpt-6.2-sol` pins), with its hash in `fixture-manifest.json`. The retained rows
 stay bound to the earlier freeze, `4b39ceeb...`, and no live row is yet bound to the new
 freeze.
+
+It was refrozen again on 2026-11-30 (TS-25.9) by T-072, over the plugin bytes of its commit
+(base `a69f235` plus T-072's change), after the commits of T-071 and T-074 left the 2026-11-26
+freeze stale. The inventory `sha256` is
+`2812f209af7a12865a025084c4fee7ec6df46017c18087efec89f22d43d57da7`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
+earlier freezes, and no live row is bound to this one.
+
+It was refrozen again on 2026-11-30 (TS-25.9) by T-076, over the plugin bytes of its commit
+(base `98a39da` plus T-076's change to `references/hosts.md`), after the correction of the
+verified Codex surface left T-072's freeze stale. The inventory `sha256` is
+`0864030518d43f73e93ce0af92dcab5cd653719af8de5e63114099452c693e2c`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
+earlier freezes, and no live row is bound to this one.
