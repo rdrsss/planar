@@ -295,3 +295,10 @@ It was refrozen again on 2026-12-01 (TS-25.9) by T-080, over the plugin bytes of
 after the script-gate rules left T-079's freeze stale. The inventory `sha256` is
 `61ffe7f298057c027260a1c9de128b8afa8a50a6a1602a8ab1a9e0bf45b55551`. The fixture profile and its
 manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.
+
+It was refrozen again on 2026-12-01 (TS-25.9) by T-081, over the plugin bytes of its commit
+(base `6657467` plus T-081's changes to `scripts/watchdog.py`, `references/hosts.md` and
+`skills/introspect/SKILL.md`), after the watchdog's process-tree change left T-080's freeze
+stale. The inventory `sha256` is
+`f2efb593b3701829263fe4b3db61a6c752416684a8384e42b7879aaddaa114cd`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.

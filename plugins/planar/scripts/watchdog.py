@@ -16,9 +16,11 @@ host), and imports nothing from the plugin or from evals/.
       -- COMMAND [ARG]...
   status PATH...
 
-`run` starts COMMAND as the leader of its own process group, copies its output
-through unchanged, and writes the heartbeat file PATH (LAY-11.2). The kinds are
-those of TS-9.10:
+`run` starts COMMAND as the leader of its own process group and finds its
+process tree by parent links, descendants that started their own session or
+process group included. It copies the output through unchanged and writes the
+heartbeat file PATH (LAY-11.2). The CPU time of the tree includes that of
+descendants that have exited. The kinds are those of TS-9.10:
 
   work       A step meant to make progress. Standard input is closed. Killed
              when neither its output nor the CPU time of its process tree has
@@ -30,14 +32,16 @@ those of TS-9.10:
              --operator keeps standard input open.
   (none)     No declared kind: only reported, never killed.
 
-The whole process group is killed (SIGTERM, then SIGKILL after --grace). The
-heartbeat is rewritten only for the step's own progress, a flag change, a report
-line or the end; no timer refreshes it, so a fresh heartbeat proves the step,
-not a watcher, is alive. Anything uncertain is reported, never killed.
+The whole process tree and the group are killed (SIGTERM, then SIGKILL after
+--grace). A work step whose CPU time cannot be read is never idle-killed; its
+heartbeat records `cpu: unavailable`. The heartbeat is rewritten only for the
+step's own progress, a flag change, a report line or the end; no timer
+refreshes it, so a fresh heartbeat proves the step, not a watcher, is alive.
+Anything uncertain is reported, never killed.
 
 `status` reads heartbeat files (or the .json files of a directory) and prints
 one line each, `<path>: <state> (<reason>)`, with the state ended, stale,
-flagged, live or unreadable. It kills, removes and changes nothing.
+unmeasured, flagged, live or unreadable. It kills, removes and changes nothing.
 
 Exit codes of `run`: the step's own; 121 a refused command line; 122 the
 command could not be started; 124 killed at the hard limit; 125 killed at the
@@ -157,36 +161,35 @@ def check_run_arguments(args, command):
 
 # --- progress signals ------------------------------------------------------
 
-def parse_cpu_time(text):
-    """[[DD-]HH:]MM:SS[.ss] as seconds."""
-    days = 0.0
-    if '-' in text:
-        day, text = text.split('-', 1)
-        days = float(day)
-    parts = [float(p) for p in text.split(':')]
-    seconds = 0.0
-    for part in parts:
-        seconds = seconds * 60 + part
-    return days * 86400 + seconds
+class ProcessTree:
+    """The process tree of the step: every descendant found by parent links.
 
+    `root` is the step's pid, which is also its process group ID. A descendant
+    that started its own session or process group stays a member, because it is
+    found by its parent link while its parent lives and is then remembered.
+    """
 
-class CpuSampler:
-    """CPU time of every process whose process group is the step's."""
+    RUSAGE_V2 = 2
+    RUSAGE_SIZE = 16 + 18 * 8
 
-    def __init__(self, pgid):
-        self.pgid = pgid
-        self.seen = {}
+    def __init__(self, root):
+        self.root = root
+        self.known = {root}
+        self.last = {}
         self.proc = os.path.isdir('/proc/self')
-        try:
-            self.clock = os.sysconf('SC_CLK_TCK')
-        except (ValueError, OSError, AttributeError):
-            self.clock = 0
-            self.proc = False
-
-    def members(self):
-        """{pid: cpu seconds} of the group, or None when unreadable."""
+        self.clock = 0
         if self.proc:
-            found = {}
+            try:
+                self.clock = os.sysconf('SC_CLK_TCK')
+            except (ValueError, OSError, AttributeError):
+                self.proc = False
+        self.libproc = None
+        self.libproc_tried = False
+
+    def table(self):
+        """{pid: (ppid, pgid, zombie)} of every process, or None when unreadable."""
+        found = {}
+        if self.proc:
             try:
                 names = os.listdir('/proc')
             except OSError:
@@ -201,47 +204,125 @@ class CpuSampler:
                     continue
                 rest = raw[raw.rfind(')') + 2:].split()
                 try:
-                    if int(rest[2]) != self.pgid:
-                        continue
-                    found[int(name)] = (int(rest[11]) + int(rest[12])) / self.clock
+                    found[int(name)] = (int(rest[1]), int(rest[2]), rest[0] in ('Z', 'X'))
                 except (IndexError, ValueError):
                     continue
             return found
         try:
-            result = subprocess.run(['ps', '-A', '-o', 'pid=,pgid=,time='], stdout=subprocess.PIPE,
+            result = subprocess.run(['ps', '-A', '-o', 'pid=,ppid=,pgid=,stat='], stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=10)
         except (OSError, subprocess.SubprocessError):
             return None
         if result.returncode != 0:
             return None
-        found = {}
         for line in result.stdout.decode('utf-8', 'replace').splitlines():
             fields = line.split()
-            if len(fields) != 3:
+            if len(fields) != 4:
                 continue
             try:
-                if int(fields[1]) == self.pgid:
-                    found[int(fields[0])] = parse_cpu_time(fields[2])
+                found[int(fields[0])] = (int(fields[1]), int(fields[2]), 'Z' in fields[3])
             except ValueError:
                 continue
         return found
 
+    def load_libproc(self):
+        """libproc through ctypes, loaded once; None when it cannot be loaded."""
+        if not self.libproc_tried:
+            self.libproc_tried = True
+            try:
+                import ctypes
+                import ctypes.util
+                name = ctypes.util.find_library('proc')
+                if name:
+                    lib = ctypes.CDLL(name, use_errno=True)
+                    lib.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+                    lib.proc_pid_rusage.restype = ctypes.c_int
+                    self.libproc = (lib, ctypes)
+            except (ImportError, OSError, AttributeError):
+                self.libproc = None
+        return self.libproc
+
+    def cpu(self, pids):
+        """{pid: own CPU time plus that of the children it reaped}, or None when unreadable.
+
+        A pid that has exited is left out. Values are comparable only with the
+        same pid's earlier value (they are host ticks on macOS).
+        """
+        values = {}
+        if self.proc:
+            for pid in pids:
+                try:
+                    with open(f'/proc/{pid}/stat', 'rb') as handle:
+                        raw = handle.read().decode('utf-8', 'replace')
+                except (FileNotFoundError, ProcessLookupError):
+                    continue
+                except OSError:
+                    return None
+                rest = raw[raw.rfind(')') + 2:].split()
+                try:
+                    values[pid] = sum(int(rest[i]) for i in (11, 12, 13, 14)) / self.clock
+                except (IndexError, ValueError, ZeroDivisionError):
+                    return None
+            return values
+        if sys.platform != 'darwin':
+            return None
+        loaded = self.load_libproc()
+        if loaded is None:
+            return None
+        lib, ctypes = loaded
+        import errno
+        import struct
+        for pid in pids:
+            buffer = ctypes.create_string_buffer(self.RUSAGE_SIZE)
+            if lib.proc_pid_rusage(pid, self.RUSAGE_V2, buffer) != 0:
+                if ctypes.get_errno() == errno.ESRCH:
+                    continue
+                return None
+            fields = struct.unpack_from('=18Q', buffer.raw, 16)
+            values[pid] = fields[0] + fields[1] + fields[10] + fields[11]
+        return values
+
+    def walk(self, table):
+        if table is None:
+            return set(self.known) | {self.root}
+        members = {pid for pid in self.known if pid in table and not table[pid][2]}
+        if self.root in table and not table[self.root][2]:
+            members.add(self.root)
+        changed = True
+        while changed:
+            changed = False
+            for pid, (ppid, pgid, zombie) in table.items():
+                if zombie or pid in members:
+                    continue
+                if ppid in members or pgid == self.root:
+                    members.add(pid)
+                    changed = True
+        self.known = set(members)
+        return members
+
+    def members(self):
+        """The step's tree at this moment, as a set of pids."""
+        return self.walk(self.table())
+
     def sample(self):
         """True when some member's CPU grew, False when none, None when unreadable."""
-        members = self.members()
-        if members is None:
+        table = self.table()
+        if table is None:
+            return None
+        values = self.cpu(self.walk(table))
+        if values is None:
             return None
         grew = False
-        for pid, cpu in members.items():
-            previous = self.seen.get(pid)
-            if (previous is None and cpu > 0) or (previous is not None and cpu > previous):
+        for pid, value in values.items():
+            previous = self.last.get(pid)
+            if (previous is None and value > 0) or (previous is not None and value > previous):
                 grew = True
-            self.seen[pid] = cpu
+            self.last[pid] = value
         return grew
 
     def alive(self):
-        members = self.members()
-        return sorted(members) if members else []
+        """The live members other than the root, sorted."""
+        return sorted(self.members() - {self.root})
 
 
 class Target:
@@ -398,15 +479,32 @@ def signal_group(pgid, signum):
     return True
 
 
-def kill_group(proc, pgid, grace):
+def signal_pids(pids, signum):
+    for pid in pids:
+        try:
+            os.kill(pid, signum)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def kill_tree(proc, tree, grace):
+    """Kill the step's whole tree: its group and every member found by parent links."""
+    pgid = tree.root
+    members = tree.members()
     signal_group(pgid, signal.SIGTERM)
+    signal_pids(members, signal.SIGTERM)
     until = time.monotonic() + grace
     while time.monotonic() < until:
         proc.poll()
-        if not signal_group(pgid, 0):
+        found = tree.members()
+        signal_pids(found - members, signal.SIGTERM)
+        members |= found
+        if not found and not signal_group(pgid, 0):
             break
         time.sleep(0.02)
+    members |= tree.members()
     signal_group(pgid, signal.SIGKILL)
+    signal_pids(members, signal.SIGKILL)
     try:
         proc.wait(timeout=max(grace, 1.0))
     except subprocess.TimeoutExpired:
@@ -466,7 +564,7 @@ def run(args, command):
         note('watchdog: the step has no declared kind: reported only, never killed')
     beat.write()
 
-    cpu = CpuSampler(pgid)
+    tree = ProcessTree(pgid)
     seen_output = 0
     last_life = start
     final = None
@@ -482,7 +580,7 @@ def run(args, command):
             total = output.total()
             grew_output = total != seen_output
             seen_output = total
-            grew_cpu = cpu.sample() if record['cpu'] == 'ok' else None
+            grew_cpu = tree.sample() if record['cpu'] == 'ok' else None
             if grew_cpu is None and record['cpu'] == 'ok':
                 record['cpu'] = 'unavailable'
                 beat.report('CPU time of the process tree cannot be read: never killed at the idle limit')
@@ -517,22 +615,22 @@ def run(args, command):
         if kind != 'wait' and output.total() != seen_output:
             beat.progress('output')
         code = exit_code_of(proc)
-        left = [pid for pid in cpu.alive() if pid != pgid]
+        left = [pid for pid in tree.alive() if pid != pgid]
         if left:
-            line = 'members of the step\'s process group are still alive: ' + ', '.join(map(str, left))
+            line = 'descendants of the step are still alive: ' + ', '.join(map(str, left))
             record['reported'].append(line)
             note(f'watchdog: {line}')
         beat.end('exited', code)
         return code
     reason, limit, signum = final
-    kill_group(proc, pgid, args.grace)
+    kill_tree(proc, tree, args.grace)
     output.drain(DRAIN_SECONDS)
     if reason == 'signalled':
         code = 128 + signum
     else:
         code = HARD_LIMIT if reason == 'hard-limit' else IDLE_LIMIT
         note(f'watchdog: {kind} step killed at its {reason.split("-")[0]} limit of {number(limit)} s: '
-             f'process group {pgid}, {step}')
+             f'process tree of {pgid}, {step}')
     beat.end(reason, code)
     return code
 
@@ -565,6 +663,8 @@ def classify(path):
             return 'ended', f'{record.get("reason")}, exit code {record.get("exit_code")}'
         if not pid_alive(record.get('watchdog_pid')):
             return 'stale', 'watchdog gone'
+        if record.get('kind') == 'work' and record.get('cpu') == 'unavailable':
+            return 'unmeasured', 'CPU time cannot be read; never idle-killed'
         if record.get('kind') == 'work':
             age = time.time() - parse_utc(record['last_progress'])
             if age > float(record['idle_limit_s']) + STALE_MARGIN:

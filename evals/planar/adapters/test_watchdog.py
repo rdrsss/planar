@@ -1,10 +1,12 @@
 """Model-free tests of the Planar watchdog script (TEST-I39, TS-9.10).
 
-The script, plugins/planar/scripts/watchdog.py, is run only as a subprocess
-with -B and is never imported. A bare `import watchdog` here would resolve to
-evals/planar/adapters/watchdog.py, the eval harness's whole-job supervisor, and
-an import of the plugin script would write a __pycache__ under plugins/planar
-and change the candidate inventory that the handoff case pins.
+The script, plugins/planar/scripts/watchdog.py, is run only in a subprocess
+with -B and is never imported into the test process. A bare `import watchdog`
+here would resolve to evals/planar/adapters/watchdog.py, the eval harness's
+whole-job supervisor, and an import of the plugin script would write a
+__pycache__ under plugins/planar and change the candidate inventory that the
+handoff case pins. One helper runs the script through `runpy.run_path` in such
+a subprocess, to simulate CPU time that cannot be read.
 
 Every fixture command is a short python -c one-liner under a temporary
 directory, and every limit is a second or two. No test skips.
@@ -28,6 +30,24 @@ FIELDS = {
     'last_progress_source', 'hard_limit_s', 'idle_limit_s', 'deadline', 'target',
     'operator', 'flagged', 'flagged_at', 'cpu', 'reported', 'end', 'exit_code', 'reason'}
 SLEEP = 'import time; time.sleep({})'
+HARNESS = (
+    'import runpy, sys\n'
+    'module = runpy.run_path(sys.argv[1], run_name="watchdog_under_test")\n'
+    'module["ProcessTree"].cpu = lambda self, pids: None\n'
+    'sys.exit(module["main"](sys.argv[2:]))')
+LINUX_RACE = (
+    'import os, runpy, sys\n'
+    'module = runpy.run_path(sys.argv[1], run_name="watchdog_under_test")\n'
+    'tree = module["ProcessTree"](os.getpid())\n'
+    'tree.proc = True\n'
+    'tree.clock = 100\n'
+    'real = open\n'
+    'def racing(path, *args, **kwargs):\n'
+    '    if str(path) == "/proc/%d/stat" % os.getpid():\n'
+    '        raise ProcessLookupError(3, "No such process")\n'
+    '    return real(path, *args, **kwargs)\n'
+    'module["ProcessTree"].cpu.__globals__["open"] = racing\n'
+    'print(repr(tree.cpu([os.getpid()])))')
 
 
 def utc(seconds):
@@ -70,6 +90,15 @@ class WatchdogTest(unittest.TestCase):
         heartbeat = heartbeat or self.heartbeat_path()
         proc = subprocess.Popen(self.argv(heartbeat, options, command), stdin=stdin,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.procs.append(proc)
+        return proc, heartbeat
+
+    def start_unmeasured(self, options, command):
+        """Run the script with ProcessTree.cpu simulated as unreadable."""
+        heartbeat = self.heartbeat_path()
+        proc = subprocess.Popen(
+            [PY, '-B', '-c', HARNESS, str(SCRIPT), 'run', '--heartbeat', str(heartbeat), *options, '--', *command],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.procs.append(proc)
         return proc, heartbeat
 
@@ -164,7 +193,7 @@ class WatchdogTest(unittest.TestCase):
         self.assertIn('work', line)
         self.assertIn('idle', line)
         self.assertIn('limit of 1 s', line)
-        self.assertIn(f'process group {self.beat(heartbeat)["pid"]}', line)
+        self.assertIn(f'process tree of {self.beat(heartbeat)["pid"]}', line)
         for pid in pids:
             self.assertTrue(self.gone(pid), f'process {pid} survived the kill')
         record = self.beat(heartbeat)
@@ -207,6 +236,59 @@ class WatchdogTest(unittest.TestCase):
         self.assertEqual(status, 7)
         record = self.beat(heartbeat)
         self.assertEqual((record['reason'], record['exit_code']), ('exited', 7))
+
+    def test_work_done_by_short_lived_children_is_progress(self):
+        spin = 'import time\nend = time.time() + 0.15\nwhile time.time() < end:\n pass'
+        code = ('import subprocess, sys, time\n'
+                'for i in range(8):\n'
+                f' subprocess.run([sys.executable, "-c", {spin!r}])\n'
+                ' time.sleep(0.4)')
+        status, out, err, heartbeat = self.run_wd(
+            ['--kind', 'work', '--hard', '30', '--idle', '1.5', '--interval', '1', '--grace', '1'],
+            [PY, '-c', code], timeout=40)
+        self.assertEqual(status, 0, err)
+        self.assertEqual(out, '')
+        record = self.beat(heartbeat)
+        self.assertEqual(record['reason'], 'exited')
+        self.assertEqual(record['last_progress_source'], 'cpu')
+
+    def test_work_in_a_descendant_with_its_own_session_is_progress_and_is_killed(self):
+        marks = self.dir / 'detached'
+        spin = 'while True:\n pass'
+        code = ('import os, subprocess, sys, time\n'
+                f'child = subprocess.Popen([sys.executable, "-c", {spin!r}], start_new_session=True)\n'
+                f'open({str(marks)!r}, "w").write(str(child.pid))\n'
+                'time.sleep(60)')
+        proc, heartbeat = self.start(['--kind', 'work', '--hard', '4', '--idle', '1', *FAST], [PY, '-c', code])
+        pid = int(self.wait_for(lambda: marks.exists() and marks.read_text()))
+        self.pids.append(pid)
+        out, err = proc.communicate(timeout=20)
+        self.assertEqual(proc.returncode, 124, err)
+        record = self.beat(heartbeat)
+        self.assertEqual(record['reason'], 'hard-limit')
+        self.assertTrue(self.gone(pid), f'process {pid} survived the kill')
+
+    def test_work_whose_cpu_time_cannot_be_read_is_never_idle_killed(self):
+        proc, heartbeat = self.start_unmeasured(
+            ['--kind', 'work', '--hard', '30', '--idle', '1', *FAST], [PY, '-c', SLEEP.format(4)])
+        self.wait_for(lambda: heartbeat.exists() and self.beat(heartbeat)['cpu'] == 'unavailable')
+        code, out = self.status(heartbeat)
+        self.assertEqual(code, 0, out)
+        self.assertIn('unmeasured', out)
+        self.assertNotIn('stale', out)
+        stdout, stderr = proc.communicate(timeout=20)
+        self.assertEqual(proc.returncode, 0, stderr)
+        record = self.beat(heartbeat)
+        self.assertEqual(record['reason'], 'exited')
+        self.assertEqual(record['cpu'], 'unavailable')
+        self.assertTrue(record['reported'])
+
+    def test_work_cpu_read_skips_a_member_that_exits_mid_read(self):
+        result = subprocess.run(
+            [PY, '-B', '-c', LINUX_RACE, str(SCRIPT)], stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), '{}')
 
     # --- wait steps ------------------------------------------------------------
 
@@ -421,6 +503,21 @@ class WatchdogTest(unittest.TestCase):
         code, out = self.status(fresh)
         self.assertEqual(code, 0)
         self.assertIn('fresh.json: live', out)
+
+    def test_status_reports_unmeasured_cpu_as_not_stale_while_the_watchdog_lives(self):
+        old = time.time() - 5 - 70
+        live = self.write_beat('unmeasured.json', cpu='unavailable', last_progress=utc(old))
+        code, out = self.status(live)
+        self.assertEqual(code, 0)
+        self.assertIn('unmeasured.json: unmeasured', out)
+        self.assertNotIn('stale', out)
+        dead = subprocess.Popen([PY, '-c', 'pass'])
+        dead.wait()
+        gone = self.write_beat('unmeasured-gone.json', cpu='unavailable', last_progress=utc(old),
+                               watchdog_pid=dead.pid)
+        code, out = self.status(gone)
+        self.assertEqual(code, 1)
+        self.assertIn('unmeasured-gone.json: stale (watchdog gone)', out)
 
     def test_status_does_not_call_a_flagged_wait_stale(self):
         path = self.write_beat('flagged.json', kind='wait', flagged=True,

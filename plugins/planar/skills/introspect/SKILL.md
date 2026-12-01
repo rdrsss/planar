@@ -14,7 +14,7 @@ it before the affected action.
 
 Implements PRD-R50 (process introspection), with TS-27.1 to TS-27.6 (span,
 session logs, digest helper, modes, findings and report, boundaries), TS-7.5
-(the introspection exception), TS-9.10 (long shell steps), TS-10 and TS-17.9 (the `introspect` binding);
+(the introspection exception), TS-9.10 (long shell steps), TS-7.8 (stray heartbeats), TS-10 and TS-17.9 (the `introspect` binding);
 layout entries LAY-10.1, LAY-10.4 and LAY-10.5. The formats and rules are in
 the references and the agent file named below, which you read and follow; they
 are not restated here.
@@ -47,6 +47,27 @@ report as that section says and stop.
 
 `<n>` is one more than the highest `<n>` among `reviews/introspect-<n>.md` and
 `scratch/scratch-introspect-<n>/`, or 1 if there are none.
+
+**Stray heartbeats (TS-7.8).** An interrupted introspection can leave its
+heartbeat file behind, and if it never made its scratch directory the next run
+picks the same `<n>` and its watchdog refuses with 121 because the file exists.
+Before step 6 writes this run's heartbeat:
+
+- run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py status
+  <project>/scratch/scratch-watchdog`;
+- a file is stray when no task and no `reviews/run-status.md` entry accounts for
+  it. That is a file named `introspect-<m>-<k>.json`, left by an earlier
+  introspection. It is also any other file whose invocation ID, the name
+  without its final `-<k>.json`, appears in no file under `tasks/` and not in
+  `reviews/run-status.md` (read only, with `grep -rlF`);
+- remove each stray file that `status` reports `ended`, `stale` or `unreadable`,
+  after keeping its status line and, when it can be read, its fields for the
+  scope of step 8;
+- leave a stray file that is `live`, `flagged` or `unmeasured`, and report it:
+  its watchdog still lives, so no interrupted run left it;
+- leave every file a task or a `run-status.md` entry accounts for. The driver
+  owns it (`${CLAUDE_PLUGIN_ROOT}/references/loop.md`, "At the start of every
+  run").
 
 ## 4. Choose the span and the mode
 
@@ -167,6 +188,8 @@ Write `reviews/introspect-<n>.md`, created if `reviews/` is missing:
    - the auditors' report paths;
    - `approved tasks: <the count of ticked tasks in tasks.md>`;
    - `previous: <report or none>`;
+   - `stray heartbeats:` each file removed at step 3 with its status line and
+     fields, each file left because its watchdog lives, or `none`;
    - the scratch directory and its owner: it is owned by this skill and kept
      until the operator removes it.
 3. `## Findings`, costliest first, with duplicates merged and every source
@@ -199,7 +222,8 @@ to take. Take none yourself. The operator runs `/planar:amend` and
 - Write only `scratch/scratch-introspect-<n>/`, through the helper and the
   auditors, and `reviews/introspect-<n>.md`. The heartbeat file
   `scratch/scratch-watchdog/introspect-<n>-1.json` is written only by the
-  watchdog, and you remove it once the step's result is reported.
+  watchdog, and you remove it once the step's result is reported. You also
+  remove the stray heartbeat files of step 3, and no other heartbeat.
 - Change no spec, `tasks.md`, task record, `gaps.md`, `decisions.md`,
   `context.md`, setting, profile or memory.
 - Never read a credential file, and never print a string that matches a

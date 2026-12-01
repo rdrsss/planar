@@ -515,8 +515,10 @@ Every actor of a run, the session, the driver and every dispatched role, runs a
 shell step that may last longer than a few minutes through
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run`, and declares its kind.
 The script is standard library Python, needs no `timeout` command, and starts
-the step as the leader of its own process group so that a kill reaches its
-children too. A gate reviewer's single shell call once blocked for 4 h 13 m and
+the step as the leader of its own process group. It finds the step's process
+tree by parent links, descendants that started their own session or process
+group included, so the idle check and a kill reach every descendant, not only
+the process group. A gate reviewer's single shell call once blocked for 4 h 13 m and
 stopping the agent did not end it (`reviews/introspect-2.md`, quick-F9);
 bounding the step in the step's own process is what the watchdog adds.
 
@@ -546,7 +548,12 @@ What each kind means:
 
 - `work`: killed when neither the step's output nor the CPU time of its process
   tree has grown for `--idle` seconds (300 by default), or at `--hard`, which is
-  required. Standard input is closed, so a hidden prompt fails at once.
+  required. The tree's CPU time includes that of descendants that have exited,
+  so work done by short-lived children counts as progress. The script reads CPU
+  time from `/proc` on Linux and from libproc on macOS, and otherwise cannot
+  read it. Where it cannot, the heartbeat records `cpu: unavailable` and the
+  step is never killed at its idle limit (decision 135). Standard input is
+  closed, so a hidden prompt fails at once.
 - `wait`: the caller names what the step waits on, with `--target-pid`,
   `--target-log` or `--target-file`. Silence never kills it. It is killed only at
   an explicit `--hard` deadline. With none, a target that shows no life (a
@@ -562,20 +569,23 @@ unique to its work, such as `introspect-<n>`. `<n>` counts that invocation's
 watched steps from 1. Only the script writes the file, so a role that writes
 nothing else still runs the step. The actor that runs a step with no task record
 to log it in, such as the introspect session, removes its own heartbeat file
-once it has reported the step's result (LAY-11.2).
+once it has reported the step's result (LAY-11.2). A heartbeat that no task and
+no `reviews/run-status.md` entry accounts for, such as one an interrupted
+introspection left, is reported in its scope and removed by the next
+`introspect` run (TS-7.8).
 
 Exit codes of `run`: the step's own; 121 for a refused command line, which
 starts nothing; 122 when the command cannot be started; 124 for a kill at the
 hard limit; 125 for a kill at the idle limit; 128 plus the signal when the
-watchdog itself is signalled, which kills the group first. A kill also prints
+watchdog itself is signalled, which kills the tree first. A kill also prints
 one line on standard error, `watchdog: <kind> step killed at its <idle|hard>
-limit of <n> s: process group <pgid>, <step>`. The caller reports a kill as the
+limit of <n> s: process tree of <pid>, <step>`. The caller reports a kill as the
 step's result, never as a pass (PRD-R46).
 
 Fields of the heartbeat, one JSON object:
 
 - `step`, `kind` (`work`, `wait` or `undeclared`), `command`, `pid` (the step's
-  process and group ID) and `watchdog_pid`;
+  process, the root of its tree and its group ID) and `watchdog_pid`;
 - `start`, `last_progress` and `last_progress_source` (`start`, `output`, `cpu`
   or `target`), all UTC;
 - `hard_limit_s`, `idle_limit_s` (300 when defaulted) and `deadline`;
@@ -594,9 +604,13 @@ changes nothing. The states are:
 
 - `ended`: the heartbeat records an end;
 - `stale`: no end, and either the watchdog's process is gone, or a `work` step's
-  last progress is older than its idle limit plus one minute;
+  last progress is older than its idle limit plus one minute, unless the step
+  is unmeasured;
 - `flagged`: a `wait` step whose target shows no life, with its watchdog alive.
   A flagged step is not stale;
+- `unmeasured`: a `work` step whose heartbeat records `cpu: unavailable`, with
+  no end and its watchdog alive. It is not stale, it is reported, and anything
+  further is a question for the driver or the operator;
 - `live`: anything else;
 - `unreadable`: the file cannot be parsed. It counts as stale.
 
