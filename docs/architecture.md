@@ -356,9 +356,11 @@ records the wait and yields. The entry has no output path, since the task
 records stand in. It is reconciled from the host's status and those records,
 and never closed as abandoned while the host lists the orchestrator live. A
 stop request is a line appended to `reviews/stop-request.md`, which only the
-session writes. The orchestrator reads it before each dispatch, completes its
-current step and returns, and the session closes the request as `honoured`, or
-as `stale` when an earlier run left it open (LAY-3.30).
+session writes. The orchestrator reads it before each dispatch and before it
+approves a task. Finding an open request for its run, it makes no dispatch and
+approves no task, completes its current step and returns, and the session
+closes the request as `honoured`, or as `stale` when an earlier run left it
+open (LAY-3.30).
 
 ### Replication
 
@@ -502,7 +504,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | --- | --- | --- |
 | Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. It saves the script it counts with and includes that script and its complete output in its report, so that the `check` and `review` skills can confirm the script and re-run it. | Judge the content. |
 | Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency (including each changed section against the open task that builds it), or feasibility (a run note is a spike, not a source); or through a lens such as API, security or data. An unaccounted changed section and an unsettled spike an open task depends on are blockers. The profile says which run. | Rewrite the specs. |
-| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; it reads `reviews/stop-request.md` before each dispatch and honours an open request for its run by returning; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
+| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; it reads `reviews/stop-request.md` before each dispatch and before it approves a task, and honours an open request for its run by making no dispatch, approving no task and returning; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
 | Decider | In an autonomous run, takes a decision that would otherwise go to the operator and appends it, one decision per entry, with its reasoning. | Approve specs, push, merge, or change settings. |

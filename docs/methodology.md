@@ -101,7 +101,9 @@ flowchart TD
 - **Orchestrator.** An agent that drives the loop and keeps the task
   records, under the basic profiles (refused in skill mode on Claude Code's
   interactive CLI, where no dispatch blocks). On the Codex dedicated route it also
-  reads `reviews/stop-request.md` before each dispatch.
+  reads `reviews/stop-request.md` before each dispatch and before it approves
+  a task, and on an open request for its run makes no dispatch and approves no
+  task.
 - **Spec checker** and **spec reviewer.** Agents that check and judge a spec
   set before the operator is asked to approve it.
 - **Planner** and **mapper.** Agents that write each task's plan and symbol
