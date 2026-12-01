@@ -77,9 +77,11 @@ The skills are the commands the operator runs:
   it changes nothing.
 
 There is no engine binary, no database and no compiled format. Planar ships
-no scripts, apart from two: one workflow script that makes the dispatches the
-orchestrator names and writes nothing, and the digest helper of process
-introspection, which condenses and redacts session logs into project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
+no scripts, apart from three: one workflow script that makes the dispatches the
+orchestrator names and writes nothing, the digest helper of process
+introspection, which condenses and redacts session logs into project scratch,
+and the watchdog, which runs a long shell step under the limits of its declared
+kind and writes a heartbeat file to project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
 there is experience to judge it by. An agent may still write a throwaway
 script to get a step done.
 
@@ -362,6 +364,28 @@ approves no task, completes its current step and returns, and the session
 closes the request as `honoured`, or as `stale` when an earlier run left it
 open (LAY-3.30).
 
+### Long shell steps
+
+Every actor of a run runs a shell step that may last longer than a few minutes
+through the watchdog script, declaring its kind. A `work` step is meant to make
+progress and is killed when neither its output nor its process tree's CPU time
+has grown for its idle limit (300 seconds unless the caller gives one), or at its
+hard limit. A `wait` step is meant to wait on a named process, log or file, and
+silence never kills it: it is killed only at an explicit hard deadline, and
+otherwise a target that shows no life is flagged and reported. A step with no
+declared kind is only reported. A kill takes the whole process group. The script
+writes a heartbeat file in the project's scratch directory, rewritten only by
+the step's own progress, so a fresh heartbeat proves the step and not a watcher
+is alive. The driver reads the heartbeat files at the points it already wakes at
+(a completion notice, before a dispatch, the start of a run) and treats a stale
+one as an interruption to report and reconcile, never as a kill of its own.
+Anything uncertain goes to the driver or the operator as a question. No
+monitoring agent runs for ordinary steps. On Claude Code a stop of a dispatched
+agent may only be queued, so a replaced agent counts as live until its completion
+notice arrives. See the [host reference](../plugins/planar/references/hosts.md),
+"Long shell steps" (TS-9.10), and the
+[lifecycle reference](../plugins/planar/references/lifecycle.md).
+
 ### Replication
 
 Because specs live outside the repository, they are not versioned or
@@ -620,9 +644,12 @@ tasks that own them.
 - **No engine, database or compiled format.** When a step would have been
   safer, faster or simpler with one, the gap is written down with the
   evidence for it. Nothing is built until that record justifies it.
-- **One scoped exception.** The digest helper of process introspection is the
-  one shipped script besides the workflow script. It is recorded as a gap with
-  its reason, and it only reads logs and writes redacted digests to scratch.
+- **Two scoped exceptions.** The digest helper of process introspection and
+  the watchdog for long shell steps are the shipped scripts besides the
+  workflow script. The digest helper is recorded as a gap with its reason, and
+  it only reads logs and writes redacted digests to scratch. The watchdog
+  starts a step, kills only by its declared kind's rules, and writes only a
+  heartbeat file to scratch.
 - **No claims or leases.** One run works a project at a time, though that
   run may code several tasks in parallel.
 - **No issue tracker sync.** A tracker key can name a project, and that is

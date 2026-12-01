@@ -31,7 +31,7 @@ a step names a reference, read that file in full and follow it exactly.
   model and effort. Use nothing else: no other skill invocation, never ask for a
   background task (the one exception is the dedicated orchestrator's dispatch on Codex, as TS-24.10 and `loop.md`, "The dedicated route", say; a dispatch the host makes asynchronous, as every Agent dispatch is on Claude Code's interactive CLI (`hosts.md`, "Waiting"), breaks no rule and is awaited as `lifecycle.md`, "Waiting", says; TS-9.5), no task-list or planning tool. A workflow is used only
   for workflow mode as described below. To ask the
-  operator something, end your reply with the question and wait.
+  operator something, end your reply with the question and wait. A shell step of the run that may last longer than a few minutes, a check or live work included, runs through the watchdog, and the heartbeat files are read at each wake, as `hosts.md` and `lifecycle.md`, "Long shell steps", say (TS-9.10).
 - **Where you write.** Write only inside the project directory and the
   working tree. Never edit the settings file or a profile.
 - **Git.** Never push, merge, rebase, or remove a branch or a worktree. The

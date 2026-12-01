@@ -1,8 +1,8 @@
 # Resource lifecycle
 
 This is the canonical lifecycle rule for every run and driver. Implements
-PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8, TS-23.10, TS-24.9, TS-9.9 and TS-24.10; layout entries
-LAY-1.5.13, LAY-3.24, LAY-3.25 and LAY-3.30. Use the host contract for verified capabilities and
+PRD-R19, PRD-R28, PRD-R35, PRD-R24, TS-19.9, TS-19.11, TS-7.5, TS-7.8, TS-7.9, TS-9.6, TS-9.8, TS-23.10, TS-24.9, TS-9.9, TS-24.10 and TS-9.10; layout entries
+LAY-1.5.13, LAY-3.24, LAY-3.25, LAY-3.30 and LAY-11.2. Use the host contract for verified capabilities and
 `task-record.md` for the six-field log and invocation audit.
 
 ## Ownership and dispatch
@@ -149,7 +149,9 @@ applicable, distinguishing implementation, static review, runtime subcase and
 full acceptance. Do not ask again for routine permission already granted.
 The host may not support wakeup, polling or unsolicited delivery after the turn
 ends; promise notification only when a supported delivery mechanism is actually
-established. Do not introduce a watcher, daemon, scheduler or connector. An
+established. Do not introduce a watcher, daemon, scheduler or connector. The watchdog of
+`hosts.md`, "Long shell steps", is none of these: it lives only as long as the
+step it runs, inside the caller's shell call. An
 unexpected host termination can prevent a final update; reconcile and record
 that limitation on the next observed resume. "Waiting" says how the recorded
 wait for a completion notice is written.
@@ -217,3 +219,25 @@ wait for a completion notice is written.
   last observation" are not possible. Report before the call what is awaited
   and the bound, and report again when it returns. Each idiom is in
   `hosts.md`.
+
+## Long shell steps (TS-9.10)
+
+- Every actor of a run, the session, the driver and every dispatched role, runs a
+  shell step that may last longer than a few minutes through the watchdog,
+  declaring its kind, as `hosts.md`, "Long shell steps", says. That section is
+  the single definition of the kinds, the heartbeat fields and the `status`
+  states.
+- The driver reads `scratch/scratch-watchdog/` in the project (LAY-11.2), with
+  `watchdog.py status`, at the points it already wakes at: a completion notice,
+  before a dispatch, and at the start of a run.
+- A stale heartbeat is an interrupted shell step. The driver reports it and
+  reconciles it as `loop.md`, "At the start of every run", item 1 says
+  (TS-7.8). It never kills on a stale heartbeat alone; a still-live process the
+  file names is reported to the operator.
+- A `flagged` wait is reported.
+- The driver removes a heartbeat file once it has logged the step's result or
+  reconciled it, after copying the file's fields into that log line, so no
+  evidence is lost.
+- A heartbeat that is still `live` for an agent that has returned or been
+  replaced means the agent's step goes on: it counts as live (`hosts.md`,
+  "Stopping an agent on Claude Code").

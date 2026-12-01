@@ -525,7 +525,7 @@ clock and identity sources, evidence, next action, input and owner, and pending
 checks and cleanup. It is a convenience, not live status; on resume the driver
 checks the host and task records. Unknown observations stay unknown. The host
 may not deliver an unsolicited update after the turn ends, and an unexpected
-termination may prevent a final report. No background watcher is implied. See
+termination may prevent a final report. No background watcher is implied; the one exception is the watchdog around a long shell step, which lives only as long as that step. See
 the [lifecycle reference](../plugins/planar/references/lifecycle.md) (TS-9.6).
 
 A driver does not end its turn while work is outstanding. Only a session
@@ -545,6 +545,26 @@ is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
 until the dispatch is reconciled. A driver never waits by polling, except by
 the one idiom the [host reference](../plugins/planar/references/hosts.md)
 names for work that is not a dispatch (TS-9.8).
+
+Every actor of a run runs a shell step that may last longer than a few minutes
+through the watchdog script, declaring its kind. A `work` step is meant to make
+progress and is killed when neither its output nor its process tree's CPU time
+has grown for its idle limit (300 seconds unless the caller gives one), or at its
+hard limit. A `wait` step is meant to wait on a named process, log or file, and
+silence never kills it: it is killed only at an explicit hard deadline, and
+otherwise a target that shows no life is flagged and reported. A step with no
+declared kind is only reported. A kill takes the whole process group. The script
+writes a heartbeat file in the project's scratch directory, rewritten only by
+the step's own progress, so a fresh heartbeat proves the step and not a watcher
+is alive. The driver reads the heartbeat files at the points it already wakes at
+(a completion notice, before a dispatch, the start of a run) and treats a stale
+one as an interruption to report and reconcile, never as a kill of its own.
+Anything uncertain goes to the driver or the operator as a question. No
+monitoring agent runs for ordinary steps. On Claude Code a stop of a dispatched
+agent may only be queued, so a replaced agent counts as live until its completion
+notice arrives. See the [host reference](../plugins/planar/references/hosts.md),
+"Long shell steps" (TS-9.10), and the
+[lifecycle reference](../plugins/planar/references/lifecycle.md).
 
 On the Codex dedicated route the parent session may yield once it has written
 its orchestrator's `reviews/run-status.md` entry and its wait. Before it yields

@@ -282,3 +282,10 @@ verified Codex surface left T-072's freeze stale. The inventory `sha256` is
 `0864030518d43f73e93ce0af92dcab5cd653719af8de5e63114099452c693e2c`. The fixture profile and its
 manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
 earlier freezes, and no live row is bound to this one.
+
+It was refrozen again on 2026-12-01 (TS-25.9) by T-079, over the plugin bytes of its commit
+(base `290268b` plus T-079's change), after the watchdog script and its rule left T-076's
+freeze stale. The inventory `sha256` is
+`5077fba95c7af82f00ee29afdefab1d6049e330deee6f369c7d17f69b69bbbd4`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
+earlier freezes, and no live row is bound to this one.

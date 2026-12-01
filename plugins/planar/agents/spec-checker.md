@@ -36,7 +36,10 @@ summary here.
 Do all of the check's counting with one script that you save, never by reading
 IDs by eye and never with a shipped script (PRD-Q19, TS-11.5). The counting
 is the ID counts, the index baseline, the citations, the traceability rules
-and the TS-6.5 graph checks.
+and the TS-6.5 graph checks. Run a shell step that may last longer than a few
+minutes through the watchdog, with its kind declared, as
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+(TS-9.10); the heartbeat file it writes is the script's, not yours.
 
 - Write the script to `reviews/spec-check-<n>-script.<ext>` (LAY-3.31), where
   `<ext>` is `py` or `sh`, before you run it. Run it from that file, in the

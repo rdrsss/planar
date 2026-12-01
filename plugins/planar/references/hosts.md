@@ -2,11 +2,12 @@
 
 This reference packages the bounded evidence and intended host contract for
 PRD-R39, PRD-R41, PRD-R42 and PRD-R50, TS-24.1 to TS-24.8, TS-7.6, TS-7.7,
-TS-7.8, TS-7.10, TS-9.6, TS-9.8, TS-9.9, TS-17.12, TS-23.15, TS-24.9, TS-24.10 and TS-27.2, PRD-R51 and PRD-R52, and layout entries LAY-7.1 and LAY-7.2. The minimal Codex dispatch instructions are implemented but their end-to-end
+TS-7.8, TS-7.10, TS-9.6, TS-9.8, TS-9.9, TS-17.12, TS-23.15, TS-24.9, TS-24.10 and TS-27.2, PRD-R51 and PRD-R52, TS-9.10, and layout entries LAY-7.1, LAY-7.2, LAY-11.1 and LAY-11.2. The minimal Codex dispatch instructions are implemented but their end-to-end
 scenarios remain unverified.
 The shared Markdown specs, packets and records remain authoritative. No
 engine, database, MCP service or shipped runner is introduced, except the
-one scoped digest helper of process introspection (TS-27.3).
+one scoped digest helper of process introspection (TS-27.3) and the
+watchdog script for long shell steps (TS-9.10).
 
 ## Resource capabilities
 
@@ -504,6 +505,121 @@ exit status 142 (128 plus SIGALRM), so the form is quote-safe in both shells:
 ```sh
 perl -e 'alarm <seconds>; exec @ARGV' <command>
 ```
+
+The Perl form is for a command bounded at a few minutes or less. A longer step
+runs through the watchdog of "Long shell steps" below.
+
+## Long shell steps (TS-9.10)
+
+Every actor of a run, the session, the driver and every dispatched role, runs a
+shell step that may last longer than a few minutes through
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run`, and declares its kind.
+The script is standard library Python, needs no `timeout` command, and starts
+the step as the leader of its own process group so that a kill reaches its
+children too. A gate reviewer's single shell call once blocked for 4 h 13 m and
+stopping the agent did not end it (`reviews/introspect-2.md`, quick-F9);
+bounding the step in the step's own process is what the watchdog adds.
+
+```sh
+# work: a step meant to make progress. Standard input is closed.
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run --kind work --hard 1800 \
+  --heartbeat <project>/scratch/scratch-watchdog/<invocation-id>-1.json -- make evals-test
+
+# wait: a step meant to wait, on a process, a log or a file. Name one target.
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run --kind wait --target-pid <pid> \
+  --heartbeat <project>/scratch/scratch-watchdog/<invocation-id>-2.json -- <command>
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run --kind wait --target-log <log> --idle 600 \
+  --heartbeat <project>/scratch/scratch-watchdog/<invocation-id>-3.json -- <command>
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run --kind wait --target-file <file> --hard 3600 \
+  --heartbeat <project>/scratch/scratch-watchdog/<invocation-id>-4.json -- <command>
+
+# wait on the operator: standard input stays open.
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run --kind wait --operator --target-pid <pid> \
+  --heartbeat <project>/scratch/scratch-watchdog/<invocation-id>-5.json -- <command>
+
+# no declared kind: only reported, never killed.
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py run \
+  --heartbeat <project>/scratch/scratch-watchdog/<invocation-id>-6.json -- <command>
+```
+
+What each kind means:
+
+- `work`: killed when neither the step's output nor the CPU time of its process
+  tree has grown for `--idle` seconds (300 by default), or at `--hard`, which is
+  required. Standard input is closed, so a hidden prompt fails at once.
+- `wait`: the caller names what the step waits on, with `--target-pid`,
+  `--target-log` or `--target-file`. Silence never kills it. It is killed only at
+  an explicit `--hard` deadline. With none, a target that shows no life (a
+  process gone, a log or file missing or still for `--idle` seconds) is flagged
+  in the heartbeat and reported, never killed.
+- No declared kind: the step is only reported, never killed. Silence never kills
+  a `wait` or an undeclared step.
+
+The heartbeat file is `scratch/scratch-watchdog/<invocation-id>-<n>.json` in the
+project directory (LAY-11.2). `<invocation-id>` is the invocation of the actor's
+start record or `reviews/run-status.md` entry; an actor with neither uses a name
+unique to its work, such as `introspect-<n>`. `<n>` counts that invocation's
+watched steps from 1. Only the script writes the file, so a role that writes
+nothing else still runs the step. The actor that runs a step with no task record
+to log it in, such as the introspect session, removes its own heartbeat file
+once it has reported the step's result (LAY-11.2).
+
+Exit codes of `run`: the step's own; 121 for a refused command line, which
+starts nothing; 122 when the command cannot be started; 124 for a kill at the
+hard limit; 125 for a kill at the idle limit; 128 plus the signal when the
+watchdog itself is signalled, which kills the group first. A kill also prints
+one line on standard error, `watchdog: <kind> step killed at its <idle|hard>
+limit of <n> s: process group <pgid>, <step>`. The caller reports a kill as the
+step's result, never as a pass (PRD-R46).
+
+Fields of the heartbeat, one JSON object:
+
+- `step`, `kind` (`work`, `wait` or `undeclared`), `command`, `pid` (the step's
+  process and group ID) and `watchdog_pid`;
+- `start`, `last_progress` and `last_progress_source` (`start`, `output`, `cpu`
+  or `target`), all UTC;
+- `hard_limit_s`, `idle_limit_s` (300 when defaulted) and `deadline`;
+- `target`, `operator`, `flagged`, `flagged_at`, `cpu` (`ok` or `unavailable`)
+  and `reported`, a list of one-line notes;
+- `end`, `exit_code` and `reason`, all `null` until the step ends, then
+  `exited`, `idle-limit`, `hard-limit`, `signalled` or `start-failed`.
+
+The script rewrites the file only for the step's own progress, a flag change, a
+report line or the end, never on a timer, so a fresh `last_progress` proves the
+step is alive and no watcher refreshed it.
+
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py status <file or directory>...`
+prints one line per file, `<path>: <state> (<reason>)`, and kills, removes and
+changes nothing. The states are:
+
+- `ended`: the heartbeat records an end;
+- `stale`: no end, and either the watchdog's process is gone, or a `work` step's
+  last progress is older than its idle limit plus one minute;
+- `flagged`: a `wait` step whose target shows no life, with its watchdog alive.
+  A flagged step is not stale;
+- `live`: anything else;
+- `unreadable`: the file cannot be parsed. It counts as stale.
+
+It exits 1 when any file is stale or unreadable, and 0 otherwise. A path that
+does not exist holds no heartbeat, so `status` on a project with no
+`scratch/scratch-watchdog/` prints nothing and exits 0.
+
+The watchdog bounds the process, not the host's call. A caller whose step
+outlasts its call limit still waits as "Waiting" above says, and the watchdog
+adds no wait idiom. Anything uncertain goes to the driver, or to the operator,
+as a question, never a kill. No monitoring agent runs for ordinary steps. For an
+operator-attended live session driven through a terminal multiplexer, the
+session may run a low-cost monitor agent that reads the pane and tells the
+operator when a dialog waits; it never kills a process or refreshes a heartbeat,
+and it is session tooling for that session, not a plugin role.
+
+### Stopping an agent on Claude Code
+
+On Claude Code a stop of a dispatched agent may only be queued, so a replaced
+agent counts as live until its completion notice arrives. In
+`reviews/introspect-2.md`, quick-F9, a gate reviewer's single shell call ran
+from 2026-11-25T15:39:35Z to 19:52:43Z, and the stop at 16:17:40Z did not end
+it.
 
 ## Dedicated orchestrator route (TS-9.9, TS-24.10)
 

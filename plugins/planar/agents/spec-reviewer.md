@@ -45,7 +45,10 @@ report by a shell command and read the date with `date -u` in that same
 command, by the forms in `${CLAUDE_PLUGIN_ROOT}/references/task-record.md`
 ("Times (TS-7.9)"), never typed into `Write` and never from a local `date`
 (TS-7.9). That command writes the one report file and nothing else. Do your
-counting with shell commands, not by eye.
+counting with shell commands, not by eye. Run a shell step that may last longer
+than a few minutes through the watchdog, with its kind declared, as
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+(TS-9.10); the heartbeat file it writes is the script's, not yours.
 
 ## Later rounds
 

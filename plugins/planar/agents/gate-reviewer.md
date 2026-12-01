@@ -99,7 +99,11 @@ runs, with one exception: the report states a time, so write it by a shell
 command and read the time with `date -u` in that same command, by the forms in
 `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times (TS-7.9)"), never
 typed into `Write` and never from a local `date`. That command writes the one
-report file and nothing else.
+report file and nothing else. Run a shell step that may last longer than a few
+minutes through the watchdog, with its kind declared, as
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+(TS-9.10); the heartbeat file it writes is the script's, not yours, and it is
+not a write of the dry run.
 
 Never start a live run or a launcher `--execute`, never run a command that
 calls a model or reads a credential, and never install, change a pin or edit

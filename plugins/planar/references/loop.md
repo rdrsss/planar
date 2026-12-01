@@ -4,8 +4,8 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R27, PRD-R31, PRD-R32, PRD-R34, PRD-R35, PRD-R51 and PRD-R52,
-TS-9.9, TS-24.10, TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5
-and the reference layout entries LAY-1.5.8, LAY-3.8, LAY-3.29 and LAY-3.30.
+TS-9.9, TS-24.10, TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5, TS-9.10
+and the reference layout entries LAY-1.5.8, LAY-3.8, LAY-3.29, LAY-3.30, LAY-11.1 and LAY-11.2.
 
 This file gives the order of the steps and the rules that belong to the loop
 itself. Formats and rules defined elsewhere are linked at the step that uses
@@ -310,7 +310,13 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   orchestrator's `run-status.md` entry and its wait, and gives the pre-yield
   report of `lifecycle.md`, "Progress, handoff and last observation";
 - re-issuing the same bounded blocking wait on the same dispatch continues one
-  wait and is not polling, as `lifecycle.md`, "Waiting", says.
+  wait and is not polling, as `lifecycle.md`, "Waiting", says;
+- every shell step of this loop that may last longer than a few minutes, a check
+  command included, runs through the watchdog (`hosts.md`, "Long shell
+  steps", TS-9.10);
+- the driver reads the heartbeat files at a completion notice, before each
+  dispatch and at the start of a run, as `lifecycle.md`, "Long shell steps",
+  says.
 
 ## The dedicated route (TS-9.9, TS-24.10)
 
@@ -582,6 +588,18 @@ Do these, in this order, each time the driver starts, before step 1:
    An entry for a dedicated orchestrator is the session's: it has no output
    file, so the session reconciles it ("The dedicated route"), and an
    orchestrator leaves it alone.
+
+   Heartbeat files (TS-9.10). Read each file of `scratch/scratch-watchdog/` in
+   the project with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py status`.
+   A `stale` or `unreadable` one is an interrupted shell step, reported and
+   reconciled like an unclosed start: a current-time `session-observed`
+   observation under the invocation the file names, in the task record of that
+   invocation's task, or a current-time line beside the `reviews/run-status.md`
+   entry for a dispatch outside any task, never backdated. It copies the file's
+   fields and says whether `ps -p <pid>` still lists the step's process; a live
+   one is reported to the operator and never killed. Remove an `ended` file
+   whose result is logged. Report a `flagged` one. Remove each reconciled file.
+   Like the rest of this item, it gets no `started` line.
 
    The task records outrank a completion notice (TS-7.2, TS-7.8). A notice
    whose status is `failed` for an agent whose result the records hold (its
