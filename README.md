@@ -127,8 +127,9 @@ and preserved the change, worker history and approval state. A separate
 read-only session read the complete selected packet, confirmed the retained
 check applied and identified review as the next stage.
 
-Automatic Codex skill activation, complete plaintext role-prompt delivery, both
-cross-host handoff directions, the evaluation experiments and an acceptance run
+Four bounded cross-host handoff rows passed in the evaluation harness, with
+deliberate stops and controlled crashes in both directions. Automatic Codex
+skill activation, complete plaintext role-prompt delivery and an acceptance run
 of the final checks over all tasks remain pending. Richer Codex profiles,
 autonomy and workflow mode remain deferred for Codex. See
 the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
@@ -163,16 +164,18 @@ the launcher's one-use review file, which the gate reviewer's report does not
 write or replace. New jobs and consumed-review records default to
 that project’s `scratch/scratch-evals`; set `EVALS_OUTPUT_ROOT` to choose an
 explicit owned output root. Place the review file under the
-selected root and use that same root for manual recovery. See the
+selected project's `reviews/` directory and use the original output root for
+manual recovery. See the [evaluation guide](docs/evals/README.md) for the harness,
+case coverage and measurement definitions, and the
 [evaluation workspace](evals/README.md) and [Planar evaluation notes](evals/planar/README.md)
 for gate preparation, recovery and diagnostic limits. These diagnostics do not
 establish full acceptance.
 
 Experimental schema-2 comparisons use the separate
 [experiment CLI](evals/planar/README.md#experimental-schema-2-execution), with
-image preparation, exact reservations and independent one-use gates. Its
-source and model-free controls are reviewed; a gated native schema-2 run
-remains unproven. The Make case targets do not substitute for that workflow.
+image preparation, exact reservations and independent one-use gates. A bounded
+live Codex comparison passed two trials per package variant. The experiment CLI
+owns this workflow, including reconciliation and reporting.
 
 ## Acknowledgement
 
