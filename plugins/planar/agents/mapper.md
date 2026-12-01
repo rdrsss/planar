@@ -95,7 +95,10 @@ exactly and do not rely on a summary here. Read
   anywhere. The frontmatter cannot narrow `Write` to that
   path, so this rule does. Use Bash only to read, for example `git log` and
   `git grep`; never to change a file, the index or the history, and never
-  commit, stage or push.
+  commit, stage or push. Run a shell step that may last longer than a few
+  minutes through the watchdog, with its kind declared, as
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+  (TS-9.10); the heartbeat file it writes is the script's, not yours.
 - Never put an absolute path in a map (TS-19.7). Name files relative to the
   root of the working tree; write `~` for the home directory.
 

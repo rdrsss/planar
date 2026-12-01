@@ -77,9 +77,11 @@ The skills are the commands the operator runs:
   it changes nothing.
 
 There is no engine binary, no database and no compiled format. Planar ships
-no scripts, apart from two: one workflow script that makes the dispatches the
-orchestrator names and writes nothing, and the digest helper of process
-introspection, which condenses and redacts session logs into project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
+no scripts, apart from three: one workflow script that makes the dispatches the
+orchestrator names and writes nothing, the digest helper of process
+introspection, which condenses and redacts session logs into project scratch,
+and the watchdog, which runs a long shell step under the limits of its declared
+kind and writes a heartbeat file to project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
 there is experience to judge it by. An agent may still write a throwaway
 script to get a step done.
 
@@ -362,6 +364,28 @@ approves no task, completes its current step and returns, and the session
 closes the request as `honoured`, or as `stale` when an earlier run left it
 open (LAY-3.30).
 
+### Long shell steps
+
+Every actor of a run runs a shell step that may last longer than a few minutes
+through the watchdog script, declaring its kind. A `work` step is meant to make
+progress and is killed when neither its output nor its process tree's CPU time
+has grown for its idle limit (300 seconds unless the caller gives one), or at its
+hard limit. A `wait` step is meant to wait on a named process, log or file, and
+silence never kills it: it is killed only at an explicit hard deadline, and
+otherwise a target that shows no life is flagged and reported. A step with no
+declared kind is only reported. A kill takes the whole process group. The script
+writes a heartbeat file in the project's scratch directory, rewritten only by
+the step's own progress, so a fresh heartbeat proves the step and not a watcher
+is alive. The driver reads the heartbeat files at the points it already wakes at
+(a completion notice, before a dispatch, the start of a run) and treats a stale
+one as an interruption to report and reconcile, never as a kill of its own.
+Anything uncertain goes to the driver or the operator as a question. No
+monitoring agent runs for ordinary steps. On Claude Code a stop of a dispatched
+agent may only be queued, so a replaced agent counts as live until its completion
+notice arrives. See the [host reference](../plugins/planar/references/hosts.md),
+"Long shell steps" (TS-9.10), and the
+[lifecycle reference](../plugins/planar/references/lifecycle.md).
+
 ### Replication
 
 Because specs live outside the repository, they are not versioned or
@@ -513,7 +537,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
 | Process auditor | When the operator runs an introspection, audits a group of redacted session-log digests against the plugin's contracts and writes one report of findings with evidence. | Change anything but its report. |
 | Auditor | Audits records, evidence or a finished run against the plugin's contracts, outside the task loop, and writes one report, `reviews/audit-<subject>-<n>.md`, ending with a verdict. | Change anything but its report, or approve its own work. |
-| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. | Start a live run, call a model, read a credential, or change anything but its report. |
+| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. It carries the accepted points forward on every gate and does not approve a script, driver or kit gate without run stub tests. | Start a live run, call a model, read a credential, or change anything but its report. |
 
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
@@ -551,13 +575,22 @@ repeats an earlier unaccepted one is marked `repeats: <report n>/<finding>`.
 After `request-changes` the planner refreshes the plan, given the gate's latest
 report, and the gate reviews it again. The gate has its own stall count over
 consecutive reviews; when it stalls the task is `blocked`, and a decision
-returns it to `planned` with the gate held again, never skipped.
+returns it to `planned` with the gate held again, never skipped. If four
+reviews pass with no stall and none approves, the operator is asked whether to
+go on, run the gated step by hand or stop.
+
+Every gate review, not only a design gate, carries the accepted points and the
+`repeats:` marks forward. A script, driver or kit reaches its gate only with
+stub tests its author has run, named in the request with the command and the
+result. After the fourth review of one gate that does not approve, its owner
+asks the operator.
 
 ### When the operator is needed
 
 Some decisions are the operator's: a reviewer's open question, a planner's
 objection, a task that keeps failing review, a design gate that stalls (for
-which the decider may only amend the task entry or stop). By default the run stops and
+which the decider may only amend the task entry or stop), a gate whose fourth
+review does not approve (which the decider never answers). By default the run stops and
 the session asks. The operator can instead ask for an **autonomous** run.
 Then a decider agent takes those decisions, up to an allowed number per
 run, and writes each one down with its reasoning for the operator to read
@@ -620,9 +653,12 @@ tasks that own them.
 - **No engine, database or compiled format.** When a step would have been
   safer, faster or simpler with one, the gap is written down with the
   evidence for it. Nothing is built until that record justifies it.
-- **One scoped exception.** The digest helper of process introspection is the
-  one shipped script besides the workflow script. It is recorded as a gap with
-  its reason, and it only reads logs and writes redacted digests to scratch.
+- **Two scoped exceptions.** The digest helper of process introspection and
+  the watchdog for long shell steps are the shipped scripts besides the
+  workflow script. The digest helper is recorded as a gap with its reason, and
+  it only reads logs and writes redacted digests to scratch. The watchdog
+  starts a step, kills only by its declared kind's rules, and writes only a
+  heartbeat file to scratch.
 - **No claims or leases.** One run works a project at a time, though that
   run may code several tasks in parallel.
 - **No issue tracker sync.** A tracker key can name a project, and that is

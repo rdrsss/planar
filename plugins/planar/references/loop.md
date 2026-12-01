@@ -4,8 +4,8 @@ The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
 orchestration modes. Implements PRD-N6, PRD-R18, PRD-R27, PRD-R31, PRD-R32, PRD-R34, PRD-R35, PRD-R51 and PRD-R52,
-TS-9.9, TS-24.10, TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5
-and the reference layout entries LAY-1.5.8, LAY-3.8, LAY-3.29 and LAY-3.30.
+TS-9.9, TS-24.10, TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.16, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5, TS-9.10
+and the reference layout entries LAY-1.5.8, LAY-3.8, LAY-3.29, LAY-3.30, LAY-3.32, LAY-11.1 and LAY-11.2.
 
 This file gives the order of the steps and the rules that belong to the loop
 itself. Formats and rules defined elsewhere are linked at the step that uses
@@ -310,7 +310,13 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   orchestrator's `run-status.md` entry and its wait, and gives the pre-yield
   report of `lifecycle.md`, "Progress, handoff and last observation";
 - re-issuing the same bounded blocking wait on the same dispatch continues one
-  wait and is not polling, as `lifecycle.md`, "Waiting", says.
+  wait and is not polling, as `lifecycle.md`, "Waiting", says;
+- every shell step of this loop that may last longer than a few minutes, a check
+  command included, runs through the watchdog (`hosts.md`, "Long shell
+  steps", TS-9.10);
+- the driver reads the heartbeat files at a completion notice, before each
+  dispatch and at the start of a run, as `lifecycle.md`, "Long shell steps",
+  says.
 
 ## The dedicated route (TS-9.9, TS-24.10)
 
@@ -422,6 +428,34 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   the dispatched values, and its report goes to the same path with the same
   content rules and ends with a verdict and `status: complete`. A design gate
   is never held that way.
+- **Script gates (TS-17.16).** A script, driver or kit that a gate review
+  covers reaches its gate only with model-free stub tests that its author has
+  run. The gate request names the tests, the command that ran them and their
+  result, under the checked-file rule above. A gate reviewer that finds them
+  missing or failing does not approve.
+- **Every gate review** is given the previous report of the same gate, or
+  none. It carries that report's accepted points forward unchanged and extends
+  them, and it marks a repeated finding `repeats: <report n>/<finding ID>` or
+  `repeats: AP-<n>` (`agents/gate-reviewer.md`, "Every gate"; TS-17.14).
+- **Four reviews.** After the fourth review of one gate that does not approve,
+  the gate's owner dispatches no fifth review. It asks the operator whether to
+  go on, to run the gated step by hand, or to stop. The answer is recorded
+  where the gate's reviews are recorded:
+  - for a task's gate, a `question` line in the task record (TS-20.1). It goes
+    through step 15 to the operator only, whatever the autonomy allowance;
+  - for a gate outside any task, the session asks it directly (TS-17.12) and
+    appends the answer to `reviews/gate-<subject>-answers.md` beside the gate's
+    reports (LAY-3.32): one file for each gate subject, append-only and written
+    by the session only. Each entry gives the time, from `date -u` (TS-7.9), the
+    path of the fourth report, `reviews/gate-<subject>-<n>.md`, the question and
+    the answer (go on, run by hand or stop). Append it with a quoted heredoc, as
+    **Record** does.
+
+  A design gate keeps TS-17.14's stall rule first (step 2, item 5). Its count,
+  its `blocked` line and the decision that follows come first, and the
+  four-review question applies to it only when four reviews pass with no stall.
+  Any decision on a gate, the operator's or a decider's, restarts that gate's
+  count.
 
 ## Readiness pass (TS-20.9)
 
@@ -582,6 +616,18 @@ Do these, in this order, each time the driver starts, before step 1:
    An entry for a dedicated orchestrator is the session's: it has no output
    file, so the session reconciles it ("The dedicated route"), and an
    orchestrator leaves it alone.
+
+   Heartbeat files (TS-9.10). Read each file of `scratch/scratch-watchdog/` in
+   the project with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py status`.
+   A `stale` or `unreadable` one is an interrupted shell step, reported and
+   reconciled like an unclosed start: a current-time `session-observed`
+   observation under the invocation the file names, in the task record of that
+   invocation's task, or a current-time line beside the `reviews/run-status.md`
+   entry for a dispatch outside any task, never backdated. It copies the file's
+   fields and says whether `ps -p <pid>` still lists the step's process; a live
+   one is reported to the operator and never killed. Remove an `ended` file
+   whose result is logged. Report a `flagged` one. Remove each reconciled file.
+   Like the rest of this item, it gets no `started` line.
 
    The task records outrank a completion notice (TS-7.2, TS-7.8). A notice
    whose status is `failed` for an agent whose result the records hold (its
@@ -888,7 +934,8 @@ planner's question has been answered:
      form, append `planned`, then hold the gate again.
    - **`approve`:** the task goes on to item 6, then step 3.
    - **Accepted points:** each report ends, before its verdict, with an
-     "Accepted points" list carried forward unchanged and extended. A
+     "Accepted points" list carried forward unchanged and extended, as for every
+     gate ("Gates and briefs"). A
      re-review reopens an accepted point only by a finding marked
      `repeats: AP-<n>` that gives the evidence that has changed since the point
      was accepted. A finding that repeats an earlier, not yet accepted finding
@@ -900,11 +947,28 @@ planner's question has been answered:
      further review. Append `blocked` naming the report, the finding and
      "design-gate stall", which takes the task from `planned` to `blocked`, and
      go to step 15.
+   - **Four reviews:** when four reviews of the gate pass with no stall and
+     none approves, dispatch no fifth review. Append `question` asking the
+     operator whether to go on, run the gated step by hand or stop, and go to
+     step 15 ("Gates and briefs").
+   - **On the answer** to the four-review question, for a task's gate:
+     - go on: the task returns to `planned`, the planner refreshes the plan in
+       the refresh form given the gate's latest report, and the gate is held
+       again, with both counts restarted (**After a decision**);
+     - run the gated step by hand: no review is dispatched. The operator's
+       `answered` line is the gate's outcome in place of an approving report:
+       the operator, not the gate reviewer, approved the plan as it stands.
+       The task goes on to item 6, then step 3. The gate is held, never
+       skipped;
+     - stop: the task is not dispatched, and the run stops for the operator as
+       step 15 says.
    - **After a decision:** a gate is never skipped. After a decision on a gate
-     stall the task returns to `planned`, the planner refreshes the plan given
-     the gate's latest report, and the gate is held again. The decision
-     restarts the gate's stall count: the first review after it is review 1 of
-     a new count.
+     stall, or the answer "go on" to the four-review question (**On the
+     answer**), the task returns to `planned`, the planner refreshes the plan
+     given the gate's latest report, and the gate is held again. Any decision, the
+     operator's or the decider's, restarts both counts: the first review after
+     it is review 1 of a new stall count, and the four-review count starts
+     again.
 6. Set `rung` to the starting rung the plan now gives.
 
 With no `plan` stage, attempt 1 is on rung 1.
@@ -1273,8 +1337,9 @@ joins a later round, where step 2 starts the next attempt.
 ### Step 15. A question or a blocked task
 
 This step is reached with a reviewer's open question (result
-`open-question`), a planner's question (step 2), a host model mismatch ("Who
-acts"), or a blocked task (steps 6, 12 and 14, or a design-gate stall in
+`open-question`), a planner's question (step 2), a gate's four-review question
+(step 2, item 5; "Gates and briefs"), a host model mismatch ("Who acts"), or a
+blocked task (steps 6, 12 and 14, or a design-gate stall in
 step 2). For a task `blocked` by a design-gate stall the decider may choose
 only an amendment to the task entry or a stop for the operator, as the
 escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
@@ -1295,8 +1360,9 @@ escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
    - for a `blocked` stall, classify it from the repeated findings of the
      reviews as `documentation wording`, `map coverage` or `other`, and write
      the class in the `blocked` line's result and in the decider's question;
-   - the plan-length question and the question of step 1 item 4 always go to
-     the operator (TS-18.7, TS-19.13).
+   - the plan-length question, the question of step 1 item 4 and a gate's
+     question after its fourth review (TS-17.16) always go to the operator
+     (TS-18.7, TS-19.13).
 4. Record the answer or decision:
    - From the operator: the session that asked appends `answered` to the
      task record, with the question and the answer, or the decision on a
@@ -1315,7 +1381,9 @@ escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
      task `blocked`, as the escalation reference's "Autonomy on" says
      (TS-21.6); the `blocked` line's result names the failed
      `reviews/spec-check-<n>.md`.
-5. The task joins a later round through step 2. The packets of its next
+5. The task joins a later round through step 2. A task's answer to a gate's
+   four-review question is handled as step 2, item 5, **On the answer**, says.
+   The packets of its next
    attempt carry the question and its answer as the packets reference says
    (TS-8.7). A host model mismatch is the exception: it always goes to the
    operator, whatever the autonomy allowance, never the decider, and its

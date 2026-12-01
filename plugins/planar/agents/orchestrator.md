@@ -250,7 +250,12 @@ line.
 - Write nothing beyond what `loop.md`, `lifecycle.md` and the references they
   link give the driver to write, as listed under "What you do". Use Bash to read, to run the checks, and to run the
   commands `loop.md` names for the driver, including the git commands and the
-  `rm` of step 12; use it for nothing else.
+  `rm` of step 12; use it for nothing else. Run a shell step that may last
+  longer than a few minutes through the watchdog, with its kind declared, as
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+  (TS-9.10); the heartbeat file it writes is the script's, not yours. Read the
+  heartbeat files where `loop.md` says (a completion notice, before a dispatch
+  and the start of a run).
 - Never put an absolute path in a packet, record or anything you write
   (TS-19.7). Name files relative to the root of the working tree, and write
   `<working tree>` and `~` as `packets.md` says where a path would otherwise

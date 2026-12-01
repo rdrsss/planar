@@ -177,6 +177,17 @@ review file described above.
   files checked in the same turn, by a read or `test -f`; a file still to be
   written is named as one, with its path. A gate reviewer that finds a named
   input missing reports it as a finding and does not approve.
+- A script, driver or kit that a gate covers reaches its gate only with
+  model-free stub tests that its author has run, named in the request with the
+  command that ran them and their result.
+- Every gate review is given the previous report of the same gate, or none,
+  carries its accepted points forward unchanged and extended, and marks a
+  repeated finding with its `repeats:` mark.
+- After the fourth review of one gate that does not approve, the gate's owner
+  asks the operator whether to go on, run the gated step by hand or stop, and
+  records the answer in `reviews/gate-<subject>-answers.md` (LAY-3.32), which
+  the session writes, for a gate outside any task, or in the task record for a
+  task's gate.
 - On Claude Code a running session keeps the agent list it loaded at start, so
   neither role can be dispatched until the plugin is reinstalled and the session
   restarted after the role's agent file is added. That is a stop for the

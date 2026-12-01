@@ -35,7 +35,12 @@ requires. Run every command from the working tree root, recording the command
 as run, exit code, and full, unsummarised output. In copied output substitute
 the absolute working tree root with `<working tree>` first, then the user's
 home directory with `~`. Carry out scenario checks as described and record what
-you did and observed. Do not run question-only reviewer checks. Write the
+you did and observed. Do not run question-only reviewer checks. Run a check
+command that may last longer than a few minutes through the watchdog, with its
+kind declared, as `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell
+steps", says (TS-9.10); the heartbeat file it writes is the script's, not
+yours. Record the wrapped command as run, and record a kill by the watchdog as
+that check's failure, with the watchdog's line. Write the
 results and counts in the checks file format in the packets reference, ending
 with its completion line.
 
