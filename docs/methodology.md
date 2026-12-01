@@ -122,6 +122,8 @@ flowchart TD
   gate. A gated live eval run or a design gate starts its next step only after
   the gate's report exists and approves it, and every brief to a gate reviewer,
   reviewer or auditor names as existing only files checked in the same turn.
+  Every gate review carries the accepted points forward, and a script, driver
+  or kit reaches its gate only with run stub tests named in the request.
 - **Decider.** An agent that takes the operator's decisions in an
   autonomous run, within limits.
 
@@ -240,7 +242,8 @@ basic profiles add two before them:
   operator asks for one, a design gate, a review of the plan by the gate
   reviewer, comes before the task's first map. Its reports carry forward the
   points already accepted and reopen one only as a marked repeat, so the gate
-  converges.
+  converges. A gate with four non-approving reviews and no stall goes to the
+  operator.
 - **Map.** Before a task is coded, a mapper writes its symbol map: what to
   change, where new code goes and what to imitate. The worker may change
   only what the map names. From the second attempt the mapper is given a
@@ -466,7 +469,8 @@ flags a task that would change the profile the run was frozen on, and records th
 that sets a stop condition is recorded with its scope and expiry, by default
 that task until the end of the run. A stall over documentation wording or map
 coverage alone still goes to the decider. Dispatch prompts are filled in from
-fixed templates. At the end of the run the operator is shown what was decided.
+fixed templates. The question after a gate's fourth non-approving review always goes to the
+operator. At the end of the run the operator is shown what was decided.
 
 ## Skill mode and workflow mode
 

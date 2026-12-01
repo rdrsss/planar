@@ -537,7 +537,7 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
 | Process auditor | When the operator runs an introspection, audits a group of redacted session-log digests against the plugin's contracts and writes one report of findings with evidence. | Change anything but its report. |
 | Auditor | Audits records, evidence or a finished run against the plugin's contracts, outside the task loop, and writes one report, `reviews/audit-<subject>-<n>.md`, ending with a verdict. | Change anything but its report, or approve its own work. |
-| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. | Start a live run, call a model, read a credential, or change anything but its report. |
+| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. It carries the accepted points forward on every gate and does not approve a script, driver or kit gate without run stub tests. | Start a live run, call a model, read a credential, or change anything but its report. |
 
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
@@ -575,13 +575,22 @@ repeats an earlier unaccepted one is marked `repeats: <report n>/<finding>`.
 After `request-changes` the planner refreshes the plan, given the gate's latest
 report, and the gate reviews it again. The gate has its own stall count over
 consecutive reviews; when it stalls the task is `blocked`, and a decision
-returns it to `planned` with the gate held again, never skipped.
+returns it to `planned` with the gate held again, never skipped. If four
+reviews pass with no stall and none approves, the operator is asked whether to
+go on, run the gated step by hand or stop.
+
+Every gate review, not only a design gate, carries the accepted points and the
+`repeats:` marks forward. A script, driver or kit reaches its gate only with
+stub tests its author has run, named in the request with the command and the
+result. After the fourth review of one gate that does not approve, its owner
+asks the operator.
 
 ### When the operator is needed
 
 Some decisions are the operator's: a reviewer's open question, a planner's
 objection, a task that keeps failing review, a design gate that stalls (for
-which the decider may only amend the task entry or stop). By default the run stops and
+which the decider may only amend the task entry or stop), a gate whose fourth
+review does not approve (which the decider never answers). By default the run stops and
 the session asks. The operator can instead ask for an **autonomous** run.
 Then a decider agent takes those decisions, up to an allowed number per
 run, and writes each one down with its reasoning for the operator to read

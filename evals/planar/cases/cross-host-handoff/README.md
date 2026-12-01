@@ -289,3 +289,9 @@ freeze stale. The inventory `sha256` is
 `5077fba95c7af82f00ee29afdefab1d6049e330deee6f369c7d17f69b69bbbd4`. The fixture profile and its
 manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
 earlier freezes, and no live row is bound to this one.
+
+It was refrozen again on 2026-12-01 (TS-25.9) by T-080, over the plugin bytes of its commit
+(base `1a000ef` plus T-080's changes to `agents/gate-reviewer.md` and `references/loop.md`),
+after the script-gate rules left T-079's freeze stale. The inventory `sha256` is
+`61ffe7f298057c027260a1c9de128b8afa8a50a6a1602a8ab1a9e0bf45b55551`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.

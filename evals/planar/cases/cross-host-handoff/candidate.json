@@ -23,7 +23,7 @@
     },
     {
       "path": "agents/gate-reviewer.md",
-      "sha256": "a13c5d4ca27df917020c174e9b86217093e65c69bd947b7343c86088f96d105a"
+      "sha256": "4e1e43cd4c493aba518b9037627170c62e0e667ad16a0a2070e3e7f143f99680"
     },
     {
       "path": "agents/mapper.md",
@@ -99,7 +99,7 @@
     },
     {
       "path": "references/loop.md",
-      "sha256": "1bd80cc715ab9ccdd3521b12b022b0eea4e99735bb854ddb6b5d73fb7e5d4255"
+      "sha256": "875bfea713e01b465b939a565c0bafa49f2c5c4043361200c4f480eb61a4b2df"
     },
     {
       "path": "references/packets.md",
@@ -186,5 +186,5 @@
       "sha256": "fcdd69baa2f2262e5d5ebe2736108b860abe6018c39b807553a0059e1810f8a6"
     }
   ],
-  "sha256": "5077fba95c7af82f00ee29afdefab1d6049e330deee6f369c7d17f69b69bbbd4"
+  "sha256": "61ffe7f298057c027260a1c9de128b8afa8a50a6a1602a8ab1a9e0bf45b55551"
 }
