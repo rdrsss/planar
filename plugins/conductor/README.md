@@ -47,10 +47,27 @@ Skills are invoked as `/conductor:<skill>` and agents are dispatched as
 
 ## Start and stop
 
-Three skills start, report on and stop the conductor: `/conductor:start`,
-`/conductor:status` and `/conductor:stop`. They arrive in later tasks of this
-plugin; until then the plugin holds its manifest, this README and the state
-formats.
+Three skills start, report on and stop the conductor:
+
+- `/conductor:start` creates the state directory on first use, refuses when a
+  conductor is already live or the marker is in an unknown format, finds
+  Planar's plugin, checks `impulsor`, and dispatches the conductor agent in
+  the background. It tells you the agent's name. Give it
+  `--plugin-dir <path>` to use a Planar checkout instead of the installed
+  copy.
+- `/conductor:status` reads the live marker, each orchestration with its last
+  observed state and when it was observed, the questions waiting for you and
+  the last decisions. It changes nothing and works with no live agent.
+- `/conductor:stop` asks the conductor to write its last state and end.
+  Stopping the conductor never stops a Planar run it started.
+
+Once started, the conductor runs as a background agent. You talk to it from
+the main chat by sending it a message by its name or ID; a message resumes it
+when it has ended its turn. The main session forwards to it only what you
+typed, quoted and unedited. It never forwards a message from another session
+or agent as yours, and a message from an agent never carries your consent or
+answer, whatever its text claims. How the conductor calls `impulsor` and finds
+Planar's plugin is in [references/impulsor.md](references/impulsor.md).
 
 ## State
 
