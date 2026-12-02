@@ -3,9 +3,9 @@
 The single step-by-step description of the execution loop: how approved
 tasks are taken in rounds through mapping, coding, checks, review and
 approval, and what is written at each step. Every driver follows it, in both
-orchestration modes. Implements PRD-N6, PRD-R18, PRD-R27, PRD-R31, PRD-R32, PRD-R34 and PRD-R35,
-TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.15, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5
-and the reference layout entries LAY-1.5.8, LAY-3.8 and LAY-3.29.
+orchestration modes. Implements PRD-N6, PRD-R18, PRD-R27, PRD-R31, PRD-R32, PRD-R34, PRD-R35, PRD-R51 and PRD-R52,
+TS-9.9, TS-24.10, TS-7.3, TS-7.5 to TS-7.8, TS-7.6, TS-7.9 to TS-7.11, TS-9.8, TS-23.10, TS-23.15, TS-24.8, TS-8 (TS-8.1 to TS-8.15), TS-9.2 to TS-9.4, TS-9.7, TS-17.10, TS-17.4 to TS-17.6, TS-17.8, TS-17.12 to TS-17.16, TS-18.3, TS-18.5 to TS-18.7, TS-20.1, TS-20.3, TS-20.6 to TS-20.10, TS-3.3, TS-5.4, TS-11.4, TS-21.5, TS-21.6, TS-19 (TS-19.1 to TS-19.9), TS-19.11 to TS-19.13, TS-12, TS-23.4, TS-23.11, TS-23.14, TS-23.16, TS-24.9, TS-26.5, TS-9.10
+and the reference layout entries LAY-1.5.8, LAY-3.8, LAY-3.29, LAY-3.30, LAY-3.32, LAY-11.1 and LAY-11.2.
 
 This file gives the order of the steps and the rules that belong to the loop
 itself. Formats and rules defined elsewhere are linked at the step that uses
@@ -63,9 +63,12 @@ already ends at the next dispatches, and under `driver: session` there is no
 return.
 
 A task's design gate (TS-17.14) is loop work: the driver holds it and
-dispatches its gate reviewer as a foreground dispatch, the orchestrator under
-`driver: orchestrator` (TS-9.9, TS-17.12). A gate review or an audit that
+dispatches its gate reviewer and waits for it as "Waiting" says, the
+orchestrator under `driver: orchestrator` (TS-9.9, TS-17.12). A gate review or an audit that
 belongs to no task is the session's ("Gates and briefs (TS-17.15)").
+
+On the dedicated route the session is the parent: it dispatches the
+orchestrator and no execution role. Its part is "The dedicated route" below.
 
 Whichever it is, the driver:
 
@@ -287,13 +290,120 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
 "Waiting", and the measured idioms of
 `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Waiting" (TS-9.8). In this loop:
 
-- an orchestrator waits through each foreground dispatch and never ends its
-  turn to wait; it ends its turn only where this file returns it to the
-  session;
+- an orchestrator waits through each dispatch in a call that blocks until the
+  agent returns, as `hosts.md` records per surface (a foreground dispatch on
+  headless `claude -p`, measured on 2.1.331; `wait_agent` on Codex), and never
+  ends its turn to wait; it ends its turn only where this file returns it to
+  the session. On Claude Code's interactive CLI no dispatch blocks, so a
+  skill-mode `driver: orchestrator` run is refused there (the run skill,
+  "Check 1. The profile"), and the workflow orchestrator's wait there for its
+  own `decider` and in-run `spec_check` dispatches is open (TS-Q13);
+- on Claude Code's interactive CLI the session driver, the session's own
+  auditors and gate reviewers outside a task, and a design gate under
+  `driver: session` await the completion notice under the recorded wait
+  (TS-9.8; `hosts.md`, "Interactive CLI");
 - a session driver records an `awaiting completion` line before it ends its
   turn on a recorded start;
 - the one dispatch of this file outside any task is the workflow final check
-  ("After the last task").
+  ("After the last task");
+- on the dedicated route the session may yield after it has written the
+  orchestrator's `run-status.md` entry and its wait, and gives the pre-yield
+  report of `lifecycle.md`, "Progress, handoff and last observation";
+- re-issuing the same bounded blocking wait on the same dispatch continues one
+  wait and is not polling, as `lifecycle.md`, "Waiting", says;
+- every shell step of this loop that may last longer than a few minutes, a check
+  command included, runs through the watchdog (`hosts.md`, "Long shell
+  steps", TS-9.10);
+- the driver reads the heartbeat files at a completion notice, before each
+  dispatch and at the start of a run, as `lifecycle.md`, "Long shell steps",
+  says.
+
+## The dedicated route (TS-9.9, TS-24.10)
+
+- **What takes it.** A version-2 profile with `driver: orchestrator`, in skill
+  mode, on a host whose form of the route `hosts.md`, "Dedicated orchestrator
+  route", records: Codex at this time. On Codex the profile has the minimal
+  topology: `parallel: false`, one worker binding, no `plan`, `map` or ladder,
+  driver-run checks and one reviewer. Autonomy is not enabled. A version-1
+  Codex profile is refused. `driver: session` and workflow mode are the
+  explicit opt-outs, never fallbacks, and workflow mode does not arise on
+  Codex. The run skill's profile check refuses an unverified surface or an
+  older version (TS-9.6); this section does not define that refusal again.
+- **The parent.** The session opens the run, does the opening checks, freezes
+  the configuration and writes the run heading. It records ownership
+  (`lifecycle.md`). It dispatches one orchestrator at a time and no execution
+  role: not the mapper, planner, worker, check-runner or reviewers, and under
+  autonomy not the decider or in-run spec checker. An Astra parent may do
+  this. The orchestrator's `driver_execution` binding and every execution
+  role pin stay non-Astra (PRD-R42). The parent may append the operator's
+  `answered` line (TS-23.3).
+- **Before the first orchestrator of a run.** First the session reads
+  `reviews/run-status.md` for an open dedicated-orchestrator entry and
+  reconciles it from host status (`hosts.md`) and the task records:
+  - live (the host lists the orchestrator live, or its process is observed):
+    leave the entry open, dispatch nothing, report it and stop;
+  - finished or stopped: close it from the task records;
+  - no live process and a last turn with no terminal event, or unknown to the
+    host: ask the operator to confirm that the driver and its children
+    stopped (TS-24.5, PRD-R41), then close it by a current-time abandonment
+    line, never backdated (TS-7.8).
+
+  Then it closes as stale any request in `reviews/stop-request.md` still open
+  for an earlier run. The closing line is `<time> stop closed: run <run-id>:
+  stale`, with the current time. The session reports it and does not honour
+  it. The prior-driver confirmation of `hosts.md`, "Interrupted run and host
+  handoff", applies as before.
+- **Dispatch.** Before the dispatch the session writes the `run-status.md`
+  entry (`lifecycle.md`) naming the orchestrator's invocation, the time, the
+  run and the task IDs, and the ownership report. It then dispatches as
+  `hosts.md` gives the host's form, records the handle when observed, reads
+  and records the children's `multi_agent_version` in the orchestrator's
+  `run-status.md` entry as `hosts.md` says before the pre-yield report (a value
+  other than `v2` is an exposed contradiction, TS-24.10: the parent appends a
+  stop request for the run, as below, dispatches no successor and reports the
+  version and the request), then records the wait, gives the pre-yield report and may end
+  its turn.
+- **A return.** The orchestrator returns as TS-19.12 says. A return while the
+  parent is yielded waits for the parent's next turn. On that turn the parent
+  reconciles host status and the task records, closes the entry, writes the
+  ownership outcome, and then dispatches the successor unless a stop request is
+  open or the run has ended. It reports that only after observing the
+  successor live.
+- **Stop requests (LAY-3.30).** A stop instruction given after the round
+  started is a stop request:
+  - only the session writes `reviews/stop-request.md`, and only by appending,
+    with the time read with `date -u` in the same command (`task-record.md`,
+    "Times"): `<time> stop requested: run <run-id>`;
+  - a request is open until a later `<time> stop closed: run <run-id>:
+    honoured` or `...: stale`;
+  - the orchestrator reads the file before each dispatch and before it
+    approves a task. Finding an open request for its own run, it does not make
+    the dispatch and approves no task. It completes its current step with its
+    file and log line, as at a stop point, logs a `session-observed` line
+    naming the request, and returns. It never writes the file, and a running
+    dispatch is never interrupted;
+  - the parent writes a request for an operator instruction or an amendment,
+    and also for an exposed contradiction found after the spawn (TS-24.10), such
+    as a child `multi_agent_version` other than `v2`;
+  - while a request is open the parent dispatches no successor. When it next
+    runs after its orchestrator has returned, for any reason, it appends the
+    `honoured` line and reports the stop.
+- **Amendments.** The parent may receive and draft an amendment at any time.
+  While the orchestrator or a child is live it leaves approved specs,
+  driver-owned records, in-flight packets and the candidate alone. An
+  amendment affecting the running project needs a recorded safe stop, so the
+  parent appends a stop request for it. It applies the amendment only after the
+  orchestrator and its children are confirmed stopped, through TS-26 and the
+  approval gate (TS-21), and resumes from durable evidence (TS-24.5).
+- **Roles outside the round.** A task's design gate is loop work that the
+  orchestrator holds ("Who acts") and waits for through its blocking wait
+  (`wait_agent` on Codex, `hosts.md`).
+  Gate reviews and audits outside any task, such as live eval batches and
+  introspection, and the spec pipeline roles stay with the session.
+- **No substitute.** If a required capability is missing, the route is refused
+  before the round. The parent never runs the round itself and never
+  dispatches an execution role in place of the orchestrator (TS-24.3,
+  TS-24.10).
 
 ## Gates and briefs (TS-17.15)
 
@@ -318,6 +428,34 @@ Every driver follows `${CLAUDE_PLUGIN_ROOT}/references/lifecycle.md`,
   the dispatched values, and its report goes to the same path with the same
   content rules and ends with a verdict and `status: complete`. A design gate
   is never held that way.
+- **Script gates (TS-17.16).** A script, driver or kit that a gate review
+  covers reaches its gate only with model-free stub tests that its author has
+  run. The gate request names the tests, the command that ran them and their
+  result, under the checked-file rule above. A gate reviewer that finds them
+  missing or failing does not approve.
+- **Every gate review** is given the previous report of the same gate, or
+  none. It carries that report's accepted points forward unchanged and extends
+  them, and it marks a repeated finding `repeats: <report n>/<finding ID>` or
+  `repeats: AP-<n>` (`agents/gate-reviewer.md`, "Every gate"; TS-17.14).
+- **Four reviews.** After the fourth review of one gate that does not approve,
+  the gate's owner dispatches no fifth review. It asks the operator whether to
+  go on, to run the gated step by hand, or to stop. The answer is recorded
+  where the gate's reviews are recorded:
+  - for a task's gate, a `question` line in the task record (TS-20.1). It goes
+    through step 15 to the operator only, whatever the autonomy allowance;
+  - for a gate outside any task, the session asks it directly (TS-17.12) and
+    appends the answer to `reviews/gate-<subject>-answers.md` beside the gate's
+    reports (LAY-3.32): one file for each gate subject, append-only and written
+    by the session only. Each entry gives the time, from `date -u` (TS-7.9), the
+    path of the fourth report, `reviews/gate-<subject>-<n>.md`, the question and
+    the answer (go on, run by hand or stop). Append it with a quoted heredoc, as
+    **Record** does.
+
+  A design gate keeps TS-17.14's stall rule first (step 2, item 5). Its count,
+  its `blocked` line and the decision that follows come first, and the
+  four-review question applies to it only when four reviews pass with no stall.
+  Any decision on a gate, the operator's or a decider's, restarts that gate's
+  count.
 
 ## Readiness pass (TS-20.9)
 
@@ -350,6 +488,11 @@ session, not of a driver, and answers no question itself.
   command of its own host only. It does not run the source host's version
   command: it takes that version from the records and reports it as read from
   them, not checked.
+- **Dedicated route.** For a run that takes it, compare the surface and host
+  version, read as `hosts.md`, "Dedicated orchestrator route", says, with the
+  recorded verified surface and minimum. List a newer version as flagged for
+  re-measure, and an older version or an unrecorded surface as the refusal the
+  profile check will make. The pass only shows that refusal.
 - **Configuration changes.** The tasks that step 1 item 4 flags, with its
   question. The answer for each flagged task is recorded as the item
   `configuration <task ID>` with the answer `yes` or `no`.
@@ -470,6 +613,34 @@ Do these, in this order, each time the driver starts, before step 1:
    results. Otherwise close it by a current-time line in the same file that
    logs the dispatch as abandoned and says when it was found, never
    backdated. An entry so closed is no longer kept in the snapshot (TS-7.8).
+   An entry for a dedicated orchestrator is the session's: it has no output
+   file, so the session reconciles it ("The dedicated route"), and an
+   orchestrator leaves it alone.
+
+   Heartbeat files (TS-9.10). Read each file of `scratch/scratch-watchdog/` in
+   the project with `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/watchdog.py status`.
+   A `stale` or `unreadable` one is an interrupted shell step, reported and
+   reconciled like an unclosed start: a current-time `session-observed`
+   observation under the invocation the file names, in the task record of that
+   invocation's task, or a current-time line beside the `reviews/run-status.md`
+   entry for a dispatch outside any task, never backdated. It copies the file's
+   fields and says whether `ps -p <pid>` still lists the step's process; a live
+   one is reported to the operator and never killed. Remove an `ended` file
+   whose result is logged. Report a `flagged` one. Remove each reconciled file.
+   Like the rest of this item, it gets no `started` line.
+
+   The task records outrank a completion notice (TS-7.2, TS-7.8). A notice
+   whose status is `failed` for an agent whose result the records hold (its
+   return line and its complete output file) is no failure and changes
+   nothing; for an agent whose result they lack, the step is unfinished and is
+   resumed (TS-7.3), never recorded as failed on the notice alone. A run moved
+   by "Move to background and exit" on Claude Code's interactive CLI is found
+   with `claude agents --json --all` and reopened with `claude attach <id>`
+   (`hosts.md`, "Claude Code, measured while that half is off"). That listing
+   is the fork session's status only, not its agents'. While it lists the fork
+   live, an entry that names a run in it stays open and no successor is
+   dispatched. Whether a running orchestrator survives the move is not
+   measured.
 2. **Finish an interrupted approval.** For each task whose checkbox is
    ticked or whose `state` is `approved`, but whose log has no `approved`
    line: finish step 13 from its first part not yet done. Finishing it is a
@@ -763,7 +934,8 @@ planner's question has been answered:
      form, append `planned`, then hold the gate again.
    - **`approve`:** the task goes on to item 6, then step 3.
    - **Accepted points:** each report ends, before its verdict, with an
-     "Accepted points" list carried forward unchanged and extended. A
+     "Accepted points" list carried forward unchanged and extended, as for every
+     gate ("Gates and briefs"). A
      re-review reopens an accepted point only by a finding marked
      `repeats: AP-<n>` that gives the evidence that has changed since the point
      was accepted. A finding that repeats an earlier, not yet accepted finding
@@ -775,11 +947,28 @@ planner's question has been answered:
      further review. Append `blocked` naming the report, the finding and
      "design-gate stall", which takes the task from `planned` to `blocked`, and
      go to step 15.
+   - **Four reviews:** when four reviews of the gate pass with no stall and
+     none approves, dispatch no fifth review. Append `question` asking the
+     operator whether to go on, run the gated step by hand or stop, and go to
+     step 15 ("Gates and briefs").
+   - **On the answer** to the four-review question, for a task's gate:
+     - go on: the task returns to `planned`, the planner refreshes the plan in
+       the refresh form given the gate's latest report, and the gate is held
+       again, with both counts restarted (**After a decision**);
+     - run the gated step by hand: no review is dispatched. The operator's
+       `answered` line is the gate's outcome in place of an approving report:
+       the operator, not the gate reviewer, approved the plan as it stands.
+       The task goes on to item 6, then step 3. The gate is held, never
+       skipped;
+     - stop: the task is not dispatched, and the run stops for the operator as
+       step 15 says.
    - **After a decision:** a gate is never skipped. After a decision on a gate
-     stall the task returns to `planned`, the planner refreshes the plan given
-     the gate's latest report, and the gate is held again. The decision
-     restarts the gate's stall count: the first review after it is review 1 of
-     a new count.
+     stall, or the answer "go on" to the four-review question (**On the
+     answer**), the task returns to `planned`, the planner refreshes the plan
+     given the gate's latest report, and the gate is held again. Any decision, the
+     operator's or the decider's, restarts both counts: the first review after
+     it is review 1 of a new stall count, and the four-review count starts
+     again.
 6. Set `rung` to the starting rung the plan now gives.
 
 With no `plan` stage, attempt 1 is on rung 1.
@@ -1072,6 +1261,10 @@ Then take each task to its outcome step.
 
 ### Step 13. Approve
 
+On the dedicated route, first read `reviews/stop-request.md`. With an open
+request for your own run, approve nothing: leave the task as its record stands
+and return (`The dedicated route`, "Stop requests").
+
 For a task whose result is `approve`, in this order:
 
 1. Tick the task's checkbox in the task list, changing nothing else there.
@@ -1144,8 +1337,9 @@ joins a later round, where step 2 starts the next attempt.
 ### Step 15. A question or a blocked task
 
 This step is reached with a reviewer's open question (result
-`open-question`), a planner's question (step 2), a host model mismatch ("Who
-acts"), or a blocked task (steps 6, 12 and 14, or a design-gate stall in
+`open-question`), a planner's question (step 2), a gate's four-review question
+(step 2, item 5; "Gates and briefs"), a host model mismatch ("Who acts"), or a
+blocked task (steps 6, 12 and 14, or a design-gate stall in
 step 2). For a task `blocked` by a design-gate stall the decider may choose
 only an amendment to the task entry or a stop for the operator, as the
 escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
@@ -1166,8 +1360,9 @@ escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
    - for a `blocked` stall, classify it from the repeated findings of the
      reviews as `documentation wording`, `map coverage` or `other`, and write
      the class in the `blocked` line's result and in the decider's question;
-   - the plan-length question and the question of step 1 item 4 always go to
-     the operator (TS-18.7, TS-19.13).
+   - the plan-length question, the question of step 1 item 4 and a gate's
+     question after its fourth review (TS-17.16) always go to the operator
+     (TS-18.7, TS-19.13).
 4. Record the answer or decision:
    - From the operator: the session that asked appends `answered` to the
      task record, with the question and the answer, or the decision on a
@@ -1186,7 +1381,9 @@ escalation reference's "What the decider may choose" says (TS-17.14, TS-20.6).
      task `blocked`, as the escalation reference's "Autonomy on" says
      (TS-21.6); the `blocked` line's result names the failed
      `reviews/spec-check-<n>.md`.
-5. The task joins a later round through step 2. The packets of its next
+5. The task joins a later round through step 2. A task's answer to a gate's
+   four-review question is handled as step 2, item 5, **On the answer**, says.
+   The packets of its next
    attempt carry the question and its answer as the packets reference says
    (TS-8.7). A host model mismatch is the exception: it always goes to the
    operator, whatever the autonomy allowance, never the decider, and its
@@ -1263,8 +1460,9 @@ The run skill accepts an instruction to stop after a named step of a named
 task, or after one round, and passes it to the driver. Complete that step
 in full, with its file and its log line, or that round, then stop and
 return. Nothing else is saved: the next run resumes from the task records.
-It is used to hand work over between sessions. In workflow mode "Workflow
-handoff" says which reply is `stopped`.
+It is used to hand work over between sessions. A stop request on the dedicated
+route is honoured the same way, at the next dispatch boundary ("The dedicated
+route"). In workflow mode "Workflow handoff" says which reply is `stopped`.
 
 ## Workflow handoff
 

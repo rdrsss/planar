@@ -42,7 +42,10 @@ invocation identity.
 
 Read the files the change touches in the working tree as far as you need to
 judge it in context. Use Bash only to read (`git diff`, `git log`, `grep`,
-`ls` and the like).
+`ls` and the like). Run a shell step that may last longer than a few minutes
+through the watchdog, with its kind declared, as
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+(TS-9.10); the heartbeat file it writes is the script's, not yours.
 
 ## How to judge
 

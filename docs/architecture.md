@@ -30,6 +30,8 @@ changes with it.
 
 For how the pieces are used, see [methodology.md](methodology.md).
 
+The TLA+ models of three concurrent protocols and their TLC results are in [formal/README.md](formal/README.md); they are not a standing check.
+
 The Codex host contract and its bounded capability evidence are
 summarized in [hosts.md](../plugins/planar/references/hosts.md). The local app-server and
 native collaboration probes establish separate primitives, not a complete
@@ -75,9 +77,11 @@ The skills are the commands the operator runs:
   it changes nothing.
 
 There is no engine binary, no database and no compiled format. Planar ships
-no scripts, apart from two: one workflow script that makes the dispatches the
-orchestrator names and writes nothing, and the digest helper of process
-introspection, which condenses and redacts session logs into project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
+no scripts, apart from three: one workflow script that makes the dispatches the
+orchestrator names and writes nothing, the digest helper of process
+introspection, which condenses and redacts session logs into project scratch,
+and the watchdog, which runs a long shell step under the limits of its declared
+kind and writes a heartbeat file to project scratch. Every step is done by a skill or an agent, and that choice is reviewed once
 there is experience to judge it by. An agent may still write a throwaway
 script to get a step done.
 
@@ -154,7 +158,7 @@ project path.
         ├── ids.md           every section ID ever issued
         ├── gaps.md          the gap log
         ├── decisions.md     decisions taken for the operator in autonomous runs
-        ├── reviews/         spec check and spec review reports, introspection reports
+        ├── reviews/         spec check reports and their counting scripts, spec review reports, introspection reports
         ├── tasks/
         │   └── <task>/      one directory per task
         │       ├── record.md
@@ -331,12 +335,62 @@ capabilities; this design adds no watcher, scheduler or messaging connector.
 A driver does not end its turn while work is outstanding. Only a session
 driver may end its turn, and only to await the host's completion notice of a
 dispatch already recorded as started, after recording that wait. A dispatched
-orchestrator waits through a foreground dispatch. A dispatch outside any task
+orchestrator waits through a dispatch that blocks until the agent returns, as
+the [host reference](../plugins/planar/references/hosts.md) records per
+surface (a foreground dispatch on headless `claude -p`, measured on 2.1.331;
+`wait_agent` on Codex). On Claude Code's interactive CLI no dispatch blocks, so
+the [run skill](../plugins/planar/skills/run/SKILL.md), "Check 1. The
+profile", refuses a skill-mode run whose profile sets `driver: orchestrator`
+there. A completion notice never outranks the task records: a `failed` notice
+for an agent whose result the records hold changes nothing, and a run moved by
+"Move to background and exit" is found with `claude agents --json --all` and
+reopened with `claude attach <id>` (TS-7.8). A dispatch outside any task
 is entered in `reviews/run-status.md` first, and the snapshot keeps that entry
 until the dispatch is reconciled. Drivers never wait by polling, except by the
 one idiom the [host reference](../plugins/planar/references/hosts.md) names
 for work that is not a dispatch; that reference records the idioms as
 measured (TS-9.8).
+
+On the Codex dedicated route (TS-9.9, TS-24.10) the session is the parent of
+its orchestrator. Before it dispatches the orchestrator it writes that
+orchestrator's entry in `reviews/run-status.md`, with its handle and run, then
+records the wait and yields. The entry has no output path, since the task
+records stand in. It is reconciled from the host's status and those records,
+and never closed as abandoned while the host lists the orchestrator live. A
+stop request is a line appended to `reviews/stop-request.md`, which only the
+session writes. The orchestrator reads it before each dispatch and before it
+approves a task. Finding an open request for its run, it makes no dispatch and
+approves no task, completes its current step and returns, and the session
+closes the request as `honoured`, or as `stale` when an earlier run left it
+open (LAY-3.30).
+
+### Long shell steps
+
+Every actor of a run runs a shell step that may last longer than a few minutes
+through the watchdog script, declaring its kind. A `work` step is meant to make
+progress and is killed when neither its output nor its process tree's CPU time
+has grown for its idle limit (300 seconds unless the caller gives one), or at its
+hard limit. A `wait` step is meant to wait on a named process, log or file, and
+silence never kills it: it is killed only at an explicit hard deadline, and
+otherwise a target that shows no life is flagged and reported. A step with no
+declared kind is only reported. The idle check and a kill cover the step's whole
+process tree, found by parent links, with descendants that started their own
+session included. The CPU time of descendants that have exited counts as
+progress. A `work` step whose CPU time cannot be read is never killed at its
+idle limit, and is reported as unmeasured, not stale. The script
+writes a heartbeat file in the project's scratch directory, rewritten only by
+the step's own progress, so a fresh heartbeat proves the step and not a watcher
+is alive. The driver reads the heartbeat files at the points it already wakes at
+(a completion notice, before a dispatch, the start of a run) and treats a stale
+one as an interruption to report and reconcile, never as a kill of its own.
+A heartbeat that no task or run entry accounts for, such as one left by an
+interrupted introspection, is reported and removed by the next introspection.
+Anything uncertain goes to the driver or the operator as a question. No
+monitoring agent runs for ordinary steps. On Claude Code a stop of a dispatched
+agent may only be queued, so a replaced agent counts as live until its completion
+notice arrives. See the [host reference](../plugins/planar/references/hosts.md),
+"Long shell steps" (TS-9.10), and the
+[lifecycle reference](../plugins/planar/references/lifecycle.md).
 
 ### Replication
 
@@ -478,9 +532,9 @@ context is a sign the packet, or the specs behind it, are incomplete.
 
 | Agent | Job | Does not |
 | --- | --- | --- |
-| Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. | Judge the content. |
+| Spec checker | Confirms section IDs are unique and unchanged, that every citation resolves, that every requirement is built by a task and tested by a check, and that the task dependency graph matches the entries. It saves the script it counts with and includes that script and its complete output in its report, so that the `check` and `review` skills can confirm the script and re-run it. | Judge the content. |
 | Spec reviewer | Judges a drafted spec set from one focus: fit to the operator's intent, consistency (including each changed section against the open task that builds it), or feasibility (a run note is a spike, not a source); or through a lens such as API, security or data. An unaccounted changed section and an unsettled spike an open task depends on are blockers. The profile says which run. | Rewrite the specs. |
-| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
+| Orchestrator | Drives the tasks through the stages and keeps the records, when the profile asks for one. In skill mode it takes the tasks of its round through their steps and returns after each approval or at a stop, and the session starts a fresh one, so none carries more than one task's full context; it reads `reviews/stop-request.md` before each dispatch and before it approves a task, and honours an open request for its run by making no dispatch, approving no task and returning; in workflow mode it decides each next step and names the dispatches the script makes. | Keep any state outside the records. |
 | Planner | Writes an implementation plan for each task after approval, and says so when a task cannot be done as specified. | Write code. |
 | Mapper | Before a task is coded, writes its symbol map: what to change, where new code goes, what to imitate. | Write code. |
 | Decider | In an autonomous run, takes a decision that would otherwise go to the operator and appends it, one decision per entry, with its reasoning. | Approve specs, push, merge, or change settings. |
@@ -489,13 +543,18 @@ context is a sign the packet, or the specs behind it, are incomplete.
 | Reviewer | Judges one task's result against the cited spec sections. Returns approve, request changes, or open question. | Implement fixes. |
 | Process auditor | When the operator runs an introspection, audits a group of redacted session-log digests against the plugin's contracts and writes one report of findings with evidence. | Change anything but its report. |
 | Auditor | Audits records, evidence or a finished run against the plugin's contracts, outside the task loop, and writes one report, `reviews/audit-<subject>-<n>.md`, ending with a verdict. | Change anything but its report, or approve its own work. |
-| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. | Start a live run, call a model, read a credential, or change anything but its report. |
+| Gate reviewer | Reviews an eval gate or a release before a live run or a publication, answering whether the run is safe to start and whether it would pass, replaying retained evidence or a model-free dry run first, and writes one report, `reviews/gate-<subject>-<n>.md`. It also holds a task's design gate. It carries the accepted points forward on every gate and does not approve a script, driver or kit gate without run stub tests. | Start a live run, call a model, read a credential, or change anything but its report. |
 
 The session the operator is talking to runs the skills and reports back.
 Under the minimal profile it also drives the loop itself; under the basic
 profiles it hands that to the orchestrator agent and steps in only when the
-operator is needed. In workflow mode the orchestrator decides each step and the
-workflow makes the dispatches it names, whatever the driver.
+operator is needed; on Claude Code's interactive CLI such a run is refused in
+skill mode by the [run skill](../plugins/planar/skills/run/SKILL.md). In workflow mode the orchestrator decides each step and the
+workflow makes the dispatches it names, whatever the driver. On the Codex
+dedicated route the session is the parent of the orchestrator: it dispatches
+only that orchestrator, never an execution role, and so stays free for the
+operator while a round runs. Its steering is a stop request or a drafted
+amendment, applied at a stopped boundary.
 
 ### Symbol maps and plans
 
@@ -522,13 +581,22 @@ repeats an earlier unaccepted one is marked `repeats: <report n>/<finding>`.
 After `request-changes` the planner refreshes the plan, given the gate's latest
 report, and the gate reviews it again. The gate has its own stall count over
 consecutive reviews; when it stalls the task is `blocked`, and a decision
-returns it to `planned` with the gate held again, never skipped.
+returns it to `planned` with the gate held again, never skipped. If four
+reviews pass with no stall and none approves, the operator is asked whether to
+go on, run the gated step by hand or stop.
+
+Every gate review, not only a design gate, carries the accepted points and the
+`repeats:` marks forward. A script, driver or kit reaches its gate only with
+stub tests its author has run, named in the request with the command and the
+result. After the fourth review of one gate that does not approve, its owner
+asks the operator.
 
 ### When the operator is needed
 
 Some decisions are the operator's: a reviewer's open question, a planner's
 objection, a task that keeps failing review, a design gate that stalls (for
-which the decider may only amend the task entry or stop). By default the run stops and
+which the decider may only amend the task entry or stop), a gate whose fourth
+review does not approve (which the decider never answers). By default the run stops and
 the session asks. The operator can instead ask for an **autonomous** run.
 Then a decider agent takes those decisions, up to an allowed number per
 run, and writes each one down with its reasoning for the operator to read
@@ -581,7 +649,8 @@ Workflow mode is used only when the session has the Workflow tool and
 and says so. The instructions specify the same packets, agents and task
 records for both modes, and a run begun in one mode can be continued in the
 other from the records. Workflow mode is Claude-only; Codex is limited to the
-intended minimal skill-mode profile. The Claude scenarios for both modes, the
+intended minimal skill-mode profile, which with `driver: orchestrator` runs by
+the dedicated route on its verified surface. The Claude scenarios for both modes, the
 continuation between them and the fall-back have passed in the checks of the
 tasks that own them.
 
@@ -590,9 +659,12 @@ tasks that own them.
 - **No engine, database or compiled format.** When a step would have been
   safer, faster or simpler with one, the gap is written down with the
   evidence for it. Nothing is built until that record justifies it.
-- **One scoped exception.** The digest helper of process introspection is the
-  one shipped script besides the workflow script. It is recorded as a gap with
-  its reason, and it only reads logs and writes redacted digests to scratch.
+- **Two scoped exceptions.** The digest helper of process introspection and
+  the watchdog for long shell steps are the shipped scripts besides the
+  workflow script. The digest helper is recorded as a gap with its reason, and
+  it only reads logs and writes redacted digests to scratch. The watchdog
+  starts a step, kills only by its declared kind's rules, and writes only a
+  heartbeat file to scratch.
 - **No claims or leases.** One run works a project at a time, though that
   run may code several tasks in parallel.
 - **No issue tracker sync.** A tracker key can name a project, and that is

@@ -53,7 +53,10 @@ can record the step as incomplete. The packet holds no invocation identity.
 - Do not open the project's spec files. The packet quotes every section you
   need. Read the working tree as far as you need to do the task.
 - You may run the packet's command checks to test your work. Checks are run
-  independently, so never put a check result in your report.
+  independently, so never put a check result in your report. Run a shell step
+  that may last longer than a few minutes through the watchdog, with its kind
+  declared, as `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps",
+  says (TS-9.10); the heartbeat file it writes is the script's, not yours.
 
 ## When the map is wrong or incomplete
 

@@ -14,9 +14,9 @@ it before the affected action.
 
 If a file you read, this skill included, comes back truncated, read the rest in ranges until you have read it whole, and act on no part before that. The run's stops are in section 3, "Opening checks", and section 5, "When the run needs the operator, or reaches a stop point", and a refusal of the opening checks writes nothing.
 
-Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35, PRD-R50 and PRD-N6;
+Provenance: implements PRD-R16, PRD-R18, PRD-R19, PRD-R23, PRD-R26, PRD-R27, PRD-R28, PRD-R31, PRD-R32, PRD-R33, PRD-R34, PRD-R35, PRD-R50, PRD-R51, PRD-R52 and PRD-N6;
 TS-3.2, TS-4.2, TS-4.5, TS-4.6, TS-4.8, TS-6.3, TS-7.2, TS-7.3, TS-7.6, TS-7.7, TS-7.8, TS-23.15, TS-24.8, TS-24.9, TS-12, TS-19.11, TS-26.5, TS-8.6 to TS-8.8,
-TS-8.10 to TS-8.15, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-9.7, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-17.13, TS-18.5 to TS-18.7, TS-19.1 to TS-19.4, TS-19.12, TS-19.13,
+TS-8.10 to TS-8.15, TS-9.1, TS-9.2, TS-9.3, TS-9.4, TS-9.5, TS-9.7, TS-9.9, TS-24.10, TS-17.2, TS-17.4, TS-17.5, TS-17.6, TS-17.7, TS-17.8, TS-17.10, TS-17.11, TS-17.13, TS-18.5 to TS-18.7, TS-19.1 to TS-19.4, TS-19.12, TS-19.13,
 TS-11.4, TS-27.1, TS-19.5 to TS-19.7, TS-19.9, TS-20.1 to TS-20.10, TS-21.6, TS-21.1, TS-21.2, TS-21.5, TS-7.9 and TS-23 (TS-23.16); layout
 entry LAY-1.3.5.
 
@@ -28,10 +28,10 @@ a step names a reference, read that file in full and follow it exactly.
 
 - **Only these means.** Use file reads and writes, shell commands, and
   dispatching a subagent with a prompt and, when the profile gives them, a
-  model and effort. Use nothing else: no other skill invocation, no
-  background task, no task-list or planning tool. A workflow is used only
+  model and effort. Use nothing else: no other skill invocation, never ask for a
+  background task (the one exception is the dedicated orchestrator's dispatch on Codex, as TS-24.10 and `loop.md`, "The dedicated route", say; a dispatch the host makes asynchronous, as every Agent dispatch is on Claude Code's interactive CLI (`hosts.md`, "Waiting"), breaks no rule and is awaited as `lifecycle.md`, "Waiting", says; TS-9.5), no task-list or planning tool. A workflow is used only
   for workflow mode as described below. To ask the
-  operator something, end your reply with the question and wait.
+  operator something, end your reply with the question and wait. A shell step of the run that may last longer than a few minutes, a check or live work included, runs through the watchdog, and the heartbeat files are read at each wake, as `hosts.md` and `lifecycle.md`, "Long shell steps", say (TS-9.10).
 - **Where you write.** Write only inside the project directory and the
   working tree. Never edit the settings file or a profile.
 - **Git.** Never push, merge, rebase, or remove a branch or a worktree. The
@@ -70,7 +70,7 @@ From the operator's words take:
   stopped", with no task named, asks for every task in flight; if none is
   in flight, it asks for the next task. "The next task" on a project with a
   task in flight is the first of those in file order, not a new one.
-- **A stop instruction**, if any. It takes one of three forms:
+- **A stop instruction**, if any (one given after a dedicated round started is a stop request, appended to `reviews/stop-request.md` as `loop.md`, "The dedicated route", says). It takes one of three forms:
   - "stop after `<step>` of `<task>`" ("run T-003 and stop after the
     worker-done step"). `<step>` is a step name of the task record. Plain
     words name the step they describe: "the worker" is `worker-done`,
@@ -166,9 +166,11 @@ TS-17.11).
   Nothing was run." Mark any unavailable provenance as unresolved. Do not
   repair the file, substitute another profile, or run with part of it.
 
-Codex supports only the serial minimal skill-mode loop; reject workflow mode,
-autonomy, ladders and richer profiles before dispatch. Do not use a fallback
-to make an unsupported Codex request appear supported.
+Codex supports only the serial minimal skill-mode loop; reject workflow mode, autonomy, ladders and richer profiles before dispatch.
+`driver: session` keeps the rules of TS-24.3. A version-2 `driver: orchestrator` profile with that topology takes the dedicated route (TS-24.10): read the surface and codex-cli version as `hosts.md`, "Dedicated orchestrator route", says, and run `codex features list`. Refuse an unverified surface or a version below the recorded minimum, and refuse a version-1 Codex profile with `driver: orchestrator`.
+The refusal names the surface, version and feature state found and the opt-out `driver: session`, for example: "The dedicated orchestrator route is not verified on this surface: `<originator>`, `<source>`, codex-cli `<version>`, features `<state>`. Nothing was run. A profile with `driver: session` is the opt-out." Like every refusal of the opening checks it writes nothing (TS-9.6). An Astra parent may open the round; refuse before dispatch an Astra `driver_execution` binding or execution role pin. Do not use a fallback to `driver: session` or a parent-run round, or any fallback, to make an unsupported Codex request appear supported.
+
+On Claude Code, in skill mode, a profile with `driver: orchestrator` is refused on the interactive CLI until a later amendment verifies how an orchestrator waits there (TS-9.6, TS-9.9): run `printenv CLAUDE_CODE_ENTRYPOINT` as its own command; when it prints `cli`, at any version, refuse with exactly this sentence on that line: "Under `driver: orchestrator` the orchestrator cannot wait for its dispatches on Claude Code's interactive CLI (`CLAUDE_CODE_ENTRYPOINT` is `cli`), where no dispatch blocks. Nothing was run. A user or project profile with `driver: session` runs on this surface." It writes nothing; it refuses on no other value (unset, `sdk-cli` or another runs as before) and never in workflow mode. This is the one place the refusal is defined.
 
 For PRD-R49 and TS-26, a driver invokes no skill (TS-26.5). When it makes a
 relevant discovery or receives a change request during a run, it records it in
@@ -388,6 +390,8 @@ path, digest, version, host, selected bindings and their source paths. Pass the 
     `reviews/cleanup-<run-id>-<sequence>.md` ownership entry for it, and after
     it returns a supplement with its outcome, never an edit, as the lifecycle
     reference's "Record the outcome" says (TS-19.11).
+
+    On the dedicated route follow `loop.md`, "The dedicated route". Before the first orchestrator, reconcile an open orchestrator entry and close stale stop requests. Before each dispatch, write the `reviews/run-status.md` entry naming the orchestrator's invocation, the time, the run and the task IDs. Dispatch in the background as the host's form says, read and record the child version as `hosts.md` says (a version other than `v2` stops the orchestrator by a stop request, never an interrupt), give the pre-yield report and end the turn. On the next turn reconcile before any successor (an entry whose orchestrator the host does not list live and whose last turn has no terminal event needs the operator's confirmation, TS-24.5), and while a stop request is open dispatch no successor.
 
     Dispatch the orchestrator and nothing else yourself; it dispatches the
     planner, mapper, worker and reviewers. A log line of a step the

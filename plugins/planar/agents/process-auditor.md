@@ -50,7 +50,10 @@ looks like a failure, kept longer).
   retry, again, stall, blocked, question, refus, sorry, waiting, background,
   timeout, permission), and read only targeted parts.
 - Where a digest is ambiguous, read the raw log in short slices (`grep -n`,
-  `sed -n`), never whole.
+  `sed -n`), never whole. Run a shell step that may last longer than a few
+  minutes through the watchdog, with its kind declared, as
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+  (TS-9.10); the heartbeat file it writes is the script's, not yours.
 - Look for: briefing failures (missing or stale context, contradictory
   rules); contract violations (writes outside a role, edited records, steps
   out of order, unverified claims); waits and stalls; rework loops; tool

@@ -51,7 +51,10 @@ to a general-purpose agent or another role's binding (TS-17.12).
   the forms in `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times
   (TS-7.9)"), never typed into `Write` and never from a local `date`. That
   command writes the one report file and nothing else. Do your counting with
-  shell commands, not by eye.
+  shell commands, not by eye. Run a shell step that may last longer than a few
+  minutes through the watchdog, with its kind declared, as
+  `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+  (TS-9.10); the heartbeat file it writes is the script's, not yours.
 - Do not go beyond the evidence. Mark each inference as `*Inference:*`.
 
 ## Report

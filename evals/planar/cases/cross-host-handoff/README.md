@@ -268,3 +268,44 @@ handoff-precision edits of T-067 to `references/hosts.md`, `references/packets.m
 profile (the `gpt-6.2-sol` pins), with its hash in `fixture-manifest.json`. The retained rows
 stay bound to the earlier freeze, `4b39ceeb...`, and no live row is yet bound to the new
 freeze.
+
+It was refrozen again on 2026-11-30 (TS-25.9) by T-072, over the plugin bytes of its commit
+(base `a69f235` plus T-072's change), after the commits of T-071 and T-074 left the 2026-11-26
+freeze stale. The inventory `sha256` is
+`2812f209af7a12865a025084c4fee7ec6df46017c18087efec89f22d43d57da7`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
+earlier freezes, and no live row is bound to this one.
+
+It was refrozen again on 2026-11-30 (TS-25.9) by T-076, over the plugin bytes of its commit
+(base `98a39da` plus T-076's change to `references/hosts.md`), after the correction of the
+verified Codex surface left T-072's freeze stale. The inventory `sha256` is
+`0864030518d43f73e93ce0af92dcab5cd653719af8de5e63114099452c693e2c`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
+earlier freezes, and no live row is bound to this one.
+
+It was refrozen again on 2026-12-01 (TS-25.9) by T-079, over the plugin bytes of its commit
+(base `290268b` plus T-079's change), after the watchdog script and its rule left T-076's
+freeze stale. The inventory `sha256` is
+`5077fba95c7af82f00ee29afdefab1d6049e330deee6f369c7d17f69b69bbbd4`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. The retained rows stay bound to their
+earlier freezes, and no live row is bound to this one.
+
+It was refrozen again on 2026-12-01 (TS-25.9) by T-080, over the plugin bytes of its commit
+(base `1a000ef` plus T-080's changes to `agents/gate-reviewer.md` and `references/loop.md`),
+after the script-gate rules left T-079's freeze stale. The inventory `sha256` is
+`61ffe7f298057c027260a1c9de128b8afa8a50a6a1602a8ab1a9e0bf45b55551`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.
+
+It was refrozen again on 2026-12-01 (TS-25.9) by T-081, over the plugin bytes of its commit
+(base `6657467` plus T-081's changes to `scripts/watchdog.py`, `references/hosts.md` and
+`skills/introspect/SKILL.md`), after the watchdog's process-tree change left T-080's freeze
+stale. The inventory `sha256` is
+`f2efb593b3701829263fe4b3db61a6c752416684a8384e42b7879aaddaa114cd`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.
+
+It was refrozen again on 2026-12-02 (TS-25.9), over the plugin bytes of its commit (base
+`fbedfb9` plus the change to `references/conventions.md` that makes the spec check evidence
+commands compare through pipes and digests instead of temporary files removed with `rm`),
+after that change left T-081's freeze stale. The inventory `sha256` is
+`6f49d97c8a04cff2e2f459e02f2686cd4035992c8d21fe27960df10334d69c85`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.

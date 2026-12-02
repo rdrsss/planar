@@ -127,12 +127,30 @@ and preserved the change, worker history and approval state. A separate
 read-only session read the complete selected packet, confirmed the retained
 check applied and identified review as the next stage.
 
-Automatic Codex skill activation, complete plaintext role-prompt delivery, both
-cross-host handoff directions, the evaluation experiments and an acceptance run
+Four bounded cross-host handoff rows passed in the evaluation harness, with
+deliberate stops and controlled crashes in both directions. Automatic Codex
+skill activation, complete plaintext role-prompt delivery and an acceptance run
 of the final checks over all tasks remain pending. Richer Codex profiles,
-autonomy and workflow mode remain deferred for Codex. See
+autonomy and workflow mode remain deferred for Codex.
+
+On Codex, a `driver: orchestrator` profile with the minimal topology runs its
+rounds through a dedicated orchestrator, so the chat stays free for the
+operator while a round runs. This is built on the verified surface only: the
+terminal Codex app (`codex` in a terminal, codex-tui) attached to the shared
+Codex app-server daemon, codex-cli 0.172.0 or newer, with v2 child agents.
+Steering is a stop request or a drafted amendment, applied at a stopped
+boundary. Other surfaces are refused, including a standalone terminal `codex`,
+and `driver: session` is the opt-out. The route's own acceptance is its live checks, still pending; the
+shipped `minimal` profile stays session driven. See
 the [evaluation notes](evals/planar/README.md#case-and-experiment-status)
 and [host contract](plugins/planar/references/hosts.md) for scope and limits.
+
+On Claude Code the dedicated route is off. The interactive CLI returns from
+every subagent dispatch at once, so the
+[run skill](plugins/planar/skills/run/SKILL.md) refuses a skill-mode run whose
+profile sets `driver: orchestrator` (the shipped `basic` and `basic-parallel`
+included) until a later amendment verifies how an orchestrator waits there. A
+`driver: session` profile, such as the shipped `minimal`, runs.
 
 See [architecture](docs/architecture.md) and [methodology](docs/methodology.md)
 for the components and workflow.
@@ -163,16 +181,18 @@ the launcher's one-use review file, which the gate reviewer's report does not
 write or replace. New jobs and consumed-review records default to
 that project’s `scratch/scratch-evals`; set `EVALS_OUTPUT_ROOT` to choose an
 explicit owned output root. Place the review file under the
-selected root and use that same root for manual recovery. See the
+selected project's `reviews/` directory and use the original output root for
+manual recovery. See the [evaluation guide](docs/evals/README.md) for the harness,
+case coverage and measurement definitions, and the
 [evaluation workspace](evals/README.md) and [Planar evaluation notes](evals/planar/README.md)
 for gate preparation, recovery and diagnostic limits. These diagnostics do not
 establish full acceptance.
 
 Experimental schema-2 comparisons use the separate
 [experiment CLI](evals/planar/README.md#experimental-schema-2-execution), with
-image preparation, exact reservations and independent one-use gates. Its
-source and model-free controls are reviewed; a gated native schema-2 run
-remains unproven. The Make case targets do not substitute for that workflow.
+image preparation, exact reservations and independent one-use gates. A bounded
+live Codex comparison passed two trials per package variant. The experiment CLI
+owns this workflow, including reconciliation and reporting.
 
 ## Acknowledgement
 

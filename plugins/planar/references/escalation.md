@@ -87,14 +87,24 @@ does this itself and then continues the rounds from step 1. A task-entry amendme
    an `after` or title change.
 2. It dispatches the profile's `spec_check` agent on its resolved binding,
    with the project directory and the next check number, one more than the
-   highest `reviews/spec-check-<n>.md`.
-3. On `pass` it seals the change as an amendment with `who: decider D-<n>`
+   highest `reviews/spec-check-<n>.md`. The agent writes the report and its
+   script `reviews/spec-check-<n>-script.<ext>` (LAY-3.9, LAY-3.31).
+3. On `pass` it first checks the retained evidence as the `check` skill does
+   (TS-11.5): from the project directory, with `n` set, it runs the comparison
+   command and then the re-run command of
+   `${CLAUDE_PLUGIN_ROOT}/references/conventions.md` ("Spec check evidence"),
+   after the check and before sealing. The amendment leaves `ids.md`
+   untouched, so the re-run sees the checker's inputs. Only when both exit 0
+   does it seal the change as an amendment with `who: decider D-<n>`
    (`${CLAUDE_PLUGIN_ROOT}/references/project.md`, "Amending an approved spec
    set"), rewrites the digests, appends the change-log entry to `context.md`
    (with the time, as that reference's "`context.md`" says) and, when
    replication is on, replicates.
-4. On `fail` it leaves the change unsealed and sets the task `blocked`, so the
-   run stops at the next digest comparison.
+4. On `fail`, or on an evidence gap (a report that names no script file, a
+   missing file, a script that differs from the saved file, or a differing
+   re-run), which counts as a `fail`, it leaves the change unsealed and sets
+   the task `blocked`, so the run stops at the next digest comparison
+   (TS-21.6).
 
 The amendment adds no ID, so `ids.md` is not touched and the spec set's check
 status is unchanged. The run continues on the decision, unless it is to stop

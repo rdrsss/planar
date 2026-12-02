@@ -37,6 +37,23 @@ binaries, migrations or Lua compile step into this repository.
 - Keep this repository free of machine-specific paths, credentials and
   personal details.
 
+## Documentation
+
+- Update affected documentation in the same change as behavior, interfaces,
+  commands, configuration, or test coverage. For eval changes, check
+  [docs/evals/](docs/evals/README.md) when a case, launch path, verifier,
+  evidence format, or reported metric changes.
+- Write for someone new to the area. Lead with the purpose, define unfamiliar
+  terms, and use concrete examples. Use Mermaid when a workflow or ownership
+  boundary is easier to follow as a diagram. Link to the relevant source and
+  keep examples and diagrams aligned with it.
+- Distinguish current behavior, planned work, and historical results. For
+  eval claims, name the evidence and the scope it supports. Preserve frozen
+  case inputs and historical results through the existing evidence workflow.
+- Before finishing, check changed links, commands, diagrams, and claims
+  against the files they describe. Keep one detailed explanation in `docs/`
+  and link to it from the relevant entry points.
+
 ## Development commands
 
 Run `make` or `make help` from the repository root or worktree holding the
@@ -51,7 +68,8 @@ for locked dependencies, `make evals-test` or `make evals` for model-free tests,
 and `make evals-plan` for preflight (set `EVALS_PROJECT_DIR` to the selected
 project and override `CASE` when needed). Live `make evals-run` requires the
 same project selection, explicit authorization and a matching existing review
-gate; preserve the gate and recovery checks. See [evaluation guidance](evals/README.md)
+gate; preserve the gate and recovery checks. See the [evaluation guide](docs/evals/README.md)
+for the harness and measurements, and the [evaluation workspace](evals/README.md)
 for output roots, gate preparation and recovery. Keep secrets and ignored
 outputs out of commits and preserve the engine-free design.
 

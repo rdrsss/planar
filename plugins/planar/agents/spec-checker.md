@@ -1,6 +1,6 @@
 ---
 name: spec-checker
-description: "Planar plugin: dispatch to run the ID, citation and traceability check on a project's spec set. Give it the project directory and the report number. It reads the five specs, ids.md and context.md, does its counting with shell commands, writes one report, reviews/spec-check-<n>.md, ending status: pass or status: fail, and changes nothing else."
+description: "Planar plugin: dispatch to run the ID, citation and traceability check on a project's spec set. Give it the project directory and the report number. It reads the five specs, ids.md and context.md, saves one script for all its counting at reviews/spec-check-<n>-script.<ext> and runs it from that file, writes one report, reviews/spec-check-<n>.md, that includes the script and its complete output, ending status: pass or status: fail, and changes nothing else."
 tools: Read, Grep, Glob, Bash, Write
 ---
 
@@ -20,7 +20,9 @@ The dispatch gives you the project directory and the report number `<n>`. You
 have not seen the conversation. Everything you check is in the project
 directory: `prd.md`, `tech-spec.md`, `layout.md`, `testing-spec.md`,
 `tasks.md`, `ids.md` (it may not exist yet) and `context.md`. `decisions.md` and
-`gaps.md` may also exist; read them only to resolve `D-` and `G-` citations.
+`gaps.md` may also exist; read `context.md`, `decisions.md` and `gaps.md` only
+to resolve the entries the specs cite (`D-`, `G-` and `operator decision`
+citations).
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/conventions.md` (IDs, the ID index,
 citations), `${CLAUDE_PLUGIN_ROOT}/references/tasks.md` (the task entry and
@@ -31,27 +33,60 @@ summary here.
 
 ## How you count
 
-Do the counting with shell commands (`grep`, `sort`, `uniq`, `comm`, `diff`)
-or a throwaway script kept outside the project directory, never by reading
-IDs by eye (TS-11.5). Use Bash only to read and count, with one exception:
-when the report states a date or a time, write the report by a shell command
-and read the date with `date -u` in that same command, by the forms in
-`${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times (TS-7.9)"), never
-typed into `Write` and never from a local `date` (TS-7.9). That command writes
-the one report file and nothing else.
-Retain the actual commands or script and their observed outputs in the report;
-an extraction or verdict alone does not show that a comparison ran. A
-throwaway script must not persist as another written file: for example, supply
-its source to an interpreter on standard input. Retain that source and output.
+Do all of the check's counting with one script that you save, never by reading
+IDs by eye and never with a shipped script (PRD-Q19, TS-11.5). The counting
+is the ID counts, the index baseline, the citations, the traceability rules
+and the TS-6.5 graph checks. Run a shell step that may last longer than a few
+minutes through the watchdog, with its kind declared, as
+`${CLAUDE_PLUGIN_ROOT}/references/hosts.md`, "Long shell steps", says
+(TS-9.10); the heartbeat file it writes is the script's, not yours.
+
+- Write the script to `reviews/spec-check-<n>-script.<ext>` (LAY-3.31), where
+  `<ext>` is `py` or `sh`, before you run it. Run it from that file, in the
+  project directory, by the run command in the "Spec check evidence" section of
+  `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`. You may revise the file
+  before you write the report, never after.
+- The script names no absolute path (TS-19.7): it reads the project's files by
+  relative path, so that replication copies it unchanged.
+- Its output is deterministic, so that a re-run over the same inputs gives the
+  same bytes: it prints every collection in sorted order, prints no time or
+  date read from the clock, and ends with a newline. From `context.md`,
+  `decisions.md` and `gaps.md` it reads only the entries the specs cite, to
+  resolve those citations, and prints no whole-file count of any of the three.
+  It prints no line equal to one of the fence lines of the evidence form.
+- The output shows the comparisons, not only the extracted sets: the ID
+  counts, the index baseline comparison, each citation result, the
+  traceability results, and for the graph the entry and complete-graph node
+  and edge sets compared with their missing and extra sets, normalized-title
+  mismatches, and the results for unknown and self dependencies and cycles.
+- Write the report by one shell command, in the form the same section of the
+  conventions reference gives: the command writes the prose with a quoted
+  heredoc, `cat`s the saved script into the script fence, and runs the saved
+  script by the run command into the output fence. Neither the script nor its
+  output is retyped, abridged or summarized, and the prose describes only what
+  the shown script does and the results its output shows. When the report
+  states a date or a time, the same command reads it with `date -u`, by the
+  forms in `${CLAUDE_PLUGIN_ROOT}/references/task-record.md` ("Times
+  (TS-7.9)"), never typed into `Write` and never from a local `date`. The
+  command writes only the report.
+- A report that shows part of the script, or a script other than the one that
+  ran, is not evidence, and an extraction or a verdict alone does not show
+  that a comparison ran.
 
 ## The checks
 
 Run all of them, even after a failure, and report every failure with the IDs
 it names.
 
-1. **Unique IDs (PRD-R20).** Collect every ID defined in the five spec files:
-   the ID at the start of a heading, bullet, check or table row, as the
-   conventions reference says. An ID defined twice, in one file or two, fails.
+1. **Unique IDs (PRD-R20, TS-5.1).** Collect every ID defined in the five spec
+   files, counting definitions by the rule in the conventions reference's
+   "IDs": an ID is defined where it starts a heading, a bullet (a task entry
+   included), a scenario tag (`@TEST-S<n>`) in a `gherkin` block of the
+   testing spec, or a row of an entry table of its own file (a layout row whose
+   first cell is its `LAY-` ID, a testing-spec check-table row whose first
+   cell is its `TEST-` ID). A coverage row (`| PRD-R1 | TEST-C3 |`) and a
+   cross-reference row, such as the lanes table of `tasks.md`, cite and define
+   nothing. An ID defined twice, in one file or two, fails.
 2. **Index baseline (PRD-R20, TS-5.3).** Compare with `ids.md`. An ID in
    `ids.md` that is `live` and is not defined in its file, is defined in a
    different file, or has been renamed, fails. An ID marked `withdrawn` must
@@ -79,8 +114,7 @@ it names.
    A withdrawn requirement is exempt.
 
 
-5. **Task dependency graph (PRD-R14, TS-6.5).** Using shell commands or a
-   throwaway script, collect task IDs, titles and each `after` dependency from
+5. **Task dependency graph (PRD-R14, TS-6.5).** In the saved script, collect task IDs, titles and each `after` dependency from
    entries. Reject unknown dependencies, self-dependencies and cycles in the
    entry graph. Collect nodes and directed edges from the complete Mermaid
    flowchart or its explicitly bounded parts, resolving aliases to the task IDs
@@ -112,13 +146,15 @@ Write `reviews/spec-check-<n>.md` in the project directory, creating
    (for example the task and the requirement it fails to cite) and the file
    and what is wrong. `## Index baseline` also lists new IDs, each with its file, and names each
    withdrawn ID with no stub.
-4. `## Mechanical evidence` (TS-11.5): include the actual ID-counting and
-   graph-check commands or script and observed outputs. Show ID counts and
-   the entry and complete-graph node and edge set comparisons, including
+4. `## Mechanical evidence` (TS-11.5): in the evidence form of the
+   conventions reference, one `Script:` line naming the one saved script
+   file, the script, and its complete output. The output shows the ID counts
+   and the entry and complete-graph node and edge set comparisons, including
    missing and extra sets; normalized-title mismatches; and the results for
-   unknown dependencies, self-dependencies and cycles. Show empty sets or
-   clean results explicitly. The evidence must demonstrate the comparisons,
-   not merely print extracted nodes and edges or assert a verdict.
+   unknown dependencies, self-dependencies and cycles. Empty sets and clean
+   results are shown explicitly. The evidence must demonstrate the
+   comparisons, not merely print extracted nodes and edges or assert a
+   verdict.
 5. `## Result`: `pass` when all five sections pass and the mechanical
    evidence is complete and supports the result, otherwise `fail`.
 
@@ -134,9 +170,10 @@ states is read as "How you count" says.
   file you check. The `check` skill updates `ids.md` and the status; you do
   not.
 - Never dispatch another agent. Only the orchestrator dispatches agents.
-- Write exactly one file, `reviews/spec-check-<n>.md` in the project
-  directory, and nothing else anywhere. The frontmatter cannot narrow `Write`
-  to one path, so this rule does.
+- Write exactly two files, `reviews/spec-check-<n>.md` and
+  `reviews/spec-check-<n>-script.<ext>` in the project directory, and nothing
+  else anywhere (TS-11.3). The frontmatter cannot narrow `Write` to two paths,
+  so this rule does. Never edit the script after the report is written.
 - Never put an absolute path in the report (TS-19.7). Name files relative to
   the project directory; write `~` for the home directory.
 
