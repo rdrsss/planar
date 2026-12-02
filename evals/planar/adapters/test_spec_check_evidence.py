@@ -155,6 +155,20 @@ class EvidenceCommands(unittest.TestCase):
         fx.rerun()
         self.assertEqual(before, sorted(p.name for p in fx.root.rglob('*')))
 
+    def test_commands_remove_nothing_and_write_no_temporary_file(self):
+        # Claude Code asks a person before any `sh -c` script that runs rm,
+        # even under bypassPermissions, so a command with rm stops an
+        # unattended check. The commands compare through pipes instead.
+        for name in ('comparison-command', 'rerun-command'):
+            for word in ('rm', 'mktemp', 'trap'):
+                self.assertIsNone(re.search(r'(^|[\s;&|(])%s\b' % word, self.parts[name]),
+                                  '%s uses %s' % (name, word))
+        fx = self.fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(sh(self.parts['comparison-command'], fx.root, n='1', TMPDIR=tmp), 0)
+            self.assertEqual(sh(self.parts['rerun-command'], fx.root, n='1', TMPDIR=tmp), 0)
+            self.assertEqual(os.listdir(tmp), [])
+
     def test_changed_embedded_script_fails_the_comparison(self):
         lines = SCRIPT.split('\n')
         cases = {
