@@ -357,8 +357,10 @@ concurrency and file ownership determine each round.
 Sessions can stop at any step, including after a usage limit, cancellation,
 crash, connectivity failure or deliberate stop. Before a replacement run,
 the operator confirms the previous driver and all its children have stopped;
-an explicit confirmation already given is sufficient. Without it, the driver
-dispatches nothing and asks once. A parent reaching its limit alone does not
+an explicit confirmation already given is sufficient, but a bare "continue"
+is not one. Without it, the driver dispatches and writes nothing and asks
+once. If the records change before its first write, the previous driver is
+still running, and it stops. A parent reaching its limit alone does not
 establish that its children stopped.
 
 A fresh session can continue with the project location and request. It reads

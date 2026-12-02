@@ -298,8 +298,8 @@ path, digest, version, host, selected bindings and their source paths. Pass the 
    `${CLAUDE_PLUGIN_ROOT}/references/conventions.md`.
 
    Before reconciliation or dispatch on a continuation, follow the interrupted run and host handoff protocol in
-   `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`. Dispatch nothing until the prior driver and children are confirmed
-   stopped. Check unattributed changes in the working tree in use and put them to the operator before anything is written; the run heading
+   `${CLAUDE_PLUGIN_ROOT}/references/hosts.md`. Dispatch and write nothing until the operator states that the prior
+   driver and children stopped; a bare request to continue is not that statement. Check unattributed changes in the working tree in use and put them to the operator before anything is written; the run heading
    waits for this verification and a stop writes none. Explain the recovered boundary and blockers before dispatch.
    Never rely on a prior conversation or source-host model access (PRD-R41, TS-24.5).
 
