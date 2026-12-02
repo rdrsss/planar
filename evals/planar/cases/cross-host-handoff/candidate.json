@@ -83,7 +83,7 @@
     },
     {
       "path": "references/conventions.md",
-      "sha256": "014d1d25d3bdb5301d2c270f0b12c23d39e9cef4fce82db6fc898ddcaf588c2e"
+      "sha256": "e487b618821dc94258e84efd1e95c16ee06c1ae2fb26ab9a220464db5a487efc"
     },
     {
       "path": "references/escalation.md",
@@ -186,5 +186,5 @@
       "sha256": "fcdd69baa2f2262e5d5ebe2736108b860abe6018c39b807553a0059e1810f8a6"
     }
   ],
-  "sha256": "f2efb593b3701829263fe4b3db61a6c752416684a8384e42b7879aaddaa114cd"
+  "sha256": "6f49d97c8a04cff2e2f459e02f2686cd4035992c8d21fe27960df10334d69c85"
 }

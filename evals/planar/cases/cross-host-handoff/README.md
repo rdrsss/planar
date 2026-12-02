@@ -302,3 +302,10 @@ It was refrozen again on 2026-12-01 (TS-25.9) by T-081, over the plugin bytes of
 stale. The inventory `sha256` is
 `f2efb593b3701829263fe4b3db61a6c752416684a8384e42b7879aaddaa114cd`. The fixture profile and its
 manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.
+
+It was refrozen again on 2026-12-02 (TS-25.9), over the plugin bytes of its commit (base
+`fbedfb9` plus the change to `references/conventions.md` that makes the spec check evidence
+commands compare through pipes and digests instead of temporary files removed with `rm`),
+after that change left T-081's freeze stale. The inventory `sha256` is
+`6f49d97c8a04cff2e2f459e02f2686cd4035992c8d21fe27960df10334d69c85`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.

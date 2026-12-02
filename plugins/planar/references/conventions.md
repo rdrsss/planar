@@ -184,40 +184,49 @@ Script: `reviews/spec-check-<n>-script.<ext>`
 case "$s" in *.py) python3 -I "$s" 2>&1 ;; *.sh) sh "$s" 2>&1 ;; *) echo "no run command for $s" >&2; exit 2 ;; esac
 # part: comparison-command
 r=reviews/spec-check-$n.md
-t=$(mktemp -d "${TMPDIR:-/tmp}/spec-check.XXXXXX") || exit 2
-trap 'rm -rf "$t"' EXIT
-: > "$t/names"; : > "$t/script"; : > "$t/output"
-awk -v t="$t" '
+awk '
   f == "" && $0 == "~~~~~ script" { f = "script"; k++; next }
   f == "" && $0 == "~~~~~ output" { f = "output"; next }
   f != "" && $0 == "~~~~~" { f = ""; next }
-  f == "" && /^Script: `.*`$/ { print > (t "/names"); next }
-  f == "script" { print > (t "/script") }
-  f == "output" { print > (t "/output") }
-  END { exit (k == 1 ? 0 : 1) }
+  f == "" && /^Script: `.*`$/ { m++ }
+  END { exit (k == 1 && m == 1 ? 0 : 1) }
 ' "$r" || exit 1
-[ "$(wc -l < "$t/names" | tr -d ' ')" = 1 ] || exit 1
-s=$(sed -e 's/^Script: `//' -e 's/`$//' "$t/names")
+s=$(awk '
+  f == "" && ($0 == "~~~~~ script" || $0 == "~~~~~ output") { f = 1; next }
+  f != "" && $0 == "~~~~~" { f = ""; next }
+  f == "" && /^Script: `.*`$/ { print substr($0, 10, length($0) - 10) }
+' "$r")
 case "$s" in reviews/spec-check-"$n"-script.*/*) exit 1 ;; reviews/spec-check-"$n"-script.?*) ;; *) exit 1 ;; esac
 [ -f "$s" ] || exit 1
-cmp -s "$t/script" "$s"
-# part: rerun-command
-r=reviews/spec-check-$n.md
-t=$(mktemp -d "${TMPDIR:-/tmp}/spec-check.XXXXXX") || exit 2
-trap 'rm -rf "$t"' EXIT
-: > "$t/names"; : > "$t/output"
-awk -v t="$t" '
+awk '
   f == "" && $0 == "~~~~~ script" { f = "script"; next }
   f == "" && $0 == "~~~~~ output" { f = "output"; next }
   f != "" && $0 == "~~~~~" { f = ""; next }
-  f == "" && /^Script: `.*`$/ { print > (t "/names"); next }
-  f == "output" { print > (t "/output") }
+  f == "script" { print }
+' "$r" | cmp -s - "$s"
+# part: rerun-command
+r=reviews/spec-check-$n.md
+awk '
+  f == "" && ($0 == "~~~~~ script" || $0 == "~~~~~ output") { f = 1; next }
+  f != "" && $0 == "~~~~~" { f = ""; next }
+  f == "" && /^Script: `.*`$/ { m++ }
+  END { exit (m == 1 ? 0 : 1) }
 ' "$r" || exit 1
-[ "$(wc -l < "$t/names" | tr -d ' ')" = 1 ] || exit 1
-s=$(sed -e 's/^Script: `//' -e 's/`$//' "$t/names")
+s=$(awk '
+  f == "" && ($0 == "~~~~~ script" || $0 == "~~~~~ output") { f = 1; next }
+  f != "" && $0 == "~~~~~" { f = ""; next }
+  f == "" && /^Script: `.*`$/ { print substr($0, 10, length($0) - 10) }
+' "$r")
 [ -f "$s" ] || exit 1
-case "$s" in *.py) python3 -I "$s" > "$t/rerun" 2>&1 ;; *.sh) sh "$s" > "$t/rerun" 2>&1 ;; *) exit 2 ;; esac
-cmp -s "$t/output" "$t/rerun"
+d() { if command -v shasum > /dev/null 2>&1; then shasum -a 256; else sha256sum; fi; }
+e=$(awk '
+  f == "" && $0 == "~~~~~ script" { f = "script"; next }
+  f == "" && $0 == "~~~~~ output" { f = "output"; next }
+  f != "" && $0 == "~~~~~" { f = ""; next }
+  f == "output" { print }
+' "$r" | d) || exit 1
+case "$s" in *.py) o=$(python3 -I "$s" 2>&1 | d) ;; *.sh) o=$(sh "$s" 2>&1 | d) ;; *) exit 2 ;; esac
+[ "$e" = "$o" ]
 ```
 
 The evidence form: the `## Mechanical evidence` section of the report opens
@@ -239,8 +248,11 @@ exists, and the text of the script fence is byte-identical to the file. It
 compares the script only. The re-run command extracts the output fence, runs
 the saved script by the run command from the project directory and exits 0
 only when its output is byte-identical to the embedded output, to the byte.
-Both write their temporary files with `mktemp` outside the project directory
-and remove them. A report that names no script file or names two, a missing
+Neither writes a file: the comparison pipes the script fence into `cmp`, and
+the re-run compares the SHA-256 digests of the output fence and of the new
+output (`shasum -a 256` or `sha256sum`, whichever the machine has). Neither
+runs `rm`, because Claude Code asks a person before a shell script that
+removes files, which would stop an unattended check. A report that names no script file or names two, a missing
 file, an embedded script that differs from the file or a differing re-run is
 an evidence gap (TS-11.5). Each driving actor runs the commands at the
 position TS-11.5 gives it.
