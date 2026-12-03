@@ -9,6 +9,11 @@
       "name": "planar",
       "source": "./plugins/planar",
       "description": "Spec-driven development for long-running agent work: skills, agents and Markdown specs, with no engine."
+    },
+    {
+      "name": "conductor",
+      "source": "./plugins/conductor",
+      "description": "Orchestrator of orchestrators for Planar: starts, follows and answers for Planar runs in host sessions through planar-impulsor, with no engine."
     }
   ]
 }
