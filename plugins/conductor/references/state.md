@@ -46,7 +46,9 @@ The live marker. After `format: 1`, it holds:
 
 Below these is an append-only log of `starting`, `started`, `stop requested`,
 `stopped`, arbiter dispatch and turn lines. An arbiter dispatch line reserves
-the decision numbers the arbiter may write.
+the decision numbers the arbiter may write. Only the `/conductor:stop` skill
+appends `stop requested`. The agent logs the turn that the stop message resumed
+as a turn line and never repeats `stop requested`.
 
 ### `orchestrations/<id>.md`
 
@@ -99,7 +101,10 @@ quoted word for word and where it was sent.
 
 ### `findings/triage-<n>.md`
 
-One triage of introspection findings.
+One triage of introspection findings. `<n>` is the `A-<n>` number the triage's
+arbiter dispatch line reserved, so two dispatches never share a triage number.
+The arbiter writes the triage file first and its `A-<n>` or `Q-<n>` entry last,
+so a triage file with no entry is unreviewed (`references/triage.md`).
 
 ## No secrets in state
 
@@ -125,12 +130,12 @@ mode 700 outside the state directory. `<text file>` is `<tmp>` plus a file name.
    mkdir -p "<tmp>" && chmod 700 "<tmp>" && find "<tmp>" -type f -delete
    ```
 
-2. For a timed line, write the time into `<text file>` with `>`, then add the
-   text to it with `cat`. Write the text itself to a separate file with the
-   Write tool first:
+2. For a timed line, which is one line, `<time> <text>`, write the time into
+   `<text file>` with `printf`, with no newline, then add the text to it with
+   `cat`. Write the text itself to a separate file with the Write tool first:
 
    ```sh
-   date -u +%Y-%m-%dT%H:%MZ > "<text file>" && cat "<text file>.body" >> "<text file>" && rm "<text file>.body"
+   printf '%s ' "$(date -u +%Y-%m-%dT%H:%MZ)" > "<text file>" && cat "<text file>.body" >> "<text file>" && rm "<text file>.body"
    ```
 
 3. Redact the file in place. The step loads the patterns from the first fenced

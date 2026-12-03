@@ -56,7 +56,16 @@ through the operator; neither agent edits Planar.
 The triage file starts with `format: 1`, then the time, the reports read and
 the findings in the form above. It is written like any state text: redacted,
 scanned and appended only after the scan passes. The arbiter writes it in the
-same dispatch as its one `A-<n>` or `Q-<n>` entry, and returns that entry's ID.
+same dispatch as its one `A-<n>` or `Q-<n>` entry, the file first and the entry
+last, and returns that entry's ID. When the redaction or the scan fails after
+the file was written, it returns the file's name with the failure, not `none`;
+the conductor puts the failure to the operator and never dispatches that triage
+again. The next triage treats a triage file with no entry as unreviewed and
+reads its findings again.
+
+A finding that is neither a change request nor from an introspection is not
+triaged here: the conductor logs it and puts it to the operator with a proposed
+route from the list above, and routes it only on the operator's word.
 
 ## Follow-through (TS-10.3)
 

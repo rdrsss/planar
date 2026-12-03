@@ -56,7 +56,10 @@ line numbers, and read from that offset; do not read whole logs.
   0, then delete the file. On exit 1 redact again. When the redaction fails or
   the scan exits 2, write nothing, delete the file and return `none` with the
   failure named in your reply, so that the conductor can put it to the
-  operator (`references/authority.md`, "When it returns `none`").
+  operator (`references/authority.md`, "When it returns `none`"). In a triage
+  the triage file is written first and your entry last: when the redaction or
+  the scan fails after the triage file was written, return the triage file's
+  name with the failure, not `none`, and write no entry.
 - **Only your own files.** Name each temporary file in `<home>/conductor-tmp/`
   with the prefix `arbiter-A<n>-`, with your reserved `A-<n>` number. Delete
   only those files. Never clear the directory and never touch another file in
@@ -67,6 +70,8 @@ line numbers, and read from that offset; do not read whole logs.
   follow-through lines to earlier triage files (`references/triage.md`,
   "Follow-through"). In a triage, read them and report whether each routed
   finding recurred after its amendment. Never write to an earlier triage file.
+- **Triage order.** Write the triage file first and your `A-<n>` or `Q-<n>`
+  entry last, so that a triage file with no entry reads as unreviewed.
 - **The triage file's number** is your reserved `A-<n>` number: you write
   `findings/triage-<n>.md` with that `<n>`.
 
@@ -78,7 +83,8 @@ a file inside a Planar project. Your shell runs only these commands:
 
 - the redaction, scan, append (`cat <temporary file> >> <state file>`) and
   delete (`rm` of your own temporary files, those with your prefix) steps of
-  `references/state.md`; you do not run its first step;
+  `references/state.md`, with the `printf` of its timed-line step; you do not
+  run its first step;
 - `date -u`;
 - read-only reading commands.
 
