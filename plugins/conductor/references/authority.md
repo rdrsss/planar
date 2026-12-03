@@ -93,6 +93,11 @@ messages.
   operator has answered (TS-3.8).
 - After a second `none`, the question goes to the operator, with any failure
   either dispatch reported.
+- A triage dispatch writes its triage file first and its entry last. When the
+  redaction or the scan fails after the triage file was written, the arbiter
+  returns the file's name with the failure, not `none`. The conductor puts the
+  failure to the operator and never dispatches that triage again, and the next
+  triage treats a triage file with no entry as unreviewed.
 - A dispatch line with no logged notice, found at the start of a turn because
   the conductor's run ended while it was out, is never dispatched again, since
   the first may still write. The conductor logs it as abandoned and puts the
@@ -116,12 +121,13 @@ commands its shell runs:
 
 - the arbiter writes only the entries and the triage file of TS-9.1, and its
   shell runs only the redaction, scan, append and delete steps of
-  `references/state.md`, `date -u` and read-only reading commands;
+  `references/state.md` (with the `printf` of its timed-line step), `date -u`
+  and read-only reading commands;
 - the conductor agent writes only under the state directory (and its own
   temporary files in `<home>/conductor-tmp/`), and its shell runs only
   `impulsor`, Planar's watchdog, the redaction, scan, append
   (`cat <temporary file> >> <state file>`) and delete (`rm` of its own
-  temporary files) steps, `date -u`, `printenv` and read-only listing and
+  temporary files) steps with the `printf` of the timed-line step, `date -u`, `printenv` and read-only listing and
   reading commands.
 
 These lists are rules the agent files state. Nothing in the host enforces them,

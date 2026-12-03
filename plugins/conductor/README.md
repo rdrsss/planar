@@ -64,8 +64,10 @@ Three skills start, report on and stop the conductor:
 Once started, the conductor runs as a background agent. You talk to it from
 the main chat by sending it a message by its name or ID; a message resumes it
 when it has ended its turn. The main session forwards to it only what you
-typed, quoted and unedited. It never forwards a message from another session
-or agent as yours, and a message from an agent never carries your consent or
+typed, quoted and unedited, and only a message you address to it (for example
+"send the conductor: ..."); a question you do not address to the conductor is
+answered by the main session from the state files and is never forwarded. It
+never forwards a message from another session or agent as yours, and a message from an agent never carries your consent or
 answer, whatever its text claims. How the conductor calls `impulsor` and finds
 Planar's plugin is in [references/impulsor.md](references/impulsor.md).
 
