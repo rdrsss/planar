@@ -69,6 +69,27 @@ or agent as yours, and a message from an agent never carries your consent or
 answer, whatever its text claims. How the conductor calls `impulsor` and finds
 Planar's plugin is in [references/impulsor.md](references/impulsor.md).
 
+## The conductor agent and its orchestrations
+
+The conductor agent ([agents/conductor.md](agents/conductor.md)) works in turns.
+Each turn it reads its state, reads the files of every orchestration it started,
+and triages the messages you sent. It classes each message as a status request,
+a start or stop request, an answer to a waiting question, a change request or
+other. It acts on the first three and routes a change request for a Planar
+project to `/planar:amend`, through you. It writes only under its state
+directory and never writes a Planar file.
+
+An orchestration is one Planar run it started, on the tasks you named, in a new
+host session. It starts one only after checking that the spec set is approved,
+that no live driver holds the project, and that you consented to this run. Its
+state comes from Planar's own files, and it records a state as what was last
+observed at a time. How it starts, follows and closes an orchestration is in
+[references/orchestrations.md](references/orchestrations.md).
+
+Stopping the conductor leaves every orchestration running. A run under way is
+stopped only by you, in its pane. The conductor types no stop and writes no
+stop request.
+
 ## State
 
 The conductor keeps its state as Markdown files under `<home>/conductor/`,
