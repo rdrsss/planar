@@ -309,3 +309,11 @@ commands compare through pipes and digests instead of temporary files removed wi
 after that change left T-081's freeze stale. The inventory `sha256` is
 `6f49d97c8a04cff2e2f459e02f2686cd4035992c8d21fe27960df10334d69c85`. The fixture profile and its
 manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.
+
+It was refrozen again on 2026-12-02 (TS-25.9), over the plugin bytes of its commit (base
+`92f1922` plus the change to `references/hosts.md` and `skills/run/SKILL.md` that makes only
+an operator statement that the previous driver stopped confirm it, writes nothing before it,
+and stops when the records change under the session), after that change left the previous
+freeze stale. The inventory `sha256` is
+`00815f4763fd541aa3a27a22b46c29232b6c991b1848fcd316d0ad46881718f3`. The fixture profile and its
+manifests are unchanged, as the shipped `minimal` is. No live row is bound to this freeze.

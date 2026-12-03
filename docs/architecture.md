@@ -269,7 +269,10 @@ children to have stopped, but no old chat or source-vendor model call. It also
 runs no command of the source host's CLI, not even its version command
 (`codex --version` or `claude --version`), and takes the source host's CLI
 version from the records. Without
-confirmation that they stopped, it dispatches nothing and asks once. Changed
+the operator's statement that they stopped, it dispatches and writes nothing
+and asks once; a bare request to continue is not that statement. If the
+records change under it before its first write, the previous driver is
+still running and it stops. Changed
 digests, an unrelated tree or ambiguous changes stop it before any file is
 reset, restored or deleted. Ambiguous changes are the unattributed changes of
 the loop reference (paths the replicate step wrote are attributed); they are

@@ -179,10 +179,24 @@ host scenarios.
 Usage exhaustion, cancellation, process loss, connectivity failure and a
 deliberate stop are interruptions, not successful steps or failed reviews.
 Before replacement dispatch, require confirmation that the previous driver
-and all its children have stopped. An explicit operator statement is enough;
-do not ask again. Without that confirmation, dispatch nothing and ask the
-operator for it once. A parent reaching its limit alone does not establish
-that its children stopped. This is a single-run protocol, not a lock or lease.
+and all its children have stopped (TS-24.5). An explicit operator statement that they stopped is enough;
+do not ask again. A request to continue or resume, or a bare "continue",
+"go on", "yes" or "ok", is not that statement: it doesn't say the previous
+driver stopped. Without it, dispatch nothing and write nothing to the
+project (no record line, header, observation file, gap, `decisions.md`
+heading or `reviews/run-status.md` entry), and ask the operator once
+whether the previous driver and all its children have stopped. If the
+answer doesn't say they stopped, say so and keep waiting. A parent reaching
+its limit alone does not establish that its children stopped. This is a
+single-run protocol, not a lock or lease.
+
+A confirmation doesn't outweigh evidence that the previous driver is still
+writing. Before the session's first write, read again what it read first:
+the task records, `decisions.md`, `reviews/` and the Git state of the working
+tree in use. If anything changed that this session didn't write, such as a
+new record line, a new commit or a new cleanup file, the previous driver is still running. Stop
+before writing, and tell the operator what changed and when. This is the
+unattributed-change stop (TS-7.3) applied to the project's files, not a second request for confirmation.
 
 The receiving session needs the project location and a continuation request.
 Read its existing specs, records, packets, artifacts and Git state; do not

@@ -91,7 +91,7 @@
     },
     {
       "path": "references/hosts.md",
-      "sha256": "7f36346001558ddac28b4f3039152bca5f986757f324181927093b1210ed587b"
+      "sha256": "b8098827f9312c346564f45fef4e1cb619eecb20e8ea51dc4dcf10e44dd98b9e"
     },
     {
       "path": "references/lifecycle.md",
@@ -179,12 +179,12 @@
     },
     {
       "path": "skills/run/SKILL.md",
-      "sha256": "8aa22d1f8cff531e27e15445e8aa659982f0a28181bbe9f66c02df76018c6c0e"
+      "sha256": "cd5fee029250f719886b49326aed980f9ea9f36acd7f5c38bb1853d99e4ea266"
     },
     {
       "path": "workflows/run.js",
       "sha256": "fcdd69baa2f2262e5d5ebe2736108b860abe6018c39b807553a0059e1810f8a6"
     }
   ],
-  "sha256": "6f49d97c8a04cff2e2f459e02f2686cd4035992c8d21fe27960df10334d69c85"
+  "sha256": "00815f4763fd541aa3a27a22b46c29232b6c991b1848fcd316d0ad46881718f3"
 }
