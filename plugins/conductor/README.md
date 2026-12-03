@@ -90,6 +90,31 @@ Stopping the conductor leaves every orchestration running. A run under way is
 stopped only by you, in its pane. The conductor types no stop and writes no
 stop request.
 
+## The arbiter and the authority line
+
+The arbiter ([agents/arbiter.md](agents/arbiter.md), `conductor:arbiter`) is a
+separate agent that decides between competing claims: which consented
+orchestration gets the account's usage next, which findings to merge and which
+route to propose, and when to bring a question to you. The conductor dispatches
+it with one question, and it writes one decision to `decisions.md` or one
+question to `questions.md`, with its reasoning, and returns the entry's ID or
+`none`. It runs on Opus at high effort; the conductor runs on Sonnet at medium
+effort.
+
+Both agents decide only within an authority line. Everything Planar reserves to
+you, consent to a live run, signing off an amendment, trusting a folder, closing
+or giving up on an orchestration, routing a finding, a run's question and any
+permission prompt always come back to you. Every decision they take is logged
+with its reasoning and attributed to the agent, never to you. The full line, the
+dispatch rules and the bindings are in
+[references/authority.md](references/authority.md).
+
+After an orchestration the conductor asks you before it has an introspection
+run over its span. The arbiter then merges duplicate findings with their source
+IDs kept, marks those that recur across reports and proposes a route for each
+(`/planar:amend`, `/planar:gap`, practice or none). It routes none: that is
+yours. See [references/triage.md](references/triage.md).
+
 ## State
 
 The conductor keeps its state as Markdown files under `<home>/conductor/`,
